@@ -19,7 +19,7 @@ namespace VectorLab.Research
         public int Together_,Lines;
         private readonly MetroWays[] storeys;
         private readonly List<(double X,double Z)> bends=new List<(double,double)>();
-        private MetroWays Storey(Rider p)=>storeys[p.Stop*2+p.Level];
+        private MetroWays Storey(Rider p)=>storeys[p.Stop*Storeys+p.Level];
         private double Some(double least,double most)=>least+dice.NextDouble()*(most-least);
 
         // ---- Coming and going ----
@@ -33,9 +33,9 @@ namespace VectorLab.Research
                 // A few steps behind the one they came with.
                 if(p.Lead.Now!=State.Enter||p.Lead.Stop!=p.Stop){Part(p);p.Rest=3;return;}Enter(p,p.Lead.Exit);return;
             }
-            if(PlayerIn&&!PlayerAboard&&p.Stop!=PlayerStop&&here[PlayerStop*2].Count<Most&&dice.NextDouble()<(here[PlayerStop*2].Count<Most/2?.95:.6))p.Stop=PlayerStop;
+            if(PlayerIn&&!PlayerAboard&&p.Stop!=PlayerStop&&here[PlayerStop*Storeys].Count<Most&&dice.NextDouble()<(here[PlayerStop*Storeys].Count<Most/2?.95:.6))p.Stop=PlayerStop;
             var exits=Ways(p.Stop).Exits;var exit=exits[dice.Next(exits.Count)];if(Seen(p.Stop,exit)){p.Rest=1.5;return;}
-            p.Goal=Other(p.Stop);Gather(p,exit);Enter(p,exit);Outward(p);
+            Choose(p);Gather(p,exit);Enter(p,exit);Outward(p);
         }
         // Never out of nothing before the eyes of the player.
         private bool Seen(int stop,SpatialCityEntrances.Entrance exit){if(!PlayerIn||PlayerAboard||PlayerStop!=stop||PlayerLevel!=0)return false;var top=Ways(stop).WayIn(exit,.62f)[0];double x=top.x-PlayerX,z=top.z-PlayerZ;return x*x+z*z<13*13;}
@@ -44,7 +44,7 @@ namespace VectorLab.Research
         {
             foreach(var q in p.Friends)q.Lead=null;p.Friends.Clear();double k=dice.NextDouble();int more=k<.08?2:k<.42?1:0;foreach(var q in People)
             {
-                if(more==0)break;if(q==p||q.Now!=State.Gone||q.Goal<0||q.Lead!=null||q.Friends.Count>0||q.Stop!=p.Stop&&dice.Next(3)>0)continue;more--;q.Lead=p;p.Friends.Add(q);q.Stop=p.Stop;q.Goal=p.Goal;q.Rest=.95*p.Friends.Count+dice.NextDouble()*.2;q.Pace=p.Pace+.02;q.Exit=exit;q.Lean=p.Friends.Count==1?.34:0;p.Lean=-.34;q.Tasks.Clear();
+                if(more==0)break;if(q==p||q.Now!=State.Gone||q.Goal<0||q.Lead!=null||q.Friends.Count>0||q.Stop!=p.Stop&&dice.Next(3)>0)continue;more--;q.Lead=p;p.Friends.Add(q);q.Stop=p.Stop;q.Call=p.Call;q.Goal=p.Goal;q.Rest=.95*p.Friends.Count+dice.NextDouble()*.2;q.Pace=p.Pace+.02;q.Exit=exit;q.Lean=p.Friends.Count==1?.34:0;p.Lean=-.34;q.Tasks.Clear();
             }
         }
         private void Part(Rider p)
@@ -61,7 +61,7 @@ namespace VectorLab.Research
         {
             foreach(var p in People)
             {
-                if(p.Now!=State.Gone||p.Goal<0||p.Lead!=null||p.Friends.Count>0)continue;p.Look=look;p.Stop=stop;p.Goal=Other(stop);p.Tasks.Clear();Enter(p,Ways(stop).Exits[0],4);Outward(p);return;
+                if(p.Now!=State.Gone||p.Goal<0||p.Lead!=null||p.Friends.Count>0)continue;p.Look=look;p.Stop=stop;Choose(p);p.Tasks.Clear();Enter(p,Ways(stop).Exits[0],4);Outward(p);return;
             }
         }
         // As if all had gone on for a while already: people at their errands, on the benches and on the way.
@@ -72,15 +72,15 @@ namespace VectorLab.Research
                 if(p.Aboard||p.Now!=State.Gone||p.Lead!=null||p.Friends.Count>0||dice.Next(100)<18)continue;var exits=Ways(p.Stop).Exits;var exit=exits[dice.Next(exits.Count)];Gather(p,exit);if(dice.Next(100)<42)
                 {
                     // Still on the stairs or in the passages.
-                    int done=-1;var them=new List<Rider>{p};them.AddRange(p.Friends);foreach(var q in them){Enter(q,exit);if(done<0)done=dice.Next(q.Way.Count);if(done>0){var from=q.Way[done-1];var next=q.Way[done];double u=q==p?Some(.1,.9):Math.Max(0,(them[0].X-from.X)*(next.X-from.X)+(them[0].Z-from.Z)*(next.Z-from.Z)>0?.05:0);q.X=from.X+(next.X-from.X)*u;q.Z=from.Z+(next.Z-from.Z)*u;q.Heading=Math.Atan2(next.Z-from.Z,next.X-from.X);q.Way.RemoveRange(0,done);}here[q.Stop*2].Add(q);}
+                    int done=-1;var them=new List<Rider>{p};them.AddRange(p.Friends);foreach(var q in them){Enter(q,exit);if(done<0)done=dice.Next(q.Way.Count);if(done>0){var from=q.Way[done-1];var next=q.Way[done];double u=q==p?Some(.1,.9):Math.Max(0,(them[0].X-from.X)*(next.X-from.X)+(them[0].Z-from.Z)*(next.Z-from.Z)>0?.05:0);q.X=from.X+(next.X-from.X)*u;q.Z=from.Z+(next.Z-from.Z)*u;q.Heading=Math.Atan2(next.Z-from.Z,next.X-from.X);q.Way.RemoveRange(0,done);}here[q.Stop*Storeys].Add(q);}
                     Outward(p);continue;
                 }
                 foreach(var q in p.Friends){Enter(q,exit);q.Way.Clear();}Enter(p,exit);p.Way.Clear();Outward(p);int skip=dice.Next(3)==0?dice.Next(p.Tasks.Count+1):0;
                 var all=new List<Rider>{p};all.AddRange(p.Friends);if(skip>=p.Tasks.Count-1)
                 {
-                    foreach(var q in all){q.Tasks.Clear();q.Level=1;q.X=Some(3,platform-3);q.Z=1.6;Pause(q);Skip(q);here[q.Stop*2+1].Add(q);}continue;
+                    foreach(var q in all){q.Tasks.Clear();q.Level=q.Call.Level;q.X=Some(4,platform-4);q.Z=2.6;Pause(q);Skip(q);here[q.Stop*Storeys+q.Level].Add(q);}continue;
                 }
-                p.Tasks.RemoveRange(0,skip);foreach(var q in all){q.X=Some(12,24);q.Z=Some(2,6);here[q.Stop*2].Add(q);}Begin(p);Skip(p);foreach(var q in p.Friends)if(q.Tasks.Count>0){Begin(q);Skip(q);}
+                p.Tasks.RemoveRange(0,skip);foreach(var q in all){q.X=Some(12,24);q.Z=Some(2,6);here[q.Stop*Storeys].Add(q);}Begin(p);Skip(p);foreach(var q in p.Friends)if(q.Tasks.Count>0){Begin(q);Skip(q);}
             }
         }
         // To the place itself, without the way there.
@@ -117,12 +117,18 @@ namespace VectorLab.Research
             }
         }
         // To the trains, and before that whatever is on the mind.
-        private void Outward(Rider p){double k=dice.NextDouble();Wish(k<.16?0:k<.62?1:k<.90?2:3,true);Plan(p);p.Tasks.Add(new Task(Does.GateIn));p.Tasks.Add(new Task(Does.Down));}
+        private void Outward(Rider p){double k=dice.NextDouble();Wish(k<.16?0:k<.62?1:k<.90?2:3,true);Plan(p);p.Tasks.Add(new Task(Does.GateIn));for(int i=0;i<p.Call.Level;i++)p.Tasks.Add(new Task(Does.Down));}
+        // Off the train of one line and on with the other, where both of them stop; those who are out with somebody stay together.
+        private bool Change(Rider p)
+        {
+            if(!MetroLine.Changes(p.Stop)||p.Lead!=null||p.Friends.Count>0||dice.Next(100)>=45)return false;var other=new List<MetroCall>();foreach(var c in Calls[p.Stop])if(c.Track.Line!=p.Call.Track.Line)other.Add(c);if(other.Count==0)return false;
+            p.Tasks.Clear();p.Chats=false;Own(p,new Task(Does.Off));int from=p.Level;p.Call=other[dice.Next(other.Count)];p.Goal=Other(p.Call);for(int i=from;i<p.Call.Level;i++)p.Tasks.Add(new Task(Does.Down));for(int i=from;i>p.Call.Level;i--)p.Tasks.Add(new Task(Does.Climb));p.Now=State.Enter;Changed++;return true;
+        }
         // Off the train and out into the street. Friends do as the first of them does.
         private void Homeward(Rider p)
         {
             p.Tasks.Clear();p.Chats=false;if(p.Lead!=null){if(p.Lead.Goal!=p.Goal||p.Lead.Now!=State.Leave&&p.Lead.Now!=State.Alight||(p.Lead.Aboard?p.Lead.Goal:p.Lead.Stop)!=p.Stop)Part(p);else{Own(p,new Task(Does.Off));return;}}
-            var exits=Ways(p.Stop).Exits;p.Exit=exits[dice.Next(exits.Count)];Own(p,new Task(Does.Off));p.Tasks.Add(new Task(Does.Climb));p.Tasks.Add(new Task(Does.GateOut));double k=dice.NextDouble();Wish(k<.40?0:k<.80?1:2,false);Plan(p);p.Tasks.Add(new Task(Does.Street));
+            var exits=Ways(p.Stop).Exits;p.Exit=exits[dice.Next(exits.Count)];Own(p,new Task(Does.Off));for(int i=0;i<p.Level;i++)p.Tasks.Add(new Task(Does.Climb));p.Tasks.Add(new Task(Does.GateOut));double k=dice.NextDouble();Wish(k<.40?0:k<.80?1:2,false);Plan(p);p.Tasks.Add(new Task(Does.Street));
         }
         private void Own(Rider p,Task t){p.Tasks.Insert(0,t);Begin(p);}
 
@@ -141,11 +147,11 @@ namespace VectorLab.Research
             var lead=p.Lead;if(lead!=null)
             {
                 if(lead.Stop==p.Stop&&!lead.Aboard&&lead.Now==p.Now&&(p.Patience+=dt)<150){Halt(p,dt,Math.Atan2(lead.Z-p.Z,lead.X-p.X));return;}
-                if(p.Now==State.Enter&&p.Level==1&&lead.Stop==p.Stop&&!lead.Aboard){Pause(p);return;}Part(p);
+                if(p.Now==State.Enter&&p.Level==p.Call.Level&&lead.Stop==p.Stop&&!lead.Aboard){Pause(p);return;}Part(p);
             }
             // Alone with nothing in mind: on to the train, or home.
-            if(p.Now==State.Enter){if(p.Level==1)Pause(p);else{if(p.X>ShopRooms.GateX)p.Tasks.Add(new Task(Does.GateIn));p.Tasks.Add(new Task(Does.Down));}return;}
-            if(p.Level==1)p.Tasks.Add(new Task(Does.Climb));else if(p.X<ShopRooms.GateX&&p.Z>0)p.Tasks.Add(new Task(Does.GateOut));else p.Tasks.Add(new Task(Does.Street));if(p.Exit==null||!Ways(p.Stop).Exits.Contains(p.Exit))p.Exit=Ways(p.Stop).Exits[0];
+            if(p.Now==State.Enter){if(p.Level==p.Call.Level)Pause(p);else if(p.Level>p.Call.Level)p.Tasks.Add(new Task(Does.Climb));else{if(p.Level==0&&p.X>ShopRooms.GateX)p.Tasks.Add(new Task(Does.GateIn));p.Tasks.Add(new Task(Does.Down));}return;}
+            if(p.Level>0)p.Tasks.Add(new Task(Does.Climb));else if(p.X<ShopRooms.GateX&&p.Z>0)p.Tasks.Add(new Task(Does.GateOut));else p.Tasks.Add(new Task(Does.Street));if(p.Exit==null||!Ways(p.Stop).Exits.Contains(p.Exit))p.Exit=Ways(p.Stop).Exits[0];
         }
         // Away from the place one was at.
         private static void Leave(Rider p){if(p.Claim!=null){if(p.Claim.By==p)p.Claim.By=null;p.Claim=null;}p.At=Does.Nothing;p.HoldX=p.HoldZ=0;p.Shut=p.Hidden=false;}
@@ -182,7 +188,7 @@ namespace VectorLab.Research
         }
         private bool Loose(Rider p,double x,double z,double room)
         {
-            foreach(var q in here[p.Stop*2+p.Level])if(q!=p&&(q.HoldX!=0||q.HoldZ!=0?(q.HoldX-x)*(q.HoldX-x)+(q.HoldZ-z)*(q.HoldZ-z)<room*room:q.Speed<.1&&(q.X-x)*(q.X-x)+(q.Z-z)*(q.Z-z)<room*room))return false;return !Near(x,z,p.Stop,p.Level);
+            foreach(var q in here[p.Stop*Storeys+p.Level])if(q!=p&&(q.HoldX!=0||q.HoldZ!=0?(q.HoldX-x)*(q.HoldX-x)+(q.HoldZ-z)*(q.HoldZ-z)<room*room:q.Speed<.1&&(q.X-x)*(q.X-x)+(q.Z-z)*(q.Z-z)<room*room))return false;return !Near(x,z,p.Stop,p.Level);
         }
         private void Begin(Rider p)
         {
@@ -233,7 +239,7 @@ namespace VectorLab.Research
                 {
                     bool inwards=t.Do==Does.GateIn;Along(t);int lane=-1;double least=1e9;for(int i=0;i<ShopRooms.GateLanes;i++)
                     {
-                        if(!ShopRooms.GateLeads(i,inwards))continue;double at=ShopRooms.GateLane(i),cost=dice.NextDouble()*2.2+(i==ShopRooms.WideLane?1.6:0)+Math.Abs(p.Z-at)*.15;foreach(var q in here[p.Stop*2])if(q!=p&&Math.Abs(q.Z-at)<.45&&Math.Abs(q.X-ShopRooms.GateX)<3)cost+=q.Now==p.Now?1.3:i==ShopRooms.WideLane?9:0;if(cost<least){least=cost;lane=i;}
+                        if(!ShopRooms.GateLeads(i,inwards))continue;double at=ShopRooms.GateLane(i),cost=dice.NextDouble()*2.2+(i==ShopRooms.WideLane?1.6:0)+Math.Abs(p.Z-at)*.15;foreach(var q in here[p.Stop*Storeys])if(q!=p&&Math.Abs(q.Z-at)<.45&&Math.Abs(q.X-ShopRooms.GateX)<3)cost+=q.Now==p.Now?1.3:i==ShopRooms.WideLane?9:0;if(cost<least){least=cost;lane=i;}
                     }
                     double z=ShopRooms.GateLane(lane),way=inwards?-1:1,x=ShopRooms.GateX;Routed(p,x-way*1.35,z);p.Way.Add(new Leg(x-way*1.12,z,p.Pace));p.Way.Add(new Leg(x-way*.78,z,p.Pace*.7){Stay=.45,Face=inwards?Math.PI:0,Do=Does.Tap});p.Way.Add(new Leg(x+way*1.3,z,p.Pace*.95));break;
                 }
@@ -241,7 +247,7 @@ namespace VectorLab.Research
                 case Does.Off:
                 {
                     // Clear of the door first, then as the way leads.
-                    double x=Math.Max(3,Math.Min(platform-1,p.X+Some(-1.6,.6))),z=deep-Edge-Some(2.6,3.4);if(!Storey(p).Free(x,z)){x=p.X;z=deep-Edge-2.6;}p.Way.Add(new Leg(p.X,deep-Edge-.9,p.Pace));p.Way.Add(new Leg(x,z,p.Pace));break;
+                    Own(p,out double own,out _);double ox=Math.Max(3,Math.Min(platform-3,own+Some(-1.1,1.1)));Turn(p,own,deep-Edge-.9,out double fx,out double fz);Turn(p,ox,deep-Edge-Some(2.6,3.4),out double x,out double z);if(!Storey(p).Free(x,z))Turn(p,own,deep-Edge-2.6,out x,out z);p.Way.Add(new Leg(fx,fz,p.Pace));p.Way.Add(new Leg(x,z,p.Pace));break;
                 }
                 case Does.Climb:Along(t);Routed(p,2.2,.45);foreach(var (x,z) in new[]{(.55,.7),(.5,1.5),(.5,8.9),(.7,9.6)})p.Way.Add(new Leg(x,z,p.Pace));break;
                 case Does.Street:
@@ -281,13 +287,13 @@ namespace VectorLab.Research
             Leave(p);p.Now=State.Wait;p.Tasks.Clear();p.Way.Clear();p.Routed=false;p.Patience=0;var lead=p.Lead;
             if(lead!=null&&lead.Now==State.Wait&&lead.Stop==p.Stop){Beside_Bench(p,lead);return;}
             // Not all in one crowd: along the whole of it, though not further than there is time.
-            double left=MetroLine.Wait(Track.Since(p.Stop,clock),Track.Round),near=Math.Max(6,Math.Min(24,(left-11)*p.Pace*.7)),x=Math.Max(3,Math.Min(platform-3,p.X+Some(-near,near)));if(left<13)return;int how=dice.Next(100);
+            double left=MetroLine.Wait(p.Call.Since(clock),p.Call.Track.Round),near=Math.Max(6,Math.Min(24,(left-11)*p.Pace*.7)),x=Math.Max(3,Math.Min(platform-3,p.X+Some(-near,near)));if(left<13)return;int how=dice.Next(100);
             if(how<70){var c=Pick(p,ShopRooms.Use.Seat,-1,-1,x,5,16);if(c!=null&&(p.Friends.Count==0||Pair(p,c))){To(p,c,Does.Bench,600);return;}}
             if(how<92)for(int i=0;i<14;i++)
             {
-                double ax=Math.Max(2.6,Math.Min(platform-.8,x+Some(-4,4))),az=Some(1.2,deep-Edge-2.4);if(!Storey(p).Free(ax,az)||!Loose(p,ax,az,1.1)||ax<4.2&&az<3)continue;Routed(p,ax,az);
+                double ax=Math.Max(2.6,Math.Min(platform-.8,x+Some(-4,4))),az=Some(MetroLine.Tracked(p.Stop,p.Level,true)?2.4:1.2,deep-Edge-(MetroLine.Tracked(p.Stop,p.Level,false)?2.4:1.2));if(!Storey(p).Free(ax,az)||!Loose(p,ax,az,1.1)||ax<4.2&&az<3)continue;Routed(p,ax,az);
                 // They look at the tracks, along them, or at a picture on the wall.
-                Rests(p,Does.Stands,ax,az,az<2?-Math.PI/2:Math.PI/2+Some(-.8,.8),Some(14,34));return;
+                Rests(p,Does.Stands,ax,az,az<2?-Math.PI/2:p.Call.Turn(Math.PI/2+Some(-.8,.8)),Some(14,34));return;
             }
         }
         private void Beside_Bench(Rider p,Rider lead)
@@ -297,7 +303,7 @@ namespace VectorLab.Research
         }
         private void Wait(Rider p,double dt,double time)
         {
-            double since=Track.Since(p.Stop,time),left=MetroLine.Wait(since,Track.Round);var lead=p.Lead;if(lead!=null&&(lead.Stop!=p.Stop||lead.Aboard||lead.Now==State.Gone||lead.Now==State.Leave)){Part(p);lead=null;}
+            double since=p.Call.Since(time),left=MetroLine.Wait(since,p.Call.Track.Round);var lead=p.Lead;if(lead!=null&&(lead.Stop!=p.Stop||lead.Aboard||lead.Now==State.Gone||lead.Now==State.Leave)){Part(p);lead=null;}
             bool go=lead!=null?lead.Now==State.Queue||lead.Now==State.Board:p.Way.Count==0&&(since<MetroLine.Shuts-9||left<13)||left<7+p.Look%4||MetroLine.Boards(since)&&since<MetroLine.Shuts-9;
             if(go)
             {

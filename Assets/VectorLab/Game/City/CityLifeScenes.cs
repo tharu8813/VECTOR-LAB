@@ -196,7 +196,7 @@ namespace VectorLab.Research
         {
             var p=u.Crew;var c=u.Case;foreach(var _ in Exits(p,u.Car))yield return 0;Reports(c);bool did=false;
             if(u.Chase!=null){var h_=Blamed(c,p.Position);if(h_!=null)foreach(var _ in Arrests(u,h_))yield return 0;if(u.Rider==null&&PlayerHeld!=u&&World.Time<u.ChaseUntil&&!u.Chase.Done)u.Chase=null;foreach(var _ in Enters(p,u.Car))yield return 0;yield break;}
-            if((c.At-u.Car.Body.Position).Length>Near_+40){Say(u,Word.TooFar);foreach(var _ in Pause(6))yield return 0;foreach(var _ in Enters(p,u.Car))yield return 0;yield break;}
+            if((c.At-u.Car.Body.Position).Length>Onfoot){Say(u,Word.TooFar);foreach(var _ in Pause(6))yield return 0;foreach(var _ in Enters(p,u.Car))yield return 0;yield break;}
             for(double end=World.Time+420;World.Time<end;)
             {
                 var h=Blamed(c,p.Position);if(u.Chase!=null&&h==null)yield return 0;
@@ -216,7 +216,7 @@ namespace VectorLab.Research
                 }
                 if(!did)
                 {
-                    did=true;foreach(var _ in Goes_(p,Beside_(c.At,p.Position,1.6),2.1,.8))yield return 0;
+                    did=true;foreach(var _ in Goes_(p,Beside_(c.At,p.Position,1.6),2.1,.8,110))yield return 0;
                     bool hurt=false;foreach(var q in People)hurt|=Injured(q,c.At);for(int k=0;k<3;k++){p.Facing=p.Heading+(k%2==0?1.3:-2.2);foreach(var _ in Pause(1.7))yield return 0;}if(!hurt&&Blamed(c,p.Position)==null&&Runaway(c)==null&&!Blocks(c)){Say(u,Word.Nothing);foreach(var _ in Pause(3))yield return 0;break;}if(Runaway(c)!=null)break;continue;
                 }
                 // Stays until the hurt are taken care of.
@@ -353,6 +353,23 @@ namespace VectorLab.Research
         {
             var w=u.Load;var hitch=Hitch(u);var gap=hitch-w.Body.Position;double half=w.Body.Length*.5,l=gap.Length;var way=l>1e-3?gap*(1/l):TrafficVector.FromAngle(w.Body.Heading);w.Before=w.Body.Position;w.HeadingBefore=w.Body.Heading;w.Body.Position=hitch-way*half;w.Body.Heading=way.Angle;w.Body.Speed=u.Car.Body.Speed;w.WheelTurn=(float)((w.WheelTurn+u.Car.Body.Speed*Dt/.33)%(2*Math.PI));w.Ground=SpatialCityHill.Rise(w.Body.Position.X,w.Body.Position.Z);
         }
+        private List<TrafficVector> Cable(Unit u,Car w)
+        {
+            var from=w.Body.Position;var line=new List<TrafficVector>{from};double ahead=TrafficVector.Dot(from-u.Car.Body.Position,u.Car.Body.Forward);
+            // When the truck came up behind it: past its side.
+            if(ahead>-w.Body.Length*.5){double over=-(u.Car.Body.Width+w.Body.Width)*.5-.55;line.Add(At(u.Car,over,Math.Max(ahead,2)));line.Add(At(u.Car,over,-u.Car.Body.Length*.5-w.Body.Length*.5-.6));}
+            line.Add(Hitch(u)-TrafficVector.FromAngle(u.Car.Body.Heading)*(w.Body.Length*.5));return line;
+        }
+        // Nobody of the traffic stands where the cable will pull it along.
+        private bool Open_(Unit u,Car w)
+        {
+            var line=Cable(u,w);foreach(var o in World.Vehicles)
+            {
+                if(o.Walker||o==u.Car.Body||o==w.Body||o.External||o.Aside)continue;double room=(o.Width+w.Body.Width)*.5+.2;
+                for(int i=1;i<line.Count;i++){var way=line[i]-line[i-1];double l=way.Length;if(l<.1)continue;way=way*(1/l);var at=o.Position-line[i-1];double s=TrafficVector.Dot(at,way);if(Math.Abs(TrafficVector.Dot(at,way.Left))<room&&s>-o.Length*.5&&s<l+(o.Length+w.Body.Length)*.5)return false;}
+            }
+            return true;
+        }
         private IEnumerable<int> Tows(Unit u)
         {
             var p=u.Crew;var c=u.Case;Car w=null;if(c.OwnCar){Say(u,Word.TakesOwn);u.Hook=null;for(double t=World.Time+4;World.Time<t&&u.Hook!=Own;)yield return 0;if(u.Hook==Own){w=Own;c.OwnCar=false;}}
@@ -362,11 +379,12 @@ namespace VectorLab.Research
             // Nobody may lie before it.
             for(double t=World.Time+90;World.Time<t;){bool hurt=false;foreach(var q in People)hurt|=Lies(q)&&(q.Position-w.Body.Position).Length<5;if(!hurt)break;yield return 0;}
             foreach(var _ in Goes_(p,At(u.Car,u.Car.Body.Width*.5+.5,-u.Car.Body.Length*.5-.5),1.7,.4,20))yield return 0;p.Facing=(w.Body.Position-p.Position).Angle;p.Duty=Duty.Works;foreach(var _ in Pause(2.5))yield return 0;
+            // Nor may somebody stand between them: they drive on first.
+            for(double t=World.Time+90;World.Time<t&&!Open_(u,w);)foreach(var _ in Pause(.5))yield return 0;
             if(w!=Own&&!Cars.Contains(w)||w.On!=null){p.Duty=Duty.None;foreach(var _ in Enters(p,u.Car))yield return 0;yield break;}
             // The cable pulls it up to the truck.
             Retire(w);w.Trouble=Trouble.None;w.On=u;w.Shifted=true;w.Loose=true;w.Velocity=default;w.Spin=0;w.Body.Towed=true;w.Left=true;u.Load=w;var from=w.Body.Position;double was=w.Body.Heading,to=u.Car.Body.Heading;var place=Hitch(u)-TrafficVector.FromAngle(to)*(w.Body.Length*.5);double far=(place-from).Length,lasts=Math.Max(4,far/1.5+Math.Abs(Math.IEEERemainder(to-was,2*Math.PI))*1.2);
-            // When the truck came up behind it: past its side.
-            var local=from-u.Car.Body.Position;double ahead=TrafficVector.Dot(local,u.Car.Body.Forward);var line=new List<TrafficVector>{from};if(ahead>-w.Body.Length*.5){double over=-(u.Car.Body.Width+w.Body.Width)*.5-.55;line.Add(At(u.Car,over,Math.Max(ahead,2)));line.Add(At(u.Car,over,-u.Car.Body.Length*.5-w.Body.Length*.5-.6));}line.Add(place);double all=0;for(int i=1;i<line.Count;i++)all+=(line[i]-line[i-1]).Length;lasts=Math.Max(lasts,all/1.4);
+            var line=Cable(u,w);double all=0;for(int i=1;i<line.Count;i++)all+=(line[i]-line[i-1]).Length;lasts=Math.Max(lasts,all/1.4);
             TrafficVector Along(double s){for(int i=1;i<line.Count;i++){double l=(line[i]-line[i-1]).Length;if(s<=l||i==line.Count-1)return TrafficVector.Lerp(line[i-1],line[i],l<1e-6?1:Math.Min(1,s/l));s-=l;}return place;}
             for(double t=World.Time;;){double k=Math.Min(1,(World.Time-t)/lasts);k=k*k*(3-2*k);w.Before=w.Body.Position;w.HeadingBefore=w.Body.Heading;w.Body.Position=Along(all*k);w.Body.Heading=was+Math.IEEERemainder(to-was,2*Math.PI)*Math.Min(1,k*2.5);u.Pulled=1-k;if(k>=1)break;yield return 0;}
             u.Hitched=true;for(;u.Lift<1;u.Lift=Math.Min(1,u.Lift+Dt/3))yield return 0;p.Duty=Duty.None;c.Towed++;u.Car.Body.Room=0;Say(u,Word.Loaded);foreach(var _ in Enters(p,u.Car))yield return 0;
@@ -474,7 +492,7 @@ namespace VectorLab.Research
                 if(c.Lane<0&&!Finds(c,c.Goal,70)&&!FindsRoad(c,c.Goal,90,0)&&!Finds(c,c.Goal,260)){c.Lane=-1;return false;}
                 var l=World.Network.Lanes[c.Lane];TrafficErrand way=null;double was=b.LaneDistance,pace=b.Speed,off=30;b.LaneDistance=b.Speed=0;foreach(var h in Halts(c.Car,l)){double d=Math.Abs(h.Middle-c.S);if(d<off&&Room(h.Stop)){off=d;way=WayTo(h);}}b.LaneDistance=was;b.Speed=pace;
                 for(int k=0;k<9&&way==null;k++){double s=c.S+(k%2==0?k:-k-1)*4;if(s>12&&s<l.Length-13&&Room(l.PointAt(s)))way=InLane(l,s);}
-                if(way!=null){way.Asked=true;b.Driver.Stands(way);c.Car.Before=b.Position;c.Car.HeadingBefore=b.Heading;return true;}
+                if(way!=null){/* A body would pull it back to where it was. */Retire(c.Car);way.Asked=true;b.Driver.Stands(way);c.Car.Before=b.Position;c.Car.HeadingBefore=b.Heading;return true;}
                 c.Shut.Add((c.Lane,(int)(c.S/8)));c.Lane=-1;
             }
             return false;
@@ -522,6 +540,8 @@ namespace VectorLab.Research
                     // Who did not get to the kerb stops where they are; with the car of the player only in the lane on the outside.
                     double walk=62+Math.Min(t.Misses,2)*16;if((t.Misses>0||World.Time>t.Since+50)&&(car.Body.Position-goal).Length<walk&&car.Body.Driver.Free&&car.Body.Lane>=0&&(car.Body.Lane!=t.Lane||car.Body.LaneDistance>t.S-14)){var here=World.Network.Lanes[car.Body.Lane];double s=car.Body.LaneDistance+car.Body.Speed*car.Body.Speed/5+15.5;if(!here.IsConnector&&(t==Cab||here.Right<0)&&s<here.Length-13&&(here.PointAt(s)-goal).Length<walk)car.Body.Driver.Send(InLane(here,s));}
                 }
+                // Behind something that does not move, such as the car of the player in the street, and near enough: here.
+                if(t==Cab&&car.Body.Driver.Errand?.Now!=TrafficErrand.Phase.Stay&&car.Body.Speed<.2&&car.Body.StoppedTime>25&&(car.Body.Position-goal).Length<45)StopsHere(t);
                 if(!PullsIn(t,true,out bool missed)){if(missed)t.Lane=-1;car.Body.Works=false;continue;}car.Body.Works=!car.Body.Aside;
                 if(t==Cab){t.Now=t.Now==Ride.Rides?Ride.There:Ride.Waits;t.Until=World.Time+100;}else{t.Now=Ride.There;hands=GivesBack(t).GetEnumerator();}
             }

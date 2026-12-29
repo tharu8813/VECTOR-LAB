@@ -63,7 +63,7 @@ namespace VectorLab
         });
         public static void Assault()=>Seoul(()=>
         {
-            var d=new Day(5,Kerb(Here.X,Here.Z));d.Until(20,()=>false);var a=d.Somebody(170);CityLife.Person b=null;for(int i=0;i<120&&b==null;i++){d.Until(1,()=>false);foreach(var q in d.Life.People){if((q.Position-d.Me).Length>250)continue;var me=d.Me;d.Me=q.Position;a=d.Somebody(1);b=a==null?null:d.Somebody(9,a);d.Me=me;if(b!=null)break;}}Require(a!=null&&b!=null&&d.Life.Attacks(a,b),"No quarrel");Require(d.Until(60,()=>d.Life.Assaults>0),"Nobody was knocked down");
+            var d=new Day(5,Kerb(Here.X,Here.Z),520);d.Until(20,()=>false);var a=d.Somebody(170);CityLife.Person b=null;for(int i=0;i<120&&b==null;i++){d.Until(1,()=>false);foreach(var q in d.Life.People){if((q.Position-d.Me).Length>250)continue;var me=d.Me;d.Me=q.Position;a=d.Somebody(1);b=a==null?null:d.Somebody(9,a);d.Me=me;if(b!=null)break;}}Require(a!=null&&b!=null&&d.Life.Attacks(a,b),"No quarrel");Require(d.Until(60,()=>d.Life.Assaults>0),"Nobody was knocked down");
             d.Me=Kerb(b.Position.X,b.Position.Z);Require(d.Life.Call(CityLife.Service.Police,b.Position)!=null,"No answer");Require(d.Until(420,()=>d.Heard(CityLife.Service.Police,CityLife.Word.Arrested)),"No arrest: "+d.Story+F($" attacker {(a.Position-b.Position).Length:F0} m away {a.Doing} {a.Act}"));Require(a.Led!=null&&a.Cuffed,"Another one");
             Require(d.Until(500,()=>d.Heard(CityLife.Service.Police,CityLife.Word.Delivered)),"Not at the station: "+d.Story);Require(d.Until(500,()=>d.Home),"Not home: "+d.Story);d.Fine("ASSAULT");
         });
@@ -145,6 +145,26 @@ namespace VectorLab
             Console.WriteLine("VECTOR LAB DISPATCH WAITS PASS | mean "+(sum/n).ToString("0")+" s"+all);Require(sum/n<(valet?170:95)&&worst<(valet?330:230),"One waits for long: "+all);
         });
         public static void Waits()=>Waits_(false,0);public static void WaitsToo()=>Waits_(false,1);public static void Brought()=>Waits_(true,0);public static void BroughtToo()=>Waits_(true,1);
+        // Far from their houses, in the new east: before the station, by the square, at the university, at the edge and by the palace.
+        private static readonly TrafficVector[] East={new TrafficVector(1762,-120),new TrafficVector(1900,20),new TrafficVector(2230,-250),new TrafficVector(2330,120),new TrafficVector(1990,250)};
+        public static void EastHelp()=>Seoul(()=>
+        {
+            string all="";var help=new[]{CityLife.Service.Police,CityLife.Service.Ambulance,CityLife.Service.Fire,CityLife.Service.Tow};for(int i=0;i<East.Length;i++)
+            {
+                var d=new Day(30+i,Kerb(East[i].X,East[i].Z));d.Life.Player.Position=d.Me;d.Until(15,()=>false);double from=d.Life.World.Time;foreach(var s in help)Require(d.Life.Call(s,d.Me)!=null,s+" does not answer in the east");
+                Require(d.Until(600,()=>Array.TrueForAll(help,s=>d.Heard(s,CityLife.Word.Nothing))),"Not all came to "+East[i].X+":"+East[i].Z+": "+d.Story);all+=F($"\n  {East[i].X:F0}:{East[i].Z:F0}");foreach(var t in d.Told)if(t.Word==CityLife.Word.Nothing)all+=F($" {t.From} {t.At-from:F0} s");Require(d.Life.World.Collisions==0,d.Life.World.FirstCollision+" | "+d.Story);
+            }
+            Console.WriteLine("VECTOR LAB DISPATCH EAST PASS |"+all);
+        });
+        public static void EastRides()=>Seoul(()=>
+        {
+            string all="";for(int i=0;i<East.Length;i++)foreach(bool valet in new[]{false,true})
+            {
+                var d=new Day(40+i,Kerb(East[i].X,East[i].Z));d.Life.Player.Position=d.Me;d.Until(15,()=>false);double from=d.Life.World.Time;CityLife.Trip_ trip;if(valet){Require(d.Life.Fetches_(TownFleet.Suv,new TrafficVector(300,200),0,d.Me),"Nobody can drive it: "+d.Life.CannotFetch);trip=d.Life.Valet;}else trip=d.Life.CallCab(d.Me);Require(trip!=null,"Nobody comes to "+i);
+                bool came=d.Until(700,()=>trip.Now==CityLife.Ride.Waits||trip.Now==CityLife.Ride.There);double took=d.Life.World.Time-from,near=(trip.Car.Body.Position-d.Me).Length;all+=F($"\n  {East[i].X:F0}:{East[i].Z:F0} {(valet?"valet":"taxi")} {took:F0} s, {near:F0} m away, {trip.Misses} missed");Require(came&&near<(valet?200:115),"Never there: "+trip.Now+all);
+            }
+            Console.WriteLine("VECTOR LAB DISPATCH EAST RIDES PASS |"+all);
+        });
         // The car of the player, left far away, comes to them.
         public static void Valet()=>Seoul(()=>
         {

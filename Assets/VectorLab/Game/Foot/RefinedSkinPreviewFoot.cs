@@ -255,7 +255,7 @@ namespace VectorLab.Research
         private Vector3 FootPlace(Vector3 center)=>foot!=null?new Vector3((float)foot.Position.X,(float)FootGround(foot.Position.X,foot.Position.Z),(float)foot.Position.Z):center;
         private void DrawFootFigures()
         {
-            float dt=running?Mathf.Min(Time.unscaledDeltaTime,.1f):0;footClock+=dt;bool rides=boardWay!=0;MoveLids(dt);DrawDriver(dt);DrawFuel(dt);DrawTrains();PlaceBus();BusSounds();
+            float dt=running?Mathf.Min(Time.unscaledDeltaTime,.1f):0;footClock+=dt;bool rides=boardWay!=0;MoveLids(dt);DrawDriver(dt);DrawFuel(dt);FrameMarkers.Took("foot drawn");DrawTrains();FrameMarkers.Took("metro drawn");PlaceBus();BusSounds();
             if(foot==null&&footFilm.Count==0)return;
             var eye=transform.InverseTransformPoint(drivingCamera.transform.position);
             foreach(var f in footFilm)f.View.Draw(f.X,f.Z,f.Heading,f.Stride,f.Speed,f.Lying,1,dt,FootGround,eye,steps:f.Steps);

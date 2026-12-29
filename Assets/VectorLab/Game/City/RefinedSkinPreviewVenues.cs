@@ -94,7 +94,7 @@ namespace VectorLab.Research
 
         private void VenueTick(float dt)
         {
-            FindHouse();PushDoor();if(clerksOf!=null)FreeWindows();StepOrder(dt);StepClerk(dt);StepBites(dt);StepQueue();StepTrain();StepWayDown();StepTelevision();ShowCart();
+            FindHouse();PushDoor();if(clerksOf!=null)FreeWindows();StepOrder(dt);StepClerk(dt);StepBites(dt);StepQueue();FrameMarkers.Took("house");StepTrain();FrameMarkers.Took("metro step");StepWayDown();StepTelevision();ShowCart();
             if(!InShop&&!mending&&Input.GetKeyDown(KeyCode.B)&&!menuCheck)OpenBag();
         }
         private static readonly ShopRooms.Use[] Unused={ShopRooms.Use.Table};
@@ -103,7 +103,9 @@ namespace VectorLab.Research
             if(indoor==null)return null;var at=FootStands;var face=new Vector3((float)Math.Cos(foot.Heading),0,(float)Math.Sin(foot.Heading));Indoor.Thing best=null;float least=float.MaxValue;
             foreach(var t in indoor.Things)
             {
-                if(t.Taken||t.What==ShopRooms.Use.Table||t.What==ShopRooms.Use.Seat&&cityLife!=null&&cityLife.SeatTaken(t.At)||Math.Abs(t.At.y-at.y)>1.1f||t.Room!=inRoom&&t.Room>=0)continue;var d=t.At-at;d.y=0;float far=d.magnitude,reach=t.What==ShopRooms.Use.Staff?2.3f:t.What==ShopRooms.Use.Truck?1.4f:t.What==ShopRooms.Use.Rack?.9f:1.0f;if(far>reach)continue;
+                if(t.Taken||t.What==ShopRooms.Use.Table||Math.Abs(t.At.y-at.y)>1.1f||t.Room!=inRoom&&t.Room>=0)continue;var d=t.At-at;d.y=0;float far=d.magnitude,reach=t.What==ShopRooms.Use.Staff?2.3f:t.What==ShopRooms.Use.Truck?1.4f:t.What==ShopRooms.Use.Rack?.9f:1.0f;if(far>reach)continue;
+                // Asked last: it looks at everybody who eats somewhere, and a station has some hundred seats.
+                if(t.What==ShopRooms.Use.Seat&&cityLife!=null&&cityLife.SeatTaken(t.At))continue;
                 if(t.What==ShopRooms.Use.Staff){if(Vector3.Dot(d*-1,t.Way)<.3f||!Serves(t))continue;}if(t.What==ShopRooms.Use.Pickup&&(order==null||order.Now!=TownOrder.State.Ready))continue;if(t.What==ShopRooms.Use.Return&&trayAt!=TrayAt.Hands)continue;
                 var to=t.What==ShopRooms.Use.Seat||far<.35f?t.Way*(t.What==ShopRooms.Use.Seat?0:1):d/far;float score=far-(t.What==ShopRooms.Use.Staff?1.2f:0)+(t.What==ShopRooms.Use.Seat?.25f:0)-.35f*Vector3.Dot(face,to);if(score<least){least=score;best=t;}
             }

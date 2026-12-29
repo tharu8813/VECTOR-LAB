@@ -37,7 +37,7 @@ namespace VectorLab.Research
             internal Car Hook;public bool Hitched;public double Pulled=1;
             // Whoever directs the traffic: past what, which way is free, and whether the others have to wait.
             internal TrafficVector FlagAt,FlagWay;internal bool Directs,Holds,Past;internal Halt Base;internal Harm Chase;public bool Hunts=>Chase!=null;internal double ChaseUntil;
-            internal TrafficVector Home;internal SpatialCityVenues.Site House;public double Away=>(Home-new TrafficVector(House.Door.x,House.Door.z)).Length;internal IEnumerator<int> Job;internal double Pace,Haste,Bend;
+            internal TrafficVector Home;internal SpatialCityVenues.Site House;public double Away=>(Home-new TrafficVector(House.Door.x,House.Door.z)).Length;internal IEnumerator<int> Job;internal double Pace,Haste,Bend;internal bool Eases;
             public bool Lights=>Now==Part.Out||Now==Part.Works||Now==Part.Back&&Rider!=null&&Service==Service.Ambulance;
             public bool Free=>(Now==Part.Base||Now==Part.Back)&&Rider==null&&Load==null&&Case==null&&!Car.Loose&&Crew.Doing==Doing.Aboard;
         }
@@ -62,6 +62,8 @@ namespace VectorLab.Research
         public readonly List<Case> Cases=new List<Case>();
         private TrafficRandom duty;private int caseNumber;
         public const double Near_=45;
+        // So far they walk where no street leads any nearer, as into the grounds of a palace.
+        public const double Onfoot=175;
 
         private void LayServices(int seed)
         {
@@ -165,10 +167,10 @@ namespace VectorLab.Research
                 // Rather a way without having to get over to another lane.
                 for(int i=1;i<way_.Count;i++){var c=World.Network.Lanes[way_[i-1]];if(c.Left==way_[i]||c.Right==way_[i])t+=9;}if(t<best){best=t;pick=l.Id;}
             }
-            if(pick<0)return false;double pace=b.Driver.Personality.SpeedFactor,haste=b.Driver.Personality.Acceleration,bend=b.Driver.Personality.LateralAcceleration;World.Return(b,pick,22);var who=b.Driver.Personality;who.SpeedFactor=pace;who.Acceleration=haste;who.LateralAcceleration=bend;who.TimeGap=1.2;who.Reaction=.25;who.CrossingMargin=1.9;b.Aside=false;car.Before=b.Position;car.HeadingBefore=b.Heading;return true;
+            if(pick<0)return false;Retire(car);double pace=b.Driver.Personality.SpeedFactor,haste=b.Driver.Personality.Acceleration,bend=b.Driver.Personality.LateralAcceleration;World.Return(b,pick,22);var who=b.Driver.Personality;who.SpeedFactor=pace;who.Acceleration=haste;who.LateralAcceleration=bend;who.TimeGap=1.2;who.Reaction=.25;who.CrossingMargin=1.9;b.Aside=false;car.Before=b.Position;car.HeadingBefore=b.Heading;return true;
         }
         // Straight into its own place, while the picture is dark or nobody can see either place.
-        private void Bases(Unit u){if(u.Car.Loose)return;var way=WayTo(u.Base);way.Asked=true;way.Purpose="Base";u.Car.Body.Driver.Stands(way);u.Car.Before=u.Car.Body.Position;u.Car.HeadingBefore=u.Car.Body.Heading;if(u.Load!=null)u.Load.Body.Position=Hitch(u)-u.Car.Body.Forward*(u.Load.Body.Length*.5);}
+        private void Bases(Unit u){if(u.Car.Loose)return;Retire(u.Car);var way=WayTo(u.Base);way.Asked=true;way.Purpose="Base";u.Car.Body.Driver.Stands(way);u.Car.Before=u.Car.Body.Position;u.Car.HeadingBefore=u.Car.Body.Heading;if(u.Load!=null)u.Load.Body.Position=Hitch(u)-u.Car.Body.Forward*(u.Load.Body.Length*.5);}
         private bool Vacant_(Unit u){foreach(var o in World.Vehicles)if(o!=u.Car.Body&&!o.Walker&&o!=u.Load?.Body&&(o.Position-u.Base.Stop).Length<7)return false;return true;}
         // The player would rather not sit through all of the way to the station.
         public void Hurry(Unit u){if(u!=null&&u.Now==Unit.Part.Back&&Vacant_(u))Bases(u);}
@@ -262,19 +264,22 @@ namespace VectorLab.Research
                         // The caller is somewhere else by now.
                         var c=u.Case;if(u.Lane>=0&&body.Driver.Errand==null&&(!c.Reached||u.Chase!=null)&&u.Service!=Service.Tow&&(World.Network.Lanes[u.Lane].PointAt(u.S)-Scene(u)).Length>75&&Now(80)){u.Lane=-1;u.Shut.Clear();}
                         if(u.Lane<0){Aims(u);if(u.Lane>=0)body.Driver.Head(u.Lane);}
+                        if(Now(20)&&u.Chase==null)Beside(u);
                         if(u.Chase!=null&&(World.Time>u.ChaseUntil||u.Chase.Done)&&body.Driver.Errand==null){if(!u.Chase.Done){u.Chase.Done=true;if(u.Chase.By==null)foreach(var h in Harmed)if(h.By==null)h.Done=true;Say(u,Word.Fled);}TurnsHome(u);break;}double far=(body.Position-Scene(u)).Length;
                         // Slowly over the last bit, so that nobody shoots past.
-                        if(u.Chase==null)body.Driver.Personality.SpeedFactor=u.Pace*(far<95?.62:body.Siren?Rush:1);
+                        if(u.Chase==null)body.Driver.Personality.SpeedFactor=u.Pace*(Slows(u)?.5:far<95?.62:body.Siren?Rush:1);
                         body.Room=u.Service==Service.Tow&&far<80?6.5:0;
                         // Near enough, and not on the way to a better place: here.
                         if(far<38&&body.Driver.Free&&(body.Lane!=u.Lane||body.LaneDistance>u.S-14)){var here=World.Network.Lanes[body.Lane];double s=body.LaneDistance+body.Speed*body.Speed/5+15.5;if(s<here.Length-13&&(u.Service!=Service.Tow||(here.PointAt(s)-Scene(u)).Length<Crane-3))body.Driver.Send(InLane(here,s));}
                         bool there=PullsIn(u,u.Service!=Service.Tow,out bool missed);if(missed)u.Lane=-1;
                         if(!there&&far<(u.Service==Service.Tow?Crane:Near_)&&body.Speed<.2&&(body.StoppedTime>9||World.Time>u.Since+200))there=StopsHere(u);
+                        // Behind one of their own, who got there before them and stands in the lane: no nearer than that either.
+                        if(!there&&u.Service!=Service.Tow&&body.Speed<.2&&body.StoppedTime>9&&body.WaitFor>=0&&World.Vehicles[body.WaitFor].Works&&u.Lane>=0&&far<Math.Min(Onfoot-10,(World.Network.Lanes[u.Lane].PointAt(u.S)-Scene(u)).Length+30))there=StopsHere(u);
                         if(!there)break;u.Now=Unit.Part.Works;c.Reached=true;body.Works=!body.Aside;Hastes(u,false);Say(u,Word.Arrived);u.Job=(u.Service==Service.Police?Police(u):u.Service==Service.Ambulance?Medic(u):u.Service==Service.Fire?FireCrew(u):Tows(u)).GetEnumerator();break;
                     }
                     case Unit.Part.Back:
                     {
-                        if((body.Position-u.Home).Length<120)body.Driver.Personality.SpeedFactor=u.Pace*(body.Lane==u.Base.Lane.Id?.6:.75);
+                        if((body.Position-u.Home).Length<120)body.Driver.Personality.SpeedFactor=u.Pace*(body.Lane==u.Base.Lane.Id?.6:.75);else if(body.Driver!=null)body.Driver.Personality.SpeedFactor=u.Pace*(Slows(u)?.5:body.Siren?Rush:1);
                         if(Now(40)&&PlayerHeld!=u&&World.Time>u.Since+25&&body.Driver.Errand==null&&Unseen(body.Position,190)&&Unseen(u.Home,190)&&OutOfSight(body.Position)&&OutOfSight(u.Home)&&Vacant_(u))Bases(u);
                         if(GoesHome(u)){u.Lane=u.Base.Lane.Id;u.S=u.Base.S;body.Works=!body.Aside;Hastes(u,false);if(u.Rider!=null||u.Load!=null||PlayerHeld==u){u.Now=Unit.Part.Unloads;u.Job=(u.Load!=null?SetsDownLoad(u):Delivers(u)).GetEnumerator();}else u.Now=Unit.Part.Base;}
                         break;
@@ -283,9 +288,19 @@ namespace VectorLab.Research
             }
             Flags_();
         }
+        // They would come into the street in one lane and have to be in another at once: they would miss it and drive round the block for
+        // ever. The same place in the lane they come in by does as well, as long as it is near enough.
+        private void Beside(Unit u)
+        {
+            var b=u.Car.Body;if(u.Lane<0||b.Lane<0||b.Lane==u.Lane||double.IsInfinity(World.Router.Find(b.Lane,u.Lane,way_,true)))return;var lanes=World.Network.Lanes;int i=way_.Count-1;while(i>0&&(lanes[way_[i-1]].Left==way_[i]||lanes[way_[i-1]].Right==way_[i]))i--;
+            int over=way_.Count-1-i;if(i==0||over==0||u.S>45*over+20)return;var into=lanes[way_[i]];var at=lanes[u.Lane].PointAt(u.S);double s=into.Project(at,out _);if(s>into.Length-13||(into.PointAt(s)-Scene(u)).Length>(u.Service==Service.Tow?Crane-1:36)||!FreeOf(u,into.Id,s,10))return;
+            u.Lane=into.Id;u.S=s;b.Driver.Head(u.Lane);
+        }
+        // Looked at twice a second: slowly before a lane they have to leave.
+        private bool Slows(Unit u){if(u.Car.Body.Driver.Changing)return u.Eases;return u.Eases=u.Car.Body.Driver.GetsOver(170);}
         private void Aims(Unit u)
         {
-            u.Lane=-1;var at=Scene(u);if(u.Service==Service.Tow){if(!FindsRoad(u,at,Crane,9)){u.Shut.Clear();FindsRoad(u,at,34,0);}}
+            u.Lane=-1;var at=Scene(u);if(u.Service==Service.Tow){if(!FindsRoad(u,at,Crane,9)){u.Shut.Clear();if(!FindsRoad(u,at,34,0))FindsRoad(u,at,200,0);}}
             else if(!Finds(u,at,Near_)&&!FindsRoad(u,at,40,4)&&!Finds(u,at,150)){u.Shut.Clear();FindsRoad(u,at,400,0);}
         }
         private TrafficVector Scene(Unit u)=>u.Chase!=null?(u.Chase.By==null?You:u.Chase.By.Position):u.Service==Service.Tow&&u.Case!=null&&!u.Case.OwnCar&&Wreck_(u) is Car w?w.Body.Position:u.Case?.At??u.Home;

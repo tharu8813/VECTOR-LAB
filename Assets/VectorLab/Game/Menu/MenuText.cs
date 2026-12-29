@@ -456,7 +456,7 @@ namespace VectorLab.Game.Menu
             {"Town.Bank",new[]{"은행","Bank"}},{"Town.School",new[]{"초등학교","Primary school"}},{"Town.Middle",new[]{"중학교","Middle school"}},{"Town.High",new[]{"고등학교","High school"}},{"Town.University",new[]{"대학교","University"}},
             {"Town.Officetel",new[]{"주상복합 오피스텔","Officetel"}},{"Town.Flats",new[]{"아파트 (우리 집)","Flats (home)"}},{"Town.Metro",new[]{"지하철역","Metro station"}},{"Town.Church",new[]{"교회","Church"}},{"Town.Burger",new[]{"햄버거 드라이브스루","Burger drive-thru"}},
             {"Town.Garage",new[]{"카센터","Garage"}},{"Town.Terrace",new[]{"테라스 식당","Terrace restaurant"}},{"Town.Korean",new[]{"한옥 식당","Korean restaurant"}},{"Town.Fashion",new[]{"2층 옷 가게","Fashion store"}},{"Town.Rooftop",new[]{"옥상 카페","Rooftop cafe"}},
-            {"Town.Tower",new[]{"한산타워","Hansan Tower"}},
+            {"Town.Tower",new[]{"한산타워","Hansan Tower"}},{"Town.Terminal",new[]{"서울역","Seoul Station"}},{"Town.CityHall",new[]{"서울시청","City Hall"}},{"Town.Square",new[]{"광화문광장","Gwanghwamun Square"}},{"Town.Palace",new[]{"경복궁","Gyeongbokgung Palace"}},
             {"Town.Machine",new[]{"음료 자판기","Drinks machine"}},
             {"Guide.There",new[]{"목적지에 도착했습니다","You have arrived"}},
             {"Guide.None",new[]{"그곳까지 가는 길이 없습니다","There is no way there"}},

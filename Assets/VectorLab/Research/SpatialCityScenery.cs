@@ -31,7 +31,9 @@ namespace VectorLab.Research
             // Photographed walls of the streets made over, see SpatialCityRebuilt.
             WallLongTile, WallSquareTile, WallRedBrick, WallStucco, WallPlaster, WallGranite, WallDarkBrick, WallBrownTile, WallWhiteTile,
             // Earth round the trees.
-            Soil }
+            Soil,
+            // Red paint on the wood of the palace, and boards with the names of the great places.
+            Lacquer, CitySign }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -182,7 +184,7 @@ namespace VectorLab.Research
             houses=new List<Building>();lanterns=new List<Lantern>();heads=new List<Head>();trees=new List<Tree>();poles=new List<StaticBoxContact>();
             stands=new List<Stand>();standOf=new Dictionary<int,int>();bits=new List<(Vector3,Vector3,Part)>();bars=new List<(Vector3,Vector3,float,float,Part,int)>();
             hips=new List<(float,float,float,float,float,float,Part)>();sheets=new List<(float,float,float,float,float,Part)>();pools=new List<(float,float,float)>();
-            seats=new List<(float,float,float,bool)>();bushes=new List<(Vector3,float)>();things=new List<(string,Vector3,Vector3)>();slopes.Clear();dice=new Dice(20261224);
+            seats=new List<(float,float,float,bool)>();bushes=new List<(Vector3,float)>();things=new List<(string,Vector3,Vector3)>();slopes.Clear();plates.Clear();dice=new Dice(20261224);
             foreach(var b in SpatialCity.Blocks)Fill(b);
             Surroundings();
             foreach(var l in SpatialCity.Links)Furnish(l);
@@ -362,7 +364,7 @@ namespace VectorLab.Research
             switch(part)
             {
                 case Part.Tactile:case Part.Soil:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:case Part.Street:return 200;case Part.Gutter:return 260;case Part.ShopGlass:case Part.WindowText:return 160;case Part.Storefront:return 260;case Part.Letters:return 230;
-                case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 480;case Part.Bark:case Part.Dark:case Part.Sign:case Part.VenueSign:return 800;
+                case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 480;case Part.Bark:case Part.Dark:case Part.Sign:case Part.VenueSign:case Part.CitySign:return 800;
             }
             return float.PositiveInfinity;
         }
@@ -384,7 +386,7 @@ namespace VectorLab.Research
             }
             Ground(On);
             foreach(var h in buildings)Draw(h,On);foreach(var s in SpatialCityVenues.All)if(s.Loose)Underground(s);
-            Worn(On);DrawExtras(On);DrawBeyond(On);DrawMachines(On);StationNames(On);TowerPeople();DrawOutside(On);DrawClutter(On);
+            Worn(On);DrawExtras(On);DrawBeyond(On);DrawMachines(On);StationNames(On);DrawPlates(On);TowerPeople();DrawOutside(On);DrawClutter(On);
             for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
             {
                 var s=stands[k];var b=On(part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;

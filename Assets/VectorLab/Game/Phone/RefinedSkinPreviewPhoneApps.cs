@@ -164,8 +164,18 @@ namespace VectorLab.Research
             {
                 var s=stops[i].S;PHead(BusStopName(s)+"  ·  "+Far(stops[i].D));foreach(int k in s.Lines){var l=BusStops.Lines[k];double due=cityLife.Due(l,l.Index(s),out _);var next=l.Stops[(l.Index(s)+1)%l.Stops.Count];var row=PRow(l.Number+Say("번 버스"," bus"),()=>{if(GuideTo(s.Kerb))PhoneSay(PhoneApp.Maps,BusStopName(s),Say("정류장까지 안내합니다","The way to the stop"));},PhoneDue(due),Say("다음 정류장 ","next stop ")+BusStopName(next));if(due<50)row.Tint=PhoneRed;}
             }
-            var track=MetroTrack.Current;if(track==null)return;PHead(Say("지하철","Underground"));var near=new List<(double D,int I)>();for(int i=0;i<track.Stops.Length;i++){var d=track.Stops[i].Door;near.Add(((new TrafficVector(d.x,d.z)-me).Length,i));}near.Sort((a,b)=>a.D.CompareTo(b.D));
-            foreach(var (d,i) in near){int which=i;double since=track.Since(i,MetroNow),due=since<MetroLine.Stands?-1:track.Round-since;PRow(MetroLine.Name(i,PlayerKorean),()=>{var at=track.Stops[which].Door;if(GuideTo(new TrafficVector(at.x,at.z)))PhoneSay(PhoneApp.Maps,MetroLine.Name(which,PlayerKorean),Say("역까지 안내합니다","The way to the station"));},PhoneDue(due),Far(d));}
+            // Every line at its own nearest stop, wherever one is.
+            PHead(Say("버스 노선","Bus lines"));foreach(var l in BusStops.Lines)
+            {
+                BusStops.Stop s=null;double least=double.MaxValue;foreach(var q in l.Stops){double d=(q.Kerb-me).Length;if(d<least){least=d;s=q;}}if(s==null)continue;var to=s;PRow(l.Number+Say("번 버스"," bus"),()=>{if(GuideTo(to.Kerb))PhoneSay(PhoneApp.Maps,BusStopName(to),Say("정류장까지 안내합니다","The way to the stop"));},PhoneDue(cityLife.Due(l,l.Index(s),out _)),BusStopName(s)+"  ·  "+Far(least));
+            }
+            // Every station, the nearest first, with each line and direction that stops there.
+            var near=new List<(double D,SpatialCityVenues.Site Site,List<MetroCall> Calls)>();foreach(var track in MetroTrack.All)foreach(var c in track.Calls)if(!near.Exists(n=>n.Site==c.Site)){var d=c.Site.Door;near.Add(((new TrafficVector(d.x,d.z)-me).Length,c.Site,MetroTrack.At(c.Site)));}near.Sort((a,b)=>a.D.CompareTo(b.D));
+            foreach(var (d,site,calls) in near)
+            {
+                var to=new TrafficVector(site.Door.x,site.Door.z);string name=MetroLine.Name(calls[0].Station,PlayerKorean);PHead(name+"  ·  "+Far(d));calls.Sort((a,b)=>a.Track.Line!=b.Track.Line?a.Track.Line-b.Track.Line:a.Track.Way-b.Track.Way);
+                foreach(var c in calls){double since=c.Since(MetroNow),due=since<MetroLine.Stands?-1:c.Track.Round-since;var row=PRow(MetroLine.Title(c.Track.Line,PlayerKorean)+" "+MetroLine.Way(c.Track.Way,PlayerKorean),()=>{if(GuideTo(to))PhoneSay(PhoneApp.Maps,name,Say("역까지 안내합니다","The way to the station"));},PhoneDue(due),PlayerKorean?MetroLine.Name(c.Next,true)+" 방면":"towards "+MetroLine.Name(c.Next,false));if(due>=0&&due<50)row.Tint=PhoneRed;}
+            }
         }
         private string PhoneDue(double due)=>due<0?Say("지금 정차 중","here now"):due>1e8?Say("운행 정보 없음","no service"):due<50?Say("곧 도착","soon"):Math.Ceiling(due/60)+Say("분 뒤"," min");
         private static int Step(int now,int way,params int[] of){int at=Array.IndexOf(of,now);return of[Mathf.Clamp(at+way,0,of.Length-1)];}

@@ -220,12 +220,12 @@ namespace VectorLab.Research
         // ---- Boards: where it goes, the line and adverts ----
 
         // says: first half it stands at that stop or comes to it, second half it has left that stop.
-        public static MapBuilder Boards(int car,int says)
+        public static MapBuilder Boards(int car,MetroTrack track,int says)
         {
-            int stop=says%MetroLine.Count,here=says<MetroLine.Count?stop:(stop+1)%MetroLine.Count;var b=new MapBuilder();const float light=.80f;var slope=new Vector3(0,Top-Slope,-Cove).normalized;
+            int n=track.Calls.Length,stop=track.Calls[says%n].Slot,here=says<n?stop:track.Calls[(says+1)%n].Slot,map=track.Line==0?ShopRooms.LineMap:ShopRooms.SecondMap;var b=new MapBuilder();const float light=.80f;var slope=new Vector3(0,Top-Slope,-Cove).normalized;
             for(int k=0;k<MetroLine.CarDoors;k++)foreach(int side in new[]{-1,1})
             {
-                float s=side;ShopRooms.Board(b,new Vector3(MetroLine.DoorAt(k),2.205f,s*(I-.154f)),Vector3.right*s,new Vector3(0,0,-s),.96f,ShopRooms.LineMap,light*1.05f);
+                float s=side;ShopRooms.Board(b,new Vector3(MetroLine.DoorAt(k),2.205f,s*(I-.154f)),Vector3.right*s,new Vector3(0,0,-s),.96f,map,light*1.05f);
                 if(k<MetroLine.CarDoors-1){float m=MetroLine.DoorAt(k)+MetroLine.Pitch*.5f;var up=new Vector3(0,slope.y,slope.z*s);var way=new Vector3(0,slope.z,-slope.y*s);var at=new Vector3(m,(Slope+Top)*.5f,s*(I-Cove*.5f))+way*.006f;ShopRooms.Board(b,at,Vector3.right*s,way,up,2.3f,ShopRooms.StopStrip+here,light*1.1f);}
                 if(k>0)ShopRooms.Board(b,new Vector3(MetroLine.DoorAt(k)-D-.32f,1.52f,s*(I-.004f)),Vector3.right*s,new Vector3(0,0,-s),.20f,ShopRooms.Sticker+(k+(side>0?1:0))%4,light);
             }

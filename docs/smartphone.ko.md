@@ -46,7 +46,7 @@
 | 카메라 | 가로 화면으로 촬영, 확대, 셀카 |
 | 사진 | 찍은 사진 보기와 삭제. 최근 24장을 게임 설정 폴더의 `Photos`에 JPG로 저장 |
 | 금융 | 잔액, 거래 내역, 교통카드 충전, 대출과 상환, 가까운 현금인출기 안내. 현금은 인출기에서만 찾음 |
-| 대중교통 | 교통카드 만들기(3,000원)와 충전(최대 200,000원), 가까운 정류장 세 곳과 지하철역의 도착 시간, 그곳까지 안내 |
+| 대중교통 | 교통카드 만들기(3,000원)와 충전(최대 200,000원), 가까운 정류장 세 곳, 버스 101·202·303·404번이 각각 가장 가까이 서는 정류장, 지하철 1·2호선 모든 역의 상행과 하행 도착 시간과 방면, 그곳까지 안내 |
 | 택시 | 목적지와 예상 요금, 호출, 오는 택시의 위치, 취소, 타고 있을 때 내려 달라고 하기 |
 | 라디오 | 방송국 고르기, 걸으면서 듣기 |
 | 내 차 | 원격 시동, 전조등, 비상등, 경적, 창문, 연료, 수리 견적, 내 차까지 안내, 가져오기, 견인, 정비소 앞이면 수리 맡기기 |
@@ -75,7 +75,10 @@
 - 사고가 나면 주위 사람들이 돌아보고 모이며, 한 사람이 다친 사람을 돌보고 한 사람이 신고합니다.
 - 큰 사고면 경찰이 가해자를 찾아 체포하고, 그동안 다친 사람은 병원으로, 부서진 차는 정비소로 옮깁니다. 플레이어가 가해자면 경찰차에 태워 경찰서로 가고 벌금 200,000원을 냅니다. 가는 길은 건너뛸 수 있습니다.
 - 작은 사고면 상대 운전자가 내려 항의합니다. 합의금을 내거나, 경찰을 부르거나, 무시할 수 있습니다. 무시하면 상대가 경찰에 신고합니다.
-- 신고한 곳에 아무 일이 없으면 확인하고 돌아갑니다. 차가 모두 나가 있으면 먼저 일을 마친 차가 옵니다. 길이 막혀 들어갈 수 없으면 가까운 곳에 세우고 걸어옵니다.
+- 신고한 곳에 아무 일이 없으면 확인하고 돌아갑니다. 차가 모두 나가 있으면 먼저 일을 마친 차가 옵니다. 길이 막혀 들어갈 수 없으면 가까운 곳에 세우고 걸어옵니다. 궁이나 공원처럼 길이 닿지 않는 안쪽에서 부르면 175 m까지 걸어옵니다.
+- 길에 세워 둔 내 차처럼 움직이지 않는 것 뒤에서 택시가 25초 넘게 막히고 부른 사람이 45 m 안에 있으면, 택시는 그 자리에서 태웁니다.
+- 견인차는 자신과 사고 차 사이에 다른 차가 서 있으면 그 차가 떠날 때까지 기다렸다가 끕니다.
+- 출동 차는 곧 옆 차로로 옮겨야 하면 미리 속도를 줄입니다. 빠른 채로는 넓은 길의 한 블록 안에서 차로를 옮기지 못해 같은 길을 계속 직진하거나 블록을 끝없이 돌았습니다.
 
 ## 검사
 
@@ -83,12 +86,12 @@
 dotnet run --project tools/ResearchHarness -c Release -- --check phone-os
 ```
 
-출동은 `dispatch-gather`, `dispatch-settles`, `dispatch-refuses`, `dispatch-nothing`, `dispatch-hurt`, `dispatch-assault`, `dispatch-crash`, `dispatch-player`, `dispatch-taxi`, `dispatch-valet`, `dispatch-tow`, `dispatch-skips`로 봅니다. 여러 곳에서 택시와 내 차를 부르고 기다리는 시간은 `dispatch-waits`, `dispatch-waits-too`, `dispatch-brought`, `dispatch-brought-too`가 잽니다. 대개 30초에서 2분 사이에 옵니다. 환경 변수 `VECTOR_LAB_SEED`에 수를 주면 다른 도시로 같은 검사를 합니다.
+출동은 `dispatch-gather`, `dispatch-settles`, `dispatch-refuses`, `dispatch-nothing`, `dispatch-hurt`, `dispatch-assault`, `dispatch-crash`, `dispatch-player`, `dispatch-taxi`, `dispatch-valet`, `dispatch-tow`, `dispatch-skips`로 봅니다. 여러 곳에서 택시와 내 차를 부르고 기다리는 시간은 `dispatch-waits`, `dispatch-waits-too`, `dispatch-brought`, `dispatch-brought-too`가 잽니다. 대개 30초에서 2분 사이에 옵니다. `dispatch-east`와 `dispatch-east-rides`는 도시 동쪽(서울역, 광화문광장, 대학교, 동쪽 끝, 경복궁 옆)으로 출동 차 네 종류와 택시, 대리 기사가 찾아오는지 봅니다. 환경 변수 `VECTOR_LAB_SEED`에 수를 주면 다른 도시로 같은 검사를 합니다.
 
 빌드한 게임에서는 가상 게임패드로 휴대폰을 조작하며 사진을 남깁니다. 마지막 값은 `apps`, `rides`, `law` 중 하나이고 셋을 동시에 실행할 수 있습니다.
 
 ```
-VectorLab.exe -vector-render-png end.png -vector-render-city 1 -vector-render-seoul -vector-render-city-phone <폴더> apps
+VectorLab.exe -vector-car Gourami -vector-render-png end.png -vector-render-city 1 -vector-render-seoul -vector-render-city-phone <폴더> apps
 ```
 
 ## 알려진 한계

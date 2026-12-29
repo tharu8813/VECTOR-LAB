@@ -28,7 +28,7 @@ namespace VectorLab.Research
                         for(int t=0;t<5;t++)if(k<3)Plant(x0+6+t*(x1-x0-12)/4+dice.Range(-1,1),z+13+(z1-z0-79)/6f+dice.Range(-1,1),dice.Range(5,8));
                     }
                     break;
-                case SpatialCity.District.School:School(x0,x1,z0,z1);break;
+                case SpatialCity.District.School:School(b);break;
                 case SpatialCity.District.Homes:Homes(b,x0,x1,z0,z1);break;
                 case SpatialCity.District.Offices:Offices(b,x0,x1,z0,z1);break;
                 default:
@@ -309,25 +309,6 @@ namespace VectorLab.Research
             }
             for(int k=0;k<6;k++)foreach(float s in new[]{-1f,1f})Bench(x0+8+k*(x1-x0-16)/5,mz+s*2.4f,s,false);
         }
-        private static void School(float x0,float x1,float z0,float z1)
-        {
-            // Class rooms along the far side, the playground in front of them.
-            var h=House(x0+10,x1-34,z1-15,z1-3,4,Style.Tile,0,0);House(x1-28,x1-6,z1-22,z1-4,2,Style.Brick,0,0);h.Door=2;
-            Slab((x0+x1)*.5f-16,(x0+x1)*.5f-8,3.1f,3.4f,z1-18.5f,z1-15,Part.Trim,false);foreach(float s in new[]{-15.6f,-8.4f})Slab((x0+x1)*.5f+s-.2f,(x0+x1)*.5f+s+.2f,0,3.1f,z1-18.3f,z1-17.9f,Part.Trim,true);
-            sheets.Add((x0+5,x1-8,z0+4,z1-24,Base+.01f,Part.Sand));float mz=(z0+4+z1-24)*.5f;Goal(x0+7,mz,1);Goal(x1-10,mz,-1);
-            // A low wall with an iron fence on it, open at the gate.
-            float gate=x0+(x1-x0)*.62f;
-            void Fence(float a,float c,float n,float f)
-            {
-                Slab(a,c,0,.6f,n,f,Part.Wall,true);bool wide=c-a>f-n;float length=wide?c-a:f-n;int posts=Math.Max(1,(int)(length/2.5f));
-                Vector3 P(float t,float y)=>wide?new Vector3(a+length*t,Base+y,(n+f)*.5f):new Vector3((a+c)*.5f,Base+y,n+length*t);
-                foreach(float y in new[]{.85f,1.6f})bars.Add((P(0,y),P(1,y),.025f,.025f,Part.RoofGreen,4));for(int k=0;k<=posts;k++)bars.Add((P(k/(float)posts,.6f),P(k/(float)posts,1.7f),.035f,.035f,Part.RoofGreen,4));
-            }
-            Fence(x0,gate,z0,z0+.25f);Fence(gate+7,x1,z0,z0+.25f);Fence(x0,x0+.25f,z0+.25f,z1);Fence(x1-.25f,x1,z0+.25f,z1);Fence(x0+.25f,x1-.25f,z1-.25f,z1);
-            foreach(float p in new[]{gate-.35f,gate+7.35f})Slab(p-.35f,p+.35f,0,2.4f,z0-.05f,z0+.65f,Part.Brick,false);
-            for(float x=x0+4;x<x1-3;x+=8)if(Math.Abs(x-gate-3.5f)>5)Plant(x,z0+2.2f,dice.Range(5,7.5f));for(float z=z0+10;z<z1-24;z+=8)Plant(x1-4,z,dice.Range(5,7.5f));
-        }
-
         // ---- around the town ----
 
         public const float Barrier=1.45f;
@@ -469,7 +450,7 @@ namespace VectorLab.Research
                 // Beside the lane of those who drive that way, right behind the crossing they come from.
                 int side=(l.AlongZ?1:-1)*(up?1:-1);double along=up?l.Begin+off:l.End-off,across=l.At+side*(half+(homes?.4:.6));
                 // Never in a way in: further along, where drivers have passed it.
-                for(int tries=0;tries<20&&(l.AlongZ?SpatialCityStation.Clear(across,along):SpatialCityStation.Clear(along,across));tries++)along+=up?1:-1;if(along<l.Begin+1||along>l.End-1)return;
+                for(int tries=0;tries<70&&(l.AlongZ?SpatialCityStation.Clear(across,along):SpatialCityStation.Clear(along,across));tries++)along+=up?1:-1;if(along<l.Begin+1||along>l.End-1)return;
                 Post(l.AlongZ?new Vector3((float)across,Base,(float)along):new Vector3((float)along,Base,(float)across),l.AlongZ?new Vector3(0,0,up?-1:1):new Vector3(up?-1:1,0,0),plate,picture,.62f,2.45f);
             }
             if(l.Kind==SpatialCity.Road.Lane)

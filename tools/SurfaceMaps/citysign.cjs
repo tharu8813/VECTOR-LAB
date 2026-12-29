@@ -1,0 +1,4 @@
+// The names of the great places: everything is drawn here, nothing is taken from anywhere.
+//   node citysign.cjs <folder of the pictures> <folder for work>      needs Edge or another browser of its family in BROWSER
+const path=require('path'),{execFileSync}=require('child_process');const [out,work]=process.argv.slice(2),edge=process.env.BROWSER||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+execFileSync(edge,['--headless=new','--disable-gpu','--hide-scrollbars','--force-device-scale-factor=1','--no-first-run','--disable-extensions','--disable-sync','--user-data-dir='+path.resolve(work,'profile-citysign'),'--window-size=2048,2048','--screenshot='+path.resolve(out,'CitySign.png'),'file:///'+path.join(__dirname,'citysign.html').replace(/\\/g,'/')],{stdio:'ignore',timeout:110000});

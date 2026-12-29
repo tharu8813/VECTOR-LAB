@@ -61,7 +61,7 @@ namespace VectorLab.Research
                 int many=(int)(l/5.5f);for(int i=0;i<Math.Max(1,many);i++)
                 {
                     float a=(i+.5f)*l/Math.Max(1,many)-l*.5f;Put((e.X0+e.X1)*.5f,(e.Z0+e.Z1)*.5f,e.Faces);var at=P(a,0,0);bool taken=w.Station.Loose&&e.Faces>=2&&Math.Abs(at.z+wide*.5f)<5.8f;if(taken)continue;
-                    switch(hung++%4){case 1:Plate(a,1.7f,.03f,3.2f,LineMap);break;case 3:Plate(a,1.75f,.03f,2.8f,StopName+stop);break;default:LightBox(a,1.5f,1.25f,hung);break;}
+                    switch(hung++%4){case 1:Plate(a,1.7f,.03f,3.2f,Network);break;case 3:Plate(a,1.75f,.03f,2.8f,StopName+stop);break;default:LightBox(a,1.5f,1.25f,hung);break;}
                 }
             }
             // At the foot of every stair the number of the exit, for those who come from the trains.
@@ -107,12 +107,12 @@ namespace VectorLab.Research
             Gates();
             Hung(1.75f,9.3f,0,2.95f,2.6f,ToTrains);Hung(9.3f,4.9f,3,2.95f,1.8f,WayRight,WayLeft);
             // Down in the well of the stairs.
-            Put(.02f,StairEnd+2.6f,2);Plate(0,1.75f,.03f,2.6f,LineMap);
+            Put(.02f,StairEnd+2.6f,2);Plate(0,1.75f,.03f,2.6f,Network);
             // Machines in the back wall under boards of their own: tickets, and cards to fill.
             Put(10.8f,D-.02f,0);ghost=true;Box(-2.5f,2.5f,2.02f,2.52f,0,.42f,Ink(27),1,true);ghost=false;Label(0,2.27f,.43f,2.4f,35);
             for(int i=0;i<4;i++)Machine(9.0f+i*1.2f,i<3?Green:Orange,i+1,Use.TicketMachine,i);
             Put(14.75f,D-.02f,0);ghost=true;Box(-1.15f,1.15f,2.02f,2.52f,0,.42f,Ink(Orange),1,true);ghost=false;Plate(0,2.27f,.43f,2.1f,TopUpBoard,1.35f,Graphite,.01f);for(int i=0;i<2;i++)Machine(14.15f+i*1.2f,Orange,i+1,Use.TopUp,i);
-            Put(4.4f,D-.02f,0);Plate(0,1.72f,.03f,3.4f,LineMap);Put(17.0f,D-.02f,0);Plate(0,1.62f,.03f,1.45f,HowTo);
+            Put(4.4f,D-.02f,0);Plate(0,1.72f,.03f,3.4f,Network);Put(17.0f,D-.02f,0);Plate(0,1.62f,.03f,1.45f,HowTo);
             Counters();Toilets();Shops_();
             // The picture of the stop over the machines and along the way to the trains.
             Put(12.8f,D-.02f,0);Mural(-11.0f,-.4f,3.0f,3.72f);
@@ -202,7 +202,7 @@ namespace VectorLab.Research
             // Panes in frames, with an opening to speak through.
             foreach(float b in new[]{-a,-a*.33f,a*.33f,a-.05f})Box(b,b+.05f,1.04f,2.36f,.02f,.07f,Ink(Silver));ghost=false;Plate(0,2.98f,.13f,4.4f,OfficeBoard,1.35f,Graphite,.01f);
             foreach(int i in new[]{0,1}){float c=i==0?-1.4f:1.4f;Put(m,z+.25f,0);Till(c,-.02f,1.04f);Person(m+c,z+1.05f,ToStreet,TownPeople.Kind.Idle,true);Put(m,z+.25f,0);At(Use.Desk,c,.85f,i);}
-            Put(m,D-.02f,0);Plate(0,1.8f,.03f,3.4f,LineMap);
+            Put(m,D-.02f,0);Plate(0,1.8f,.03f,3.4f,Network);
         }
         private void Toilets()
         {

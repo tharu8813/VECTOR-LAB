@@ -204,10 +204,21 @@ namespace VectorLab.Game.Traffic
         {
             FixedDestination=lane;anew=false;if(lane<0||lane==Car.Lane)return;Destination=lane;anew=true;Anew();
         }
+        // Does the way to where they are expected lead over to another lane soon? Whoever is fast needs more road for that than a block is
+        // long, and would drive straight on for ever along a wide street.
+        public bool GetsOver(double within)
+        {
+            if(FixedDestination<0||Car.Lane<0||Car.Lane==FixedDestination)return false;if(double.IsInfinity(world.Router.Find(Car.Lane,FixedDestination,other_,true)))return false;double far=-Car.LaneDistance;
+            for(int i=1;i<other_.Count&&far<within;i++){var l=world.Network.Lanes[other_[i-1]];if(l.Left==other_[i]||l.Right==other_[i])return true;far+=l.Length;}return false;
+        }
         // Too close to a crossing they first take it as they meant to, and look for the way after it.
         private bool anew;
         private void Anew()
-        {if(!anew||Errand!=null||Passing||OffLane||changing||CurrentLane.IsConnector||Car.Claim>=0||Remaining<ChangeDistance+DecisionDistance+8&&(!Car.Bound||Car.LaneDistance>24||CurrentLane.Length<30))return;anew=false;if(Car.Lane!=Destination)Plan(true);}
+        {
+            if(!anew||Errand!=null||Passing||OffLane||changing||CurrentLane.IsConnector||Car.Claim>=0)return;
+            // A bus at least does not turn off by a way that was meant for something else.
+            if(Remaining<ChangeDistance+DecisionDistance+8&&(!Car.Bound||Car.LaneDistance>24||CurrentLane.Length<30)){if(Onward>=0&&!NextIsNeighbour&&Remaining>DecisionDistance&&NextLane>=0&&world.Network.Lanes[NextLane].Turn==TurnKind.Right){Plan(false);}return;}anew=false;if(Car.Lane!=Destination)Plan(true);
+        }
         // Has been standing at the end of that way for a while.
         public void Stands(TrafficErrand errand)
         {

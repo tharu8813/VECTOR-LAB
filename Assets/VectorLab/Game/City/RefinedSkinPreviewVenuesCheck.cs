@@ -17,6 +17,7 @@ namespace VectorLab.Research
             MenuCheckRequire(middlePicture!=null,"A screen in "+name);if(middlePicture==null)return;var old=RenderTexture.active;RenderTexture.active=middlePicture;var t=new Texture2D(middlePicture.width,middlePicture.height,TextureFormat.RGB24,false);t.ReadPixels(new Rect(0,0,t.width,t.height),0,0);t.Apply();RenderTexture.active=old;
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,"screen-"+name+".png"),t.EncodeToPNG());Destroy(t);
         }
+        private static SpatialCityVenues.Site SunkSite(int stop){int n=0;foreach(var s in SpatialCityVenues.All)if(s.Sunk&&n++==stop)return s;return null;}
         private System.Collections.IEnumerator VenuesCheck(string folder,string part)
         {
             System.Collections.IEnumerator Wait(float seconds){int end=completed+(int)(seconds*120);float late=Time.unscaledTime+seconds*4+5;while(completed<end&&Time.unscaledTime<late)yield return null;}
@@ -234,13 +235,62 @@ namespace VectorLab.Research
                             if(e.Number>2)break;bool own=!s.Loose&&!e.Across;var from=own?s.Plot(24,-9):e.Across?e.At(0,-6)-s.Out*9:e.At(7,-9);var to=own?s.Plot(10,7):e.At(0,2);cityEye=new Vector3(from.x,own?7:4,from.z);cityAim=new Vector3(to.x,1,to.z);cityFixed=true;cameraSnap=true;yield return Wait(1.6f);yield return Picture(tag+"1-street-"+e.Number);
                         }
                         cityFixed=false;var hall=HouseOf(s).Rooms[0];Appear(hall.At(20,3),(hall.At(6,14)-hall.At(20,3)).normalized);footCamera.Turn(0,3);footCamera.Hold=1e6f;yield return Wait(2.2f);yield return Picture(tag+"2-hall");
-                        var low=HouseOf(s).Rooms[1];foreach(var (x,z,way) in new[]{(5f,9f,new Vector3(1,0,-.22f)),(low.W-4,9f,new Vector3(-1,0,-.22f)),(35f,9.5f,new Vector3(-.15f,0,-1))}){Appear(low.At(x,z),low.Turn(way.normalized));footCamera.Turn(0,4);yield return Wait(.7f);yield return Picture(tag+"3-platform-"+(int)x);}
+                        for(int storey=1;storey<HouseOf(s).Rooms.Count;storey++)
+                        {
+                            var low=HouseOf(s).Rooms[storey];foreach(var (x,z,way) in new[]{(5f,9.4f,new Vector3(1,0,-.22f)),(low.W-4,9f,new Vector3(-1,0,-.22f)),(33f,7f,MetroLine.Tracked(stop,storey,false)?new Vector3(-.35f,0,1):new Vector3(-.35f,0,-1))}){Appear(low.At(x,z),low.Turn(way.normalized));footCamera.Turn(0,4);yield return Wait(.7f);yield return Picture(tag+"3-platform-"+storey+"-"+(int)x);}
+                        }
                     }
                     // Out of the first door of the first car and out of the last door of the last one.
                     foreach(bool last in new[]{false,true})
                     {
                         int car=last?MetroLine.Cars-1:0,door=last?MetroLine.CarDoors-1:0,stop=1;var low=HouseOf(metro.Stops[stop]).Rooms[1];int k=car*MetroLine.CarDoors+door;Appear(low.At(low.W*.5f+MetroLine.Door(k),low.D-MetroLine.Edge-1.2f),low.Into);yield return Wait(.5f);SetTrain(stop,metro.Round-3);yield return Until(()=>TrainStands,12,"A train at door "+k);yield return Wait(4.5f);
                         var into=low.Into;footScript=(new TrafficVector(into.x,into.z).Normalized,false);yield return Until(()=>Riding,8,"In by door "+k);yield return Wait(.5f);MenuCheckRequire(rideCar==car,"In car "+rideCar+", not "+car);footScript=(new TrafficVector(-into.x,-into.z).Normalized,false);yield return Until(()=>!Riding,8,"Out by door "+k);yield return Wait(.5f);footScript=(default,false);yield return Picture("7-door-"+k);
+                    }
+                }
+                else if(part=="rides")
+                {
+                    // From every edge of every station with the next train to the next station: both ways on both lines. Between
+                    // the stops the clock of the trains is put forward; in and out it goes on foot through the doors.
+                    showDrivingHud=true;footCamera.Hold=1e6f;MenuCheckRequire(metros==null||metros.Length==4,"Four tracks");var words=Environment.GetCommandLineArgs();int only=Array.IndexOf(words,"-vector-ride-track");only=only>=0?int.Parse(words[only+1]):-1;int rides=0,planned=0;for(int n=0;n<MetroTrack.All.Length;n++)if(only<0||only==n)foreach(var call in MetroTrack.All[n].Calls)
+                    {
+                        var track=MetroTrack.All[n];planned++;string tag=(track.Line+1)+(track.Way==0?"up":"down")+"-"+call.Index;var room=HouseOf(call.Site).Rooms[call.Level];int k=1+call.Index%(MetroLine.Doors-2);var stand=call.At(call.W*.5f+MetroLine.Door(k),call.Edge-1.3f);
+                        Appear(stand,call.Into);footCamera.Turn(0,4);yield return null;yield return Until(()=>metroLife!=null&&wagons!=null,30,"The trains are there");SetTrain(call,track.Round-2.4);yield return Wait(.4f);if(call.Index<2)yield return Picture(tag+"-1-comes");
+                        yield return Until(()=>TrainStands,14,"A train at "+MetroLine.Name(call.Station,false));if(call.Index<2)yield return Picture(tag+"-2-stands");
+                        // Those who get off have the way first.
+                        yield return Wait(2.2f);footScript=(new TrafficVector(call.Into.x,call.Into.z).Normalized,false);for(float end=Time.unscaledTime+7;!Riding&&Time.unscaledTime<end;)yield return null;
+                        // Somebody stood in the door: round them, as a player would.
+                        if(!Riding&&TrainStands)
+                        {
+                            var into=new TrafficVector(call.Into.x,call.Into.z).Normalized;Debug.Log(FormattableString.Invariant($"VECTOR LAB RIDE BLOCKED | {MetroLine.Name(call.Station,false)}, {(FootMap-new TrafficVector(stand.x,stand.z)).Length:F2} m from the start"));yield return Picture(tag+"-blocked");
+                            for(int turn=0;turn<6&&!Riding&&TrainStands;turn++){footScript=(turn%3==0?into*-1:turn%3==1?into.Left*(turn<3?1:-1):into,false);for(float end=Time.unscaledTime+(turn%3==2?1.6f:.35f);!Riding&&Time.unscaledTime<end;)yield return null;}
+                        }
+                        MenuCheckRequire(Riding,"On the train at "+MetroLine.Name(call.Station,false));if(!Riding){footScript=(default,false);continue;}
+                        yield return Wait(.5f);footScript=(default,false);MenuCheckRequire(rideTrack==track&&rideStop==call.Index,"In the train of this side");yield return Until(()=>{rideTrack.Train(rideTrain-rideTrack.First,MetroNow,out int _,out double u,out double _);return u>MetroLine.Stands+3.5;},25,"It goes");
+                        var there=track.Calls[(call.Index+1)%track.Calls.Length];double left;rideTrack.Train(rideTrain-rideTrack.First,MetroNow,out int gone,out double since,out _);MenuCheckRequire(gone==call.Index,"From this stop");left=track.Run[gone]+MetroLine.Stands-since;var began=FootMap;if(call.Index<2){footCamera.Behind(foot.Heading+1.2);yield return Wait(.3f);yield return Picture(tag+"-3-rides");}
+                        // On until shortly before the next one.
+                        rideTrack.Train(rideTrain-rideTrack.First,MetroNow,out _,out since,out _);left=track.Run[gone]+MetroLine.Stands-since;metroHeld-=left-3;yield return Until(()=>{rideTrack.Train(rideTrain-rideTrack.First,MetroNow,out int at,out double u,out _);return at==there.Index&&MetroLine.Boards(u);},14,"It comes to "+MetroLine.Name(there.Station,false));MenuCheckRequire((FootMap-began).Length>40,"It carries the player along");
+                        var car=indoor.Rooms[0];foreach(float depth in new[]{car.D*.5f,-2.4f}){float door=99;car.Local(foot.Position.X,foot.Position.Z,out float a,out _);for(int i=0;i<MetroLine.CarDoors;i++)if(MetroLine.AtPlatform(rideCar,i)&&Math.Abs(MetroLine.DoorAt(i)+car.W*.5f-a)<Math.Abs(door-a))door=MetroLine.DoorAt(i)+car.W*.5f;var goal=car.At(door,depth);for(int end=completed+120*6;completed<end&&Riding;){var gap=new TrafficVector(goal.x,goal.z)-foot.Position;if(gap.Length<.15)break;footScript=(gap.Normalized,false);yield return null;}}
+                        footScript=(default,false);yield return null;yield return null;bool right=!Riding&&indoor?.Site==there.Site&&inRoom==there.Level&&Math.Abs(footY-indoor.Rooms[there.Level].Corner.y)<.1;MenuCheckRequire(right,"Out at "+MetroLine.Name(there.Station,false)+" on storey "+there.Level+": "+(Riding?"riding":indoor?.Site==null?"nowhere":MetroLine.Name(indoor.Site.Number,false)+" "+inRoom));
+                        if(right){var d=new Vector3((float)foot.Position.X,0,(float)foot.Position.Z)-there.At(0,0);float b=Vector3.Dot(d,there.Into);MenuCheckRequire(b>there.Edge-4&&b<there.Edge+.1f,"Beside the track it came on: "+b.ToString("F1"));rides++;}if(call.Index<2){yield return Wait(.3f);yield return Picture(tag+"-4-there");}
+                        Debug.Log("VECTOR LAB RIDE | "+MetroLine.Title(track.Line,false)+" "+MetroLine.Way(track.Way,false)+": "+MetroLine.Name(call.Station,false)+" to "+MetroLine.Name(there.Station,false)+(right?" ok":" FAIL"));if(Riding){EndRide();}
+                    }
+                    MenuCheckRequire(SpatialCity.Seoul&&planned>0&&rides==planned,"Rides that worked: "+rides+" of "+planned);Debug.Log("VECTOR LAB RIDES | "+rides+" of "+planned);
+                }
+                else if(part=="below")
+                {
+                    // The town rests while the eye is on a platform, and all of it is back before the eye is in the hall again.
+                    showDrivingHud=false;footCamera.Hold=1e6f;int Off(){int n=0;foreach(var r in cityView.Town)if(r.forceRenderingOff)n++;return n;}
+                    foreach(int stop in new[]{1,6})
+                    {
+                        var rooms=HouseOf(SunkSite(stop)).Rooms;var hall=rooms[0];var low=rooms[1];Appear(hall.At(20,3),hall.Into);footCamera.Turn(0,4);yield return Wait(2);MenuCheckRequire(!cityView.Deep&&Off()==0,"In the hall the town is there: "+Off());yield return Picture(stop+"-1-hall");
+                        Appear(low.At(20,9),low.Right);footCamera.Turn(0,4);yield return Wait(2);int rest=Off();MenuCheckRequire(cityView.Deep&&rest>500,"On the platform it rests: "+rest);MenuCheckRequire(cityView.PassengersShown>0&&cityView.PassengersVeiled==0,"People wait: "+cityView.PassengersShown+", hidden "+cityView.PassengersVeiled);yield return Picture(stop+"-2-platform");
+                        // Up and down as on the stairs, faster than anybody walks, and what the longest picture took.
+                        var at=low.At(20,9);cityEye=new Vector3(at.x,low.Corner.y+1.6f,at.z);cityAim=cityEye+low.Right;cityFixed=true;float most=0,spent=0;int shown=0;for(int trip=0;trip<4;trip++)
+                        {
+                            float from=trip%2==0?low.Corner.y+1.6f:hall.Corner.y+1.6f,to=trip%2==0?hall.Corner.y+1.6f:low.Corner.y+1.6f;/* Without the time that the picture before and the counting below took. */yield return Wait(trip==0?1:.1f);string slow="";for(float s=0;s<1;s+=Time.unscaledDeltaTime/1.2f){float y=Mathf.Lerp(from,to,s);cityEye=new Vector3(at.x,y,at.z);cityAim=cityEye+low.Right;yield return null;most=Mathf.Max(most,Time.unscaledDeltaTime*1000);spent+=Time.unscaledDeltaTime*1000;shown++;if(Time.unscaledDeltaTime>.03f)slow+=FormattableString.Invariant($" {Time.unscaledDeltaTime*1000:F0} at {y:F1}");if(y>hall.Corner.y+.8f)MenuCheckRequire(trip%2!=0||cityView.Veiled==0,"All back at eye height "+y.ToString("F1")+": "+cityView.Veiled);}
+                            if(slow!="")Debug.Log("VECTOR LAB BELOW | trip "+trip+":"+slow);yield return Wait(.4f);MenuCheckRequire(trip%2==0?!cityView.Deep&&Off()==0:cityView.Deep&&Off()>rest*.98f&&cityView.PassengersVeiled==0,"After trip "+trip+": "+Off()+" of "+rest);
+                        }
+                        Debug.Log(FormattableString.Invariant($"VECTOR LAB BELOW | station {stop}: {rest} things rest, longest picture on the stairs {most:F1} ms, mean {spent/shown:F1}"));/* A computer that is busy with something else is slow all the way. */MenuCheckRequire(most<35+spent/shown*2,"The stairs are felt: "+most.ToString("F0")+" ms");cityFixed=false;var way=SpatialCityEntrances.Of(HouseOf(SunkSite(stop)).Site).Exits[0].At(0,-7);Appear(new Vector3(way.x,SpatialCityScenery.Base,way.z),low.Into);yield return Wait(1);MenuCheckRequire(!cityView.Deep&&Off()==0,"In the street all is there: "+Off());yield return Picture(stop+"-3-street");
                     }
                 }
                 else if(part=="entrance")

@@ -40,9 +40,9 @@ namespace VectorLab.Research
         private void At(Use what,float a,float w,int arg=0)=>Points.Add(new Point(what,P(a,0,w),out_*-1,arg));
 
         // A hall that belongs to one of the larger places: "stair" on the lower floor, "hole" on the one above.
-        public ShopRooms(Fit fit,float width,float depth,float tall,int seed,int sign,bool stair,bool hole,bool plan)
+        public ShopRooms(Fit fit,float width,float depth,float tall,int seed,int sign,bool stair,bool hole,bool plan,int level=0)
         {
-            W=width;D=depth;Tall=tall;left=true;this.sign=sign;this.plan=plan;StairUp=stair;StairDown=hole;reach=8.5f;state=unchecked((uint)seed*2654435761u+977);for(int i=0;i<4;i++)R();
+            W=width;D=depth;Tall=tall;left=true;this.sign=sign;this.level=level;this.plan=plan;StairUp=stair;StairDown=hole;reach=8.5f;state=unchecked((uint)seed*2654435761u+977);for(int i=0;i<4;i++)R();
             int nx=Math.Max(1,(int)Math.Round(W/3)),nz=Math.Max(1,(int)Math.Round(D/3));for(int i=0;i<nx;i++)for(int k=0;k<nz;k++)lamps.Add(new Vector3((i+.5f)*W/nx,Math.Min(Tall,4.2f)-.05f,(k+.5f)*D/nz));
             Furnish(fit);if(stair)Stairs();if(hole)Rails();
         }
@@ -51,7 +51,11 @@ namespace VectorLab.Research
 
         // A frame with its zero at a place; it looks to the street (0), into the house (1), to the right (2) or to the left (3).
         private void Put(float x,float z,int dir)
-        {o=new Vector3(x,0,z);along=dir==0?Vector3.right:dir==1?Vector3.left:dir==2?Vector3.forward:Vector3.back;out_=dir==0?Vector3.back:dir==1?Vector3.forward:dir==2?Vector3.right:Vector3.left;length=0;}
+        {o=V(new Vector3(x,0,z));along=N(dir==0?Vector3.right:dir==1?Vector3.left:dir==2?Vector3.forward:Vector3.back);out_=N(dir==0?Vector3.back:dir==1?Vector3.forward:dir==2?Vector3.right:Vector3.left);length=0;}
+        // The other side of a platform is this side turned round its middle.
+        private bool turned;private readonly int level;
+        private Vector3 V(Vector3 p)=>turned?new Vector3(W-p.x,p.y,D-MetroLine.Edge-p.z):p;
+        private Vector3 N(Vector3 way)=>turned?new Vector3(-way.x,way.y,-way.z):way;
         private float StairEnd=>StairFrom+StairLong;
         private void Hall(int floor,int wall,int back,int ceiling,float size=1.2f)
         {
@@ -123,12 +127,12 @@ namespace VectorLab.Research
             // The rail, and the edge of the floor above.
             for(int i=0;i<steps;i++){float z=StairFrom+i*run,y=(i+1)*rise+.92f-rise;float x0=StairWide-.07f,x1=StairWide-.01f;Face(new Vector3(x0,y,z),new Vector3(x0,y+rise,z+run),new Vector3(x1,y+rise,z+run),new Vector3(x1,y,z),Vector3.up,Ink(DarkWood),1.1f);foreach(float x in new[]{x0,x1})Face(new Vector3(x,y-.05f,z),new Vector3(x,y,z),new Vector3(x,y+rise,z+run),new Vector3(x,y+rise-.05f,z+run),x==x0?Vector3.left:Vector3.right,Ink(DarkWood),1);}
             Face(new Vector3(StairWide,Tall,StairFrom),new Vector3(StairWide,Tall+Slab,StairFrom),new Vector3(StairWide,Tall+Slab,StairEnd),new Vector3(StairWide,Tall,StairEnd),Vector3.left,Ink(White),.9f);Face(new Vector3(0,Tall,StairFrom),new Vector3(0,Tall+Slab,StairFrom),new Vector3(StairWide,Tall+Slab,StairFrom),new Vector3(StairWide,Tall,StairFrom),Vector3.forward,Ink(White),.9f);
-            ghost=false;Blocks.Add(new Block(StairWide,StairWide+.06f,0,Tall+Slab+.9f,StairFrom+.35f,StairEnd));Blocks.Add(new Block(0,StairWide,0,Tall+Slab-.4f,StairEnd,StairEnd+.06f));
+            ghost=false;Blocks.Add(new Block(StairWide,StairWide+.06f,0,Tall+Slab+.9f,StairFrom+.35f,StairEnd));if(!StairDown)Blocks.Add(new Block(0,StairWide,0,Tall+Slab-.4f,StairEnd,StairEnd+.06f));
         }
         private void Rails()
         {
             void Rail(float x0,float x1,float z0,float z1){Blocks.Add(new Block(x0,x1,0,1.05f,z0,z1));Put((x0+x1)*.5f,(z0+z1)*.5f,0);ghost=true;float a=(x1-x0)*.5f,w=(z1-z0)*.5f;Box(-a,a,.98f,1.04f,-w,w,Ink(DarkWood),1,true);int n=(int)(Math.Max(a,w)*2/.14f);for(int i=0;i<=n;i++){float t=-1+2f*i/n;if(a>w)Box(t*a-.01f,t*a+.01f,0,.98f,-.01f,.01f,Ink(Graphite));else Box(-.01f,.01f,0,.98f,t*w-.01f,t*w+.01f,Ink(Graphite));}ghost=false;}
-            Rail(StairWide,StairWide+.06f,StairFrom-.06f,StairEnd);Rail(0,StairWide+.06f,StairFrom-.06f,StairFrom);
+            Rail(StairWide,StairWide+.06f,StairFrom-.06f,StairEnd);if(!StairUp)Rail(0,StairWide+.06f,StairFrom-.06f,StairFrom);
         }
         // Shelves far too many for single goods: every board shows one long picture.
         private void Gondola(float x0,float x1,float z,int[] sheets,float high=1.75f)

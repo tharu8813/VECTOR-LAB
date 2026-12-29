@@ -42,6 +42,9 @@ namespace VectorLab.Game.Traffic
         public int FixedDestination=-1;
         // And from there to this one, for those who always go the same round.
         public int Onward=-1;
+        // Goes where many want to go; an empty taxi looks for people everywhere.
+        public bool Drawn=true;
+        private int signalled;private double signalledAt=-9;
         // Has to get over to another lane within that many metres; somebody long and heavy slows down for it.
         public bool ChangesWithin(double metres)=>NextChange(metres)!=0;
         private int NextChange(double metres)
@@ -69,7 +72,8 @@ namespace VectorLab.Game.Traffic
 
         private RoadLane CurrentLane=>world.Network.Lanes[Car.Lane];
         private double Remaining=>CurrentLane.Length-Car.LaneDistance;
-        private double ChangeDistance=>Math.Max(15,3.2*Car.Speed);
+        // Somebody long takes longer, or they would swing over the line beside them.
+        private double ChangeDistance=>Math.Max(Onward>=0?20:15,3.2*Car.Speed);
         // Where the choice between stopping at the line and going has to be made.
         private double DecisionDistance=>Car.Speed*Car.Speed/(2*Personality.Braking*.6)+Car.Speed*.5+4;
 
@@ -86,13 +90,14 @@ namespace VectorLab.Game.Traffic
             }
             throw new InvalidOperationException($"No route from lane {Car.Lane}.");
         }
-        // Who drives a bus rather goes on to the next street than round a tight corner to the right.
-        private double Rights=>Onward>=0?90:LaneRouter.RightTurnCost;
+        // Who drives a bus rather goes on to the next street than round a tight corner to the right, however long the way back is in a wide town.
+        private double Rights=>Onward>=0?900:LaneRouter.RightTurnCost;
         private void PickDestination(bool any=false)
         {
             var lanes=world.Network.Lanes;
             if(!any&&FixedDestination>=0&&FixedDestination!=Car.Lane){Destination=FixedDestination;return;}
             if(!any&&Onward>=0&&Onward!=Car.Lane){Destination=Onward;return;}
+            var draws=world.Draws;if(Drawn&&draws!=null&&draws.Length>0&&random.Next()<.3){int to=draws[random.Index(draws.Length)];if(to!=Car.Lane&&to!=CurrentLane.Left&&to!=CurrentLane.Right){Destination=to;return;}}
             do Destination=random.Index(lanes.Count);
             while(lanes[Destination].IsConnector||Destination==Car.Lane||Destination==CurrentLane.Left||Destination==CurrentLane.Right);
         }
@@ -148,7 +153,7 @@ namespace VectorLab.Game.Traffic
 
         private void ThinkAboutLanes()
         {
-            if(changing&&Car.LaneDistance>=changeStart+changeLength)changing=false;
+            if(changing&&Car.LaneDistance>=changeStart+changeLength){changing=false;signalled=Car.Indicator;signalledAt=world.Time;}
             if(Passing){wantedSide=0;return;}
             Car.Indicator=changing?Car.Indicator:wantedSide;
             RoadLane lane=CurrentLane;
@@ -169,7 +174,8 @@ namespace VectorLab.Game.Traffic
             int side=must?(NextLane==lane.Left?1:-1):Car.Claim>=0||Remaining<latest?0:Onward>=0?EarlySide(lane):PreferredSide(lane);
             if(side==0&&!must&&Car.Claim<0&&Remaining>=latest)side=OutOfWay(lane);
             if(side==0){wantedSide=0;return;}
-            if(side!=wantedSide){wantedSide=side;wantedSince=world.Time;return;}
+            // A bus that goes over several lanes keeps its signal on from one to the next.
+            if(side!=wantedSide){wantedSide=side;wantedSince=Onward>=0&&side==signalled&&world.Time-signalledAt<.5?world.Time-1:world.Time;return;}
             // Indicate for a second before moving.
             if(world.Time-wantedSince<1)return;
             RoadLane target=world.Network.Lanes[side>0?lane.Left:lane.Right];

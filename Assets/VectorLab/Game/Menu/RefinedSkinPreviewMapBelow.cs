@@ -21,12 +21,14 @@ namespace VectorLab.Research
         private bool OnThisSide(MapSpot s,bool below)=>!below||s.Id=="Metro";
 
         // The line with no more points than its bends need.
-        private readonly List<Vector2> linePoints=new List<Vector2>();private MetroTrack lineOf;
+        private readonly Dictionary<MetroTrack,List<Vector2>> linePoints=new Dictionary<MetroTrack,List<Vector2>>();
+        private static readonly Color DeepSecond=new Color(.24f,.76f,.38f);
+        private static Color LineColour(int line)=>line==0?DeepLine:DeepSecond;
         private List<Vector2> LinePoints(MetroTrack t)
         {
-            if(lineOf==t)return linePoints;lineOf=t;linePoints.Clear();var from=t.At(0);var last=from;double way=0;bool fresh=true;linePoints.Add(new Vector2(from.x,from.z));
-            for(double s=2;s<t.Length;s+=2){var p=t.At(s);double h=Math.Atan2(p.z-last.z,p.x-last.x);if(fresh){way=h;fresh=false;}else if(Math.Abs(Math.IEEERemainder(h-way,2*Math.PI))>.07){linePoints.Add(new Vector2(last.x,last.z));way=h;}last=p;}
-            linePoints.Add(linePoints[0]);return linePoints;
+            if(linePoints.TryGetValue(t,out var line))return line;if(linePoints.Count>8)linePoints.Clear();line=new List<Vector2>();var from=t.At(0);var last=from;double way=0;bool fresh=true;line.Add(new Vector2(from.x,from.z));
+            for(double s=2;s<t.Length;s+=2){var p=t.At(s);double h=Math.Atan2(p.z-last.z,p.x-last.x);if(fresh){way=h;fresh=false;}else if(Math.Abs(Math.IEEERemainder(h-way,2*Math.PI))>.07){line.Add(new Vector2(last.x,last.z));way=h;}last=p;}
+            line.Add(line[0]);linePoints[t]=line;return line;
         }
         private static void Slab(Vector2 a,Vector2 b,float thick,Color color,float round)
         {
@@ -36,19 +38,22 @@ namespace VectorLab.Research
         {
             var track=MetroTrack.Current;if(track==null||deep<=0)return;Color C(Color c,float a=1){c.a=a*deep;return c;}Vector2 V(Vector3 p)=>at(p.x,p.z);bool Seen(Vector2 p,float room)=>(p-middle).magnitude<(reach+room)*px;
             // The bore of the tunnel and the rails in it, never thinner than one can see.
-            var line=LinePoints(track);float bore=Mathf.Max(5.4f*px,7*menuScale),rail=Mathf.Max(1.5f*px,3*menuScale);
-            for(int pass=0;pass<2;pass++)for(int i=1;i<line.Count;i++)
+            float bore=Mathf.Max(5.4f*px,7*menuScale),rail=Mathf.Max(1.5f*px,3*menuScale);
+            for(int pass=0;pass<2;pass++)foreach(var one in MetroTrack.All)
             {
-                var a=at(line[i-1].x,line[i-1].y);var b=at(line[i].x,line[i].y);var d=b-a;float t=Mathf.Clamp01(Vector2.Dot(middle-a,d)/Mathf.Max(.01f,d.sqrMagnitude));if(Seen(a+d*t,8))Stroke(a,b,pass==0?bore:rail,C(pass==0?DeepBore:DeepLine));
+                var line=LinePoints(one);for(int i=1;i<line.Count;i++)
+                {
+                var a=at(line[i-1].x,line[i-1].y);var b=at(line[i].x,line[i].y);var d=b-a;float t=Mathf.Clamp01(Vector2.Dot(middle-a,d)/Mathf.Max(.01f,d.sqrMagnitude));if(Seen(a+d*t,8))Stroke(a,b,pass==0?bore:rail,C(pass==0?DeepBore:LineColour(one.Line)));
+                }
             }
-            foreach(var s in track.Stops)
+            foreach(var station in SpatialCityEntrances.Ways)
             {
-                float w=s.PlatformWide,edge=s.HallDeep-MetroLine.Edge;if(!Seen(V(s.At(w*.5f,edge*.5f)),w))continue;float rim=1.6f*menuScale;
+                var s=station.Station;int shown=Mathf.Clamp(indoor?.Site==s&&!Riding?inRoom:1,1,s.Halls.Length-1);float w=s.PlatformWide,edge=s.HallDeep-MetroLine.Edge;if(!Seen(V(s.At(w*.5f,edge*.5f)),w))continue;float rim=1.6f*menuScale;
                 Slab(V(s.At(0,edge*.5f)),V(s.At(w,edge*.5f)),edge*px+rim*2,C(DeepWall),3*menuScale);Slab(V(s.At(.1f,edge*.5f)),V(s.At(w-.1f,edge*.5f)),edge*px-rim,C(DeepFloor),2*menuScale);
                 if(metres>.75f)continue;
                 // What stands there, the doors to the train, and the stairs up.
-                foreach(var b in HouseOf(s).Rooms[1].Things){float z=(b.Min.z+b.Max.z)*.5f;if(b.Min.y<s.LevelY(1)+1.9f&&b.Max.x-b.Min.x<9&&b.Max.z-b.Min.z<9)Slab(at(b.Min.x,z),at(b.Max.x,z),(b.Max.z-b.Min.z)*px,C(DeepThing),menuScale);}
-                for(int k=0;k<MetroLine.Doors;k++){float c=w*.5f+MetroLine.Door(k);Slab(V(s.At(c-MetroLine.DoorHalf,edge)),V(s.At(c+MetroLine.DoorHalf,edge)),Mathf.Max(.5f*px,2.4f*menuScale),C(DeepExit),menuScale);}
+                foreach(var b in HouseOf(s).Rooms[shown].Things){float z=(b.Min.z+b.Max.z)*.5f;if(b.Min.y<s.LevelY(shown)+1.9f&&b.Max.x-b.Min.x<9&&b.Max.z-b.Min.z<9)Slab(at(b.Min.x,z),at(b.Max.x,z),(b.Max.z-b.Min.z)*px,C(DeepThing),menuScale);}
+                foreach(var call in MetroTrack.At(s))if(call.Level==shown)for(int k=0;k<MetroLine.Doors;k++){float c=w*.5f+MetroLine.Door(k);Slab(V(call.At(c-MetroLine.DoorHalf,edge)),V(call.At(c+MetroLine.DoorHalf,edge)),Mathf.Max(.5f*px,2.4f*menuScale),C(DeepExit),menuScale);}
                 Stairs(s.At(ShopRooms.StairWide*.5f,ShopRooms.StairFrom),s.At(ShopRooms.StairWide*.5f,ShopRooms.StairFrom+ShopRooms.StairLong),ShopRooms.StairWide);
             }
             // The passages to the street, and the hall with its shops where the platform does not lie under it.
@@ -63,9 +68,9 @@ namespace VectorLab.Research
                 Stairs(e.At(0,SpatialCityEntrances.To),e.At(0,SpatialCityEntrances.From),half*2);
             }
             // The trains, where they are now.
-            double time=MetroShown;for(int i=0;i<track.Trains;i++)
+            double time=MetroShown;foreach(var one in MetroTrack.All)for(int i=0;i<one.Trains;i++)
             {
-                double s=track.Train(i,time,out _,out _,out _);for(int c=0;c<MetroLine.Cars;c++){var p=track.Car(s,c);var way=new Vector3(p.Way.x,0,p.Way.z).normalized*(MetroLine.Car*.5f-.35f);if(!Seen(V(p.At),12))continue;float wide=Mathf.Max(MetroLine.Half*2*px,5*menuScale);Slab(V(p.At-way),V(p.At+way),wide+2*menuScale,C(new Color(.03f,.05f,.10f)),3*menuScale);Slab(V(p.At-way),V(p.At+way),wide,C(Riding&&i==rideTrain&&c==rideCar?new Color(.55f,.76f,1):new Color(.90f,.93f,.97f)),2.5f*menuScale);}
+                double s=one.Train(i,time,out _,out _,out _);for(int c=0;c<MetroLine.Cars;c++){var p=one.Car(s,c);var way=new Vector3(p.Way.x,0,p.Way.z).normalized*(MetroLine.Car*.5f-.35f);if(!Seen(V(p.At),12))continue;float wide=Mathf.Max(MetroLine.Half*2*px,5*menuScale);Slab(V(p.At-way),V(p.At+way),wide+2*menuScale,C(new Color(.03f,.05f,.10f)),3*menuScale);Slab(V(p.At-way),V(p.At+way),wide,C(Riding&&one.First+i==rideTrain&&c==rideCar?new Color(.55f,.76f,1):new Color(.90f,.93f,.97f)),2.5f*menuScale);}
             }
             // Steps with the way to the street at their upper end.
             void Stairs(Vector3 low,Vector3 high,float wide)
@@ -81,12 +86,12 @@ namespace VectorLab.Research
             var track=MetroTrack.Current;if(track==null)return;string name,more;string Soon(double t)=>Math.Max(1,(int)Math.Ceiling(t)).ToString(CultureInfo.InvariantCulture);
             if(Riding)
             {
-                track.Train(rideTrain,MetroNow,out int stop,out double since,out _);bool stands=since<MetroLine.Stands;int to=stands?stop:(stop+1)%track.Stops.Length;double left=((track.Due[to]-track.Due[stop]-since)%track.Loop+track.Loop)%track.Loop;
-                name=MetroLine.Name(to,PlayerKorean);more=stands?Say("이번 역  ·  정차 중","This stop"):Say("다음 역  ·  "+Soon(left)+"초 뒤 도착","Next stop  ·  in "+Soon(left)+" s");
+                track=rideTrack;track.Train(rideTrain-track.First,MetroNow,out int stop,out double since,out _);bool stands=since<MetroLine.Stands;int to=stands?stop:(stop+1)%track.Stops.Length;double left=((track.Due[to]-track.Due[stop]-since)%track.Loop+track.Loop)%track.Loop;
+                name=MetroLine.Name(track.Calls[to].Station,PlayerKorean);more=stands?Say("이번 역  ·  정차 중","This stop"):Say("다음 역  ·  "+Soon(left)+"초 뒤 도착","Next stop  ·  in "+Soon(left)+" s");
             }
-            else if(indoor?.Site!=null&&indoor.Site.Sunk){int stop=MetroLine.Stop(indoor.Site);double wait=MetroLine.Wait(track.Since(stop,MetroNow),track.Round);name=MetroLine.Name(stop,PlayerKorean);more=wait<=0?Say("열차가 서 있습니다","The train is here"):Say("다음 열차  "+Soon(wait)+"초","Next train  "+Soon(wait)+" s");}
+            else if(indoor?.Site!=null&&indoor.Site.Sunk){name=MetroLine.Name(MetroLine.Stop(indoor.Site),PlayerKorean);if(inRoom<1){var ways=new List<string>();foreach(var c in MetroTrack.At(indoor.Site))ways.Add((c.Track.Line+1)+"-"+MetroLine.Way(c.Track.Way,PlayerKorean));more=string.Join("  ",ways);}else{var c=CallAt(new Vector3((float)foot.Position.X,0,(float)foot.Position.Z));if(c==null)return;double wait=MetroLine.Wait(c.Since(MetroNow),c.Track.Round);string to=MetroLine.Name(c.Next,PlayerKorean);more=wait<=0?Say(to+" 방면 · 정차 중","To "+to+": here"):Say(to+" 방면  "+Soon(wait)+"초","To "+to+"  "+Soon(wait)+" s");}}
             else{var station=StationAt(foot.Position.X,footY,foot.Position.Z);if(station==null)return;name=MetroLine.Name(MetroLine.Stop(station),PlayerKorean);more=Say("개찰구로 가는 길","Way to the gates");}
-            UiBox(x,y,wide,tall,UiPanel,12);SpotSign("Metro",x+tall*.5f,y+tall*.5f,34,1);UiLabel(Scaled(x+tall,y+4,wide-tall-8,28),name,menuCard,UiText);UiLabel(Scaled(x+tall,y+31,wide-tall-8,20),more,unitLeft,UiMuted);
+            UiBox(x,y,wide,tall,UiPanel,12);SpotSign("Metro",x+tall*.5f,y+tall*.5f,34,1);UiLabel(Scaled(x+tall,y+4,wide-tall-8,28),name,menuCard,UiText);UiLabel(Scaled(x+tall,y+31,wide-tall-8,20),Fit(more,unitLeft,wide-tall-8),unitLeft,UiMuted);
         }
         private void BelowTag(float x,float y,float wide,float alpha){if(alpha<=.01f)return;var c=DeepLine;c.a=.95f*alpha;UiBox(x,y,wide,22,c,6);UiLabel(Scaled(x,y,wide,21),Say("지하","Below"),unitStyle,new Color(1,1,1,alpha));}
     }

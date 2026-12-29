@@ -149,6 +149,7 @@ namespace VectorLab.Research
         private void Panel(Vector3 a,Vector3 ex,Vector3 ey,float wide,float high,Vector3 n,int cell,float size,float shade=1,float glow=-1)
         {
             // The picture is laid in pieces of one size.
+            if(turned){a=V(a);ex=N(ex);ey=N(ey);n=N(n);}
             int nx=Math.Max(1,(int)Math.Ceiling(wide/size-.01f)),ny=Math.Max(1,(int)Math.Ceiling(high/size-.01f));
             for(int i=0;i<nx;i++)for(int k=0;k<ny;k++)
             {float u=Math.Min(1,(wide-i*size)/size),v=Math.Min(1,(high-k*size)/size);var p=a+ex*(i*size)+ey*(k*size);Face(p,p+ey*(v*size),p+ey*(v*size)+ex*(u*size),p+ex*(u*size),n,Cell(cell).Cut(0,0,u,v),shade,glow);}

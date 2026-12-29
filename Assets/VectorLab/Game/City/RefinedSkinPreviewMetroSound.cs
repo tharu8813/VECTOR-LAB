@@ -18,25 +18,25 @@ namespace VectorLab.Research
         private readonly Dictionary<TrainSounds.Noise,AudioClip> trainClips=new Dictionary<TrainSounds.Noise,AudioClip>();
         private AudioSource trainOnce;
         private TrainSynthVoice trainSynth;
-        private void Hear(int stop,double u,double time,float away)
+        private void Hear(MetroCall call,double time,float away)
         {
-            if(stop!=stopNear){stopNear=stop;stopBefore=-1;}
+            var track=call.Track;double u=call.Since(time);if(call.Id!=hearNear){hearNear=call.Id;stopBefore=-1;}
             // On the platform one hears it come and go, up at the street only faintly, and in the car all around.
-            float gain=away>60*60||!Below&&!UnderRoof?0:Riding||Below?1:.22f;double round=metro.Round,before=stopBefore;bool here=true;
+            float gain=away>60*60||!Below&&!UnderRoof?0:Riding||Below?1:.22f;double round=track.Round,before=stopBefore;bool here=true;
             // The time that is drawn may slip back by a part of a step; nothing is said twice for that.
             if(before>u&&before-u<round*.5)u=before;stopBefore=u;
             // In a train between the stops the platforms are out of hearing.
-            if(Riding){metro.Train(rideTrain,time,out int at,out double since,out _);here=at==stop&&since<MetroLine.Stands+.5;}
+            if(Riding){track.Train(rideTrain-track.First,time,out int at,out double since,out _);here=track==rideTrack&&at==call.Index&&since<MetroLine.Stands+.5;}
             bool Now(double at)=>gain>0&&here&&before>=0&&(before<=u?before<at&&u>=at:at>before||at<=u);
-            if(!Riding&&Now(MetroLine.Called(round))){TrainNoise(TrainSounds.Noise.Comes,.42f*gain);trainMelody=Time.unscaledTime+(float)MetroLine.Melody;if(Below)Announce(MetroSay.Comes,(stop+1)%MetroLine.Count);}
+            if(!Riding&&Now(MetroLine.Called(round))){TrainNoise(TrainSounds.Noise.Comes,.42f*gain);trainMelody=Time.unscaledTime+(float)MetroLine.Melody;if(Below)Announce(MetroSay.Comes,call.Next);}
             if(Now(.12))TrainNoise(TrainSounds.Noise.Air,(Riding?.30f:.40f)*gain);if(Now(.35))TrainNoise(TrainSounds.Noise.Bell,(Riding?.30f:.24f)*gain);if(Now(MetroLine.Opens-.05))TrainNoise(TrainSounds.Noise.Open,.62f*gain);if(Now(MetroLine.Opens-.12))TrainNoise(TrainSounds.Noise.ScreenOpen,(Riding?.12f:.50f)*gain);
-            if(Now(MetroLine.Shuts-3.4)&&(Riding||Below))Announce(MetroSay.Shuts,stop);if(Now(MetroLine.Shuts-1.5))TrainNoise(TrainSounds.Noise.Warns,(Riding?.36f:.28f)*gain);if(Now(MetroLine.Shuts))TrainNoise(TrainSounds.Noise.Shut,.70f*gain);if(Now(MetroLine.Shuts-.85))TrainNoise(TrainSounds.Noise.ScreenShut,(Riding?.12f:.50f)*gain);if(Riding&&Now(MetroLine.Stands+.12))TrainNoise(TrainSounds.Noise.Jolt,.34f*gain);if(Now(MetroLine.Stands-.7))TrainNoise(TrainSounds.Noise.Air,.18f*gain);
+            if(Now(MetroLine.Shuts-3.4)&&(Riding||Below))Announce(MetroSay.Shuts,call.Station);if(Now(MetroLine.Shuts-1.5))TrainNoise(TrainSounds.Noise.Warns,(Riding?.36f:.28f)*gain);if(Now(MetroLine.Shuts))TrainNoise(TrainSounds.Noise.Shut,.70f*gain);if(Now(MetroLine.Shuts-.85))TrainNoise(TrainSounds.Noise.ScreenShut,(Riding?.12f:.50f)*gain);if(Riding&&Now(MetroLine.Stands+.12))TrainNoise(TrainSounds.Noise.Jolt,.34f*gain);if(Now(MetroLine.Stands-.7))TrainNoise(TrainSounds.Noise.Air,.18f*gain);
             if(soundMuted||Application.isBatchMode||!running){QuietTrains(false);return;}
             if(trainSynth==null)
             {
                 if(gain<=0)return;var g=new GameObject("Trains");g.transform.SetParent(transform,false);var source=g.AddComponent<AudioSource>();source.playOnAwake=false;source.spatialBlend=0;source.dopplerLevel=0;trainSynth=g.AddComponent<TrainSynthVoice>();source.Play();
             }
-            var synth=trainSynth.Synth;if(synth==null)return;MetroLine.Hears(metro,time,stop,Riding?rideTrain:-1,synth);float talk=trainTalk!=null&&trainTalk.isPlaying?.72f:1;synth.Loud=gain*.85f*talk;synth.Hall=Riding?0:gain*.8f;
+            var synth=trainSynth.Synth;if(synth==null)return;MetroLine.Hears(track,time,call.Index,Riding&&track==rideTrack?rideTrain-track.First:-1,synth);float talk=trainTalk!=null&&trainTalk.isPlaying?.72f:1;synth.Loud=gain*.85f*talk;synth.Hall=Riding?0:gain*.8f;
         }
         private void QuietTrains(bool talk=true){if(trainSynth!=null&&trainSynth.Synth!=null){trainSynth.Synth.Loud=0;trainSynth.Synth.Hall=0;}if(talk){trainWords.Clear();trainShaped=null;if(trainTalk!=null)trainTalk.Stop();}}
         private void TrainNoise(TrainSounds.Noise what,float gain)

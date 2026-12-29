@@ -14,24 +14,24 @@ namespace VectorLab.Research
             public Kind Kind;
             // Points of the line, metres along it, and seconds: all of it, and the ride without the wait.
             public int First,Last;public double From,To,Seconds,Ride;
-            // The bus line, or -1; the first and the last stop in the numbers of the line or of the underground.
-            public int Line=-1,Board=-1,Off=-1;
+            // The bus line, or -1; the first and the last stop in the numbers of the line. In the underground the track, with the numbers of the stations.
+            public int Line=-1,Board=-1,Off=-1;public MetroTrack Track;
             public int Stops;
         }
-        // Seconds between the street and the platform, and what a change is worth to somebody, which is not counted as time.
-        private const double Down=38,Bother=45;
+        // Seconds between the street and the platform, between the platforms of two lines, and what a change is worth to somebody, which is not counted as time.
+        private const double Down=38,Across=34,Bother=45;
         private readonly CityLife life;
         // The clock of the underground.
         public Func<double> MetroTime;
         private readonly List<SpatialCityEntrances.Entrance> exits=new List<SpatialCityEntrances.Entrance>();
         private readonly List<int> exitStop=new List<int>();
-        private MetroTrack metro;private BusStops.Stop[] stops;private CityLife.Field[] fields;private TrafficVector[] places;
+        private MetroTrack[] metro;private List<MetroCall> calls=new List<MetroCall>();private BusStops.Stop[] stops;private CityLife.Field[] fields;private TrafficVector[] places;
         public FootWays(CityLife life){this.life=life;}
 
         private void Ready()
         {
-            if(stops==BusStops.All&&metro==MetroTrack.Current&&fields!=null)return;stops=BusStops.All;metro=MetroTrack.Current;exits.Clear();exitStop.Clear();
-            if(metro!=null)foreach(var way in SpatialCityEntrances.Ways){int stop=metro.Stop(way.Station);if(stop<0)continue;foreach(var e in way.Exits){exits.Add(e);exitStop.Add(stop);}}
+            if(stops==BusStops.All&&metro==MetroTrack.All&&fields!=null)return;stops=BusStops.All;metro=MetroTrack.All;calls.Clear();foreach(var t in metro)calls.AddRange(t.Calls);exits.Clear();exitStop.Clear();
+            if(metro.Length>0)foreach(var way in SpatialCityEntrances.Ways){int stop=way.Station.Number;foreach(var e in way.Exits){exits.Add(e);exitStop.Add(stop);}}
             places=new TrafficVector[stops.Length+exits.Count];fields=new CityLife.Field[places.Length];for(int i=0;i<stops.Length;i++)places[i]=stops[i].At(-.2,1.6);
             for(int i=0;i<exits.Count;i++){var p=exits[i].At(0,-.9f);places[stops.Length+i]=new TrafficVector(p.x,p.z);}
         }
@@ -48,20 +48,22 @@ namespace VectorLab.Research
         private bool Walk(TrafficVector from,TrafficVector to,CityLife.Field field,List<TrafficVector> line,List<Leg> legs)
         {
             int first=Math.Max(0,line.Count-1);if(!life.WalkLine(from,to,field,line)||line.Count<2)return false;double far=0;for(int i=first+1;i<line.Count;i++)far+=(line[i]-line[i-1]).Length;
-            legs.Add(new Leg{Kind=Kind.Walk,First=first,Last=line.Count-1,Seconds=far/FootPlayer.Walk,Ride=far/FootPlayer.Walk});return true;
+            // With the time it takes to wait at the crossings.
+            double all=life.WalkFar(from,field);if(!double.IsInfinity(all))far=Math.Max(far,all);legs.Add(new Leg{Kind=Kind.Walk,First=first,Last=line.Count-1,Seconds=far/FootPlayer.Walk,Ride=far/FootPlayer.Walk});return true;
         }
+        // After the places in the street come the platforms: whoever has got off there can go on with the other line without going up.
         private bool Ride(TrafficVector from,TrafficVector goal,CityLife.Field home,double direct,List<TrafficVector> line,List<Leg> legs)
         {
-            int n=places.Length,b=stops.Length;double pace=FootPlayer.Walk;
+            int n=places.Length,b=stops.Length,all=n+calls.Count;double pace=FootPlayer.Walk;
             // Seconds until one is there, and what it feels like. Reached on foot or off a vehicle; from a vehicle one does not walk to where one could have ridden.
-            var time=new double[n];var worth=new double[n];var before=new int[n];var how=new Leg[n];var done=new bool[n];
+            var time=new double[all];var worth=new double[all];var before=new int[all];var how=new Leg[all];var done=new bool[all];for(int i=n;i<all;i++){before[i]=-1;time[i]=worth[i]=double.PositiveInfinity;}
             for(int i=0;i<n;i++){before[i]=-1;time[i]=life.WalkFar(from,To(i))/pace;worth[i]=time[i];}
             double best=direct,bestWorth=direct;int last=-1;double now=MetroTime?.Invoke()??0;
             void Try(int at,int to,double when,double what,Leg leg){if(what>=worth[to]-1e-6||done[to])return;worth[to]=what;time[to]=when;before[to]=at;how[to]=leg;}
             for(;;)
             {
-                int at=-1;double least=bestWorth;for(int i=0;i<n;i++)if(!done[i]&&worth[i]<least){least=worth[i];at=i;}if(at<0)break;done[at]=true;double t=time[at];
-                double end=life.WalkFar(places[at],home)/pace;if(how[at]!=null&&worth[at]+end<bestWorth){bestWorth=worth[at]+end;best=t+end;last=at;}
+                int at=-1;double least=bestWorth;for(int i=0;i<all;i++)if(!done[i]&&worth[i]<least){least=worth[i];at=i;}if(at<0)break;done[at]=true;double t=time[at];
+                if(at>=n){Trains(at,calls[at-n].Station,t,Across,calls[at-n].Track.Line);continue;}double end=life.WalkFar(places[at],home)/pace;if(how[at]!=null&&worth[at]+end<bestWorth){bestWorth=worth[at]+end;best=t+end;last=at;}
                 if(at<b)
                 {
                     var stop=stops[at];foreach(int k in stop.Lines)
@@ -72,27 +74,37 @@ namespace VectorLab.Research
                 }
                 else
                 {
-                    int stop=exitStop[at-b],count=metro.Stops.Length;double since=metro.Since(stop,now+t+Down),wait=Down+(since<MetroLine.Shuts-3?0:metro.Round-since),ride=0;
-                    for(int j=1;j<count;j++)
-                    {
-                        int one=(stop+j-1)%count,to=(stop+j)%count;ride+=metro.Run[one]+MetroLine.Stands;for(int e=0;e<exits.Count;e++)if(exitStop[e]==to)Try(at,b+e,t+wait+ride+Down,worth[at]+wait+ride+Down+Bother,new Leg{Kind=Kind.Metro,Board=stop,Off=to,Stops=j,Seconds=wait+ride+Down,Ride=ride+Down});
-                    }
+                    Trains(at,exitStop[at-b],t,Down,-1);
                 }
                 if(how[at]!=null)for(int i=0;i<n;i++){if(done[i]||i==at)continue;double w=life.WalkFar(places[at],To(i))/pace;if(w<400)Try(at,i,t+w,worth[at]+w,null);}
+            }
+            // Both directions of every line that stops there; from one line only to another, as from a train one does not get back into the same one.
+            void Trains(int at,int station,double t,double walk,int not)
+            {
+                for(int k=0;k<calls.Count;k++)
+                {
+                    var c=calls[k];if(c.Station!=station||c.Track.Line==not)continue;var track=c.Track;int count=track.Calls.Length;double since=c.Since(now+t+walk),wait=walk+(since<MetroLine.Shuts-3?0:track.Round-since),ride=0;
+                    for(int j=1;j<count;j++)
+                    {
+                        int one=(c.Index+j-1)%count;var to=track.Calls[(c.Index+j)%count];ride+=track.Run[one]+MetroLine.Stands;Leg New(double up)=>new Leg{Kind=Kind.Metro,Track=track,Board=c.Index,Off=to.Index,Stops=j,Seconds=wait+ride+up,Ride=ride+up};
+                        for(int e=0;e<exits.Count;e++)if(exitStop[e]==to.Station)Try(at,b+e,t+wait+ride+Down,worth[at]+wait+ride+Down+Bother,New(Down));
+                        if(MetroLine.Changes(to.Station)&&not<0)Try(at,n+to.Id,t+wait+ride,worth[at]+wait+ride+Bother,New(0));
+                    }
+                }
             }
             if(last<0)return false;var chain=new List<int>();for(int i=last;i>=0;i=before[i])chain.Insert(0,i);var here=from;
             for(int c=0;c<chain.Count;c++)
             {
-                int i=chain[c];if(how[i]==null){if(!Walk(here,places[i],To(i),line,legs))return false;}else
+                int i=chain[c];if(i>=n){var part=how[i];part.First=line.Count-1;Tunnel(part);part.Last=line.Count-1;legs.Add(part);continue;}if(how[i]==null){if(!Walk(here,places[i],To(i),line,legs))return false;}else
                 {
-                    var leg=how[i];leg.First=line.Count-1;if(leg.Kind==Kind.Bus)Follow(BusStops.Lines[leg.Line],leg,line);else for(double s=0,l=Between(leg.Board,leg.Off);s<l;s+=10){var p=metro.At(metro.Mark[leg.Board]+s);line.Add(new TrafficVector(p.x,p.z));}
+                    var leg=how[i];leg.First=line.Count-1;if(leg.Kind==Kind.Bus)Follow(BusStops.Lines[leg.Line],leg,line);else Tunnel(leg);
                     line.Add(places[i]);leg.Last=line.Count-1;legs.Add(leg);
                 }
                 here=places[i];
             }
             return Walk(here,goal,home,line,legs);
+            void Tunnel(Leg leg){var track=leg.Track;double far=track.Mark[leg.Off]-track.Mark[leg.Board];if(far<=0)far+=track.Length;for(double s=0;s<far;s+=10){var p=track.At(track.Mark[leg.Board]+s);line.Add(new TrafficVector(p.x,p.z));}}
         }
-        private double Between(int from,int to){double d=metro.Mark[to]-metro.Mark[from];return d<=0?d+metro.Length:d;}
         private static void Follow(BusStops.Line l,Leg leg,List<TrafficVector> line)
         {
             double at=l.At[leg.Board],end=at+l.Between(leg.Board,leg.Off);int n=l.Path.Count;
@@ -138,7 +150,7 @@ namespace VectorLab.Research
                 int a=block*4+side,c=block*4+(side+1)%4;double da=(CornerPoint(block,side,.5)-on).Length+f.Far[a],dc=(CornerPoint(block,(side+1)%4,.5)-on).Length+f.Far[c];int k=da<=dc?a:c;if(double.IsInfinity(f.Far[k]))return false;Add(CornerPoint(k/4,k%4,.5));
                 for(int guard=0;f.Next[k]>=0&&guard<400;guard++)
                 {
-                    int next=f.Next[k];if(next/4!=k/4)foreach(var (o,_,x) in over[k]){if(o!=next)continue;var cross=CrossingAt(SpatialCity.Blocks[k/4],k%4);Kerbs(cross,k%4,x,cross.CrosswalkMiddle,out var p,out var q);Add(p);Add(q);break;}
+                    int next=f.Next[k];if(next/4!=k/4)foreach(var way in over[k]){if(way.To!=next)continue;Over_(k,way,0,out _,out _,out var p,out var q);Add(p);Add(q);break;}
                     k=next;Add(CornerPoint(k/4,k%4,.5));
                 }
             }

@@ -387,9 +387,9 @@ namespace VectorLab.Research
         public void Draw(float share,Vector3 eye,in SpatialSkyClock.Look look,float seconds,float rain=0)
         {
             clock+=seconds;step=seconds;newRiders=newBusRiders=0;baked=0;Glow(look);WriteRecord(seconds);
-            bool lit=look.Lamps>0;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
-            for(int i=0;i<cars.Count;i++){Redress(i);Draw(cars[i],alpha,share,eye,Lamps(i,look,rain));if(cars[i].Car.Unit!=null)Equip(cars[i],alpha,eye);if(cars[i].Car.Bus!=null)DrawBus(cars[i],alpha,eye);else Ride(cars[i],i,alpha,eye);}
-            Beacons(eye,look.Lamps>0);for(int i=0;i<people.Count;i++)
+            ShowDeep(eye,(eye-seenFrom).sqrMagnitude>400);bool lit=look.Lamps>0;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
+            if(!Deep)for(int i=0;i<cars.Count;i++){Redress(i);Draw(cars[i],alpha,share,eye,Lamps(i,look,rain));if(cars[i].Car.Unit!=null)Equip(cars[i],alpha,eye);if(cars[i].Car.Bus!=null)DrawBus(cars[i],alpha,eye);else Ride(cars[i],i,alpha,eye);}
+            Beacons(eye,look.Lamps>0&&!Deep);if(!Deep)for(int i=0;i<people.Count;i++)
             {
                 var q=people[i].Person;
                 // Inside a car they are drawn with it.

@@ -59,6 +59,8 @@ namespace VectorLab.Game.Traffic
 
         // What hides one from the other; null when everybody sees everything.
         public ITrafficSight Sight;
+        // Lanes that many want to go to, such as those of a busy centre; none by default.
+        public int[] Draws;
         public readonly StreetRecord Record=new StreetRecord();
         // Share of their usual speed that drivers dare; below one in the rain.
         public double Caution=1;

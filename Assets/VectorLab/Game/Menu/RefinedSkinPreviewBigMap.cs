@@ -96,6 +96,7 @@ namespace VectorLab.Research
             for(int k=0;k<SpatialCityStation.Sites.Length;k++){var s=SpatialCityStation.Sites[k];Put("Workshop",s.DX+SpatialCityStation.ShopX,s.Middle+12,s.Edge-9,s.Middle+12,.7f,SpatialCityNames.Workshop(k,true),SpatialCityNames.Workshop(k,false));Put("Fuel",s.Edge-14,s.Middle,s.Edge-10,s.Middle-9,99,SpatialCityNames.Fuel(k,true),SpatialCityNames.Fuel(k,false));}
             for(int k=0;k<SpatialCityParking.Sites.Length;k++){var s=SpatialCityParking.Sites[k];Put("Parking",s.X1-13,s.Middle,s.Edge-3,s.Middle+s.Way,2,SpatialCityNames.Parking(k,true),SpatialCityNames.Parking(k,false));}
             if(SpatialCityHill.Here){SpatialCityHill.At(SpatialCityHill.Length-2,-1.6,out double hx,out double hz,out _,out _,out _);Put("Tower",SpatialCityHill.PeakX,SpatialCityHill.PeakZ,hx,hz,99,MenuText.Get("Town.Tower",true),MenuText.Get("Town.Tower",false));}
+            foreach(var s in SpatialCitySights.All)Put(s.Id,s.X,s.Z,s.GoalX,s.GoalZ,99,s.Korean,s.English);
             return mapSpots;
         }
         // By what it is and where one is led: the place with its name, or nothing.
@@ -111,7 +112,7 @@ namespace VectorLab.Research
         {
             switch(id)
             {
-                case "Hospital":return MapHealth;case "Medicine":return new Color(.20f,.70f,.42f);case "Metro":return MapMetro;case "Tower":return MapSight;case "Fuel":return UiCaution;case "Workshop":case "Garage":return UiGood;case "Parking":return new Color(.16f,.42f,.88f);
+                case "Hospital":return MapHealth;case "Medicine":return new Color(.20f,.70f,.42f);case "Metro":return MapMetro;case "Tower":case "Terminal":case "CityHall":case "Square":case "Palace":return MapSight;case "Fuel":return UiCaution;case "Workshop":case "Garage":return UiGood;case "Parking":return new Color(.16f,.42f,.88f);
                 case "Food":case "Cafe":case "Burger":case "Terrace":case "Korean":case "Rooftop":case "Machine":return MapFood;case "Flats":case "Officetel":return MapHome;
                 case "Bank":case "School":case "Middle":case "High":case "University":case "Church":return MapCivic;case "Police":return new Color(.20f,.36f,.72f);case "Fire":return new Color(.86f,.30f,.16f);case "Clothes":case "Fashion":return MapFun;default:return MapShop;
             }
@@ -120,7 +121,7 @@ namespace VectorLab.Research
         private void SpotSign(string id,float x,float y,float size,float alpha)
         {
             var c=SpotColour(id);c.a=alpha;UiBox(x-size*.5f-1.5f,y-size*.5f-1.5f,size+3,size+3,new Color(.02f,.03f,.05f,.85f*alpha),size*.5f+1.5f);UiBox(x-size*.5f,y-size*.5f,size,size,c,size*.5f);
-            var ink=new Color(1,1,1,alpha);if(id=="Tower"||id=="Fuel"||id=="Workshop"||id=="Garage")ink=new Color(.06f,.07f,.10f,alpha);
+            var ink=new Color(1,1,1,alpha);if(id=="Tower"||id=="Terminal"||id=="CityHall"||id=="Square"||id=="Palace"||id=="Fuel"||id=="Workshop"||id=="Garage")ink=new Color(.06f,.07f,.10f,alpha);
             void B(float a,float b,float w,float h,float round=0)=>UiBox(x+a*size,y+b*size,w*size,h*size,ink,round*size);
             void L(float a,float b,float e,float f,float thick=.09f)=>Stroke(new Vector2(x+a*size,y+b*size)*menuScale,new Vector2(x+e*size,y+f*size)*menuScale,thick*size*menuScale,ink);
             switch(id)
@@ -128,6 +129,10 @@ namespace VectorLab.Research
                 case "Hospital":case "Medicine":B(-.09f,-.29f,.18f,.58f);B(-.29f,-.09f,.58f,.18f);break;
                 case "Metro":B(-.23f,-.30f,.46f,.44f,.09f);UiBox(x-size*.16f,y-size*.21f,size*.32f,size*.16f,c,size*.03f);UiBox(x-size*.15f,y+size*.02f,size*.07f,size*.07f,c,size*.035f);UiBox(x+size*.08f,y+size*.02f,size*.07f,size*.07f,c,size*.035f);L(-.12f,.18f,-.22f,.31f,.06f);L(.12f,.18f,.22f,.31f,.06f);break;
                 case "Tower":B(-.045f,-.34f,.09f,.66f);B(-.16f,-.14f,.32f,.09f,.04f);B(-.11f,-.05f,.22f,.05f);B(-.22f,.27f,.44f,.08f);break;
+                case "Palace":B(-.31f,-.13f,.62f,.09f,.03f);B(-.20f,-.27f,.40f,.09f,.03f);B(-.14f,-.19f,.28f,.07f);foreach(float q in new[]{-.23f,-.045f,.14f})B(q,-.04f,.09f,.28f);B(-.30f,.23f,.60f,.07f);break;
+                case "Terminal":B(-.30f,-.02f,.60f,.28f,.02f);B(-.09f,-.16f,.18f,.15f);UiBox(x-size*.10f,y-size*.30f,size*.20f,size*.20f,ink,size*.10f);UiBox(x-size*.06f,y+size*.09f,size*.12f,size*.17f,c,size*.05f);break;
+                case "CityHall":B(-.28f,-.12f,.56f,.08f);foreach(float q in new[]{-.25f,-.09f,.07f,.19f})B(q,-.03f,.07f,.24f);B(-.30f,.22f,.60f,.07f);B(-.02f,-.32f,.04f,.20f);B(.02f,-.32f,.15f,.09f);break;
+                case "Square":B(-.28f,.18f,.56f,.09f);B(-.12f,.02f,.24f,.16f);B(-.06f,-.18f,.12f,.21f,.03f);UiBox(x-size*.055f,y-size*.31f,size*.11f,size*.11f,ink,size*.055f);break;
                 case "Fuel":UiPicture(UiIcon.Fuel,x-size*.33f,y-size*.33f,size*.66f,ink);break;case "Parking":B(-.17f,-.28f,.11f,.56f);B(-.17f,-.28f,.36f,.36f,.16f);UiBox(x-size*.07f,y-size*.18f,size*.15f,size*.16f,c,size*.07f);break;
                 case "Workshop":case "Garage":L(-.20f,.22f,.10f,-.08f,.13f);L(.10f,-.08f,.05f,-.24f,.10f);L(.10f,-.08f,.26f,-.03f,.10f);break;
                 case "Food":case "Korean":case "Terrace":L(-.16f,-.24f,-.16f,.27f,.07f);L(-.25f,-.26f,-.25f,-.08f,.045f);L(-.07f,-.26f,-.07f,-.08f,.045f);L(-.25f,-.07f,-.07f,-.07f,.05f);L(.15f,-.02f,.15f,.27f,.07f);B(.07f,-.29f,.17f,.30f,.08f);break;
@@ -270,7 +275,7 @@ namespace VectorLab.Research
         // What the ring holds, or the road it would lead to.
         private void BigCard(float w,float h)
         {
-            bool goal=bigOn==null&&OverGoal;if(bigOn==null&&!goal)return;string name=goal?Say("목적지","Destination"):SpotName(bigOn);string far=goal?Say("한 번 더 누르면 안내를 끕니다","Press again to stop"):(bigOn.Id=="Tower"||bigOn.Id=="Machine"?"":PlayerText("Town."+bigOn.Id)+"  ·  ")+Far((bigOn.Goal-MapPlace).Length);
+            bool goal=bigOn==null&&OverGoal;if(bigOn==null&&!goal)return;string name=goal?Say("목적지","Destination"):SpotName(bigOn);string far=goal?Say("한 번 더 누르면 안내를 끕니다","Press again to stop"):(bigOn.Id=="Tower"||bigOn.Id=="Terminal"||bigOn.Id=="CityHall"||bigOn.Id=="Square"||bigOn.Id=="Palace"||bigOn.Id=="Machine"?"":PlayerText("Town."+bigOn.Id)+"  ·  ")+Far((bigOn.Goal-MapPlace).Length);
             float wide=Mathf.Max(170,menuCard.CalcSize(new GUIContent(name)).x/menuScale+40),x=bigRing.x+RingWide*.5f+14,y=bigRing.y-29;if(goal)wide=Mathf.Max(wide,270);if(x+wide>w-20)x=bigRing.x-RingWide*.5f-14-wide;
             UiBox(x,y,wide,58,UiPanel,12);UiBox(x,y+10,3,38,goal?UiSerious:SpotColour(bigOn.Id),1.5f);UiLabel(Scaled(x+16,y+5,wide-24,28),name,menuCard,UiText);UiLabel(Scaled(x+16,y+31,wide-24,20),far,unitLeft,UiMuted);
         }
@@ -296,7 +301,7 @@ namespace VectorLab.Research
             if(guide.Legs.Count==0)return;int n=Mathf.Min(7,guide.Legs.Count);UiBox(x,y,wide,n*30+12,UiPanel,12);
             for(int i=0;i<n;i++)
             {
-                var l=guide.Legs[i];float at=y+6+i*30;UiBox(x+12,at+4,5,22,GuideColour(l.Kind),2.5f);string text=l.Kind==FootWays.Kind.Walk?Say("걷기  ","Walk  ")+Far(l.To-l.From):l.Kind==FootWays.Kind.Bus?BusStops.Lines[l.Line].Number+Say("번  ","  ")+BusStopName(BusStops.Lines[l.Line].Stops[l.Board])+" → "+BusStopName(BusStops.Lines[l.Line].Stops[l.Off]):Say("지하철  ","Metro  ")+MetroLine.Name(l.Board,PlayerKorean)+" → "+MetroLine.Name(l.Off,PlayerKorean);
+                var l=guide.Legs[i];float at=y+6+i*30;UiBox(x+12,at+4,5,22,GuideColour(l.Kind),2.5f);string text=l.Kind==FootWays.Kind.Walk?Say("걷기  ","Walk  ")+Far(l.To-l.From):l.Kind==FootWays.Kind.Bus?BusStops.Lines[l.Line].Number+Say("번  ","  ")+BusStopName(BusStops.Lines[l.Line].Stops[l.Board])+" → "+BusStopName(BusStops.Lines[l.Line].Stops[l.Off]):Say((l.Track.Line+1)+"호선  ","Line "+(l.Track.Line+1)+"  ")+MetroLine.Name(l.Track.Calls[l.Board].Station,PlayerKorean)+" → "+MetroLine.Name(l.Track.Calls[l.Off].Station,PlayerKorean)+" ("+MetroLine.Name(l.Track.Calls[l.Board].Next,PlayerKorean)+Say(" 방면)"," side)");
                 UiLabel(Scaled(x+26,at,wide-90,30),text,unitLeft,UiText);UiLabel(Scaled(x+wide-64,at,54,30),Math.Max(1,Math.Ceiling(l.Seconds/60))+Say("분"," min"),unitLeft,UiMuted);
             }
         }

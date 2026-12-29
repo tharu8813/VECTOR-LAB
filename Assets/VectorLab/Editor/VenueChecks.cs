@@ -22,7 +22,8 @@ namespace VectorLab
                 for(int k=0;k<SpatialCityParking.Sites.Length;k++)Require(names.Add(SpatialCityNames.Parking(k,korean)),"Two called "+SpatialCityNames.Parking(k,korean));
                 for(int k=0;k<SpatialCityScenery.ShopKinds;k++)Require(SpatialCityNames.Shop(k,korean)!=""&&names.Add(SpatialCityNames.Shop(k,korean)),"Two shops called "+SpatialCityNames.Shop(k,korean));
             }
-            foreach(var d in SpatialCityVenues.Designs)if(!count.TryGetValue(d.Sort,out int n)||n<d.Count)missing+=" "+d.Sort+" "+n+"/"+d.Count;
+            // The small town has one school, a primary one.
+            foreach(var d in SpatialCityVenues.Designs)if((SpatialCity.Seoul||!SpatialCityVenues.Taught(d.Sort)||d.Sort==SpatialCityVenues.Sort.School)&&(!count.TryGetValue(d.Sort,out int n)||n<d.Count))missing+=" "+d.Sort+" "+n+"/"+d.Count;
             Require(missing=="","Some have no place in "+SpatialCity.Current+":"+missing);var houses=SpatialCityScenery.Buildings;int own=0,blocked=0,points=0;string bad="";
             foreach(var h in houses)if(h.Venue!=null)own++;foreach(var s in all)if(s.Loose)own++;Require(own==all.Length,"Each has a house: "+own+" of "+all.Length);
             foreach(var s in all)
@@ -121,7 +122,7 @@ namespace VectorLab
                     foreach(var t in house.Things)if(t.Room==room&&t.What==ShopRooms.Use.Seat){seats++;var way=house.Route(room,clerk.At,t.At);if(way!=null&&(way[way.Count-1]-t.At).magnitude<1.5f)served++;}
                 }
             }
-            Require(lots==(SpatialCity.Seoul?4:2),"Burger houses with a lane: "+lots);Require(served>seats*.9,F($"Clerks get to the tables: {served} of {seats}"));Debug.Log(F($"VECTOR LAB DRIVE-THRU PASS | {SpatialCity.Current}: {lots} lanes, {least:F2} m to the nearest wall, {served} of {seats} seats served"));
+            Require(lots==(SpatialCity.Seoul?6:2),"Burger houses with a lane: "+lots);Require(served>seats*.9,F($"Clerks get to the tables: {served} of {seats}"));Debug.Log(F($"VECTOR LAB DRIVE-THRU PASS | {SpatialCity.Current}: {lots} lanes, {least:F2} m to the nearest wall, {served} of {seats} seats served"));
         }
         // Up the stairs and down again on foot, step by step as the game does it.
         public static void Stairs()
@@ -222,15 +223,32 @@ namespace VectorLab
         // Down to the trains and up again; the ground leaves the stairs open, and the train and the doors fit together.
         private static void Under(SpatialCityVenues.Site s,Indoor house)
         {
-            var top=house.Rooms[0];var low=house.Rooms[1];Require(top.Corner.y+top.Tall<0&&top.Down&&!top.Up&&low.Up&&!low.Down&&low.Corner.y<-3,F($"The platform lies under the street: {low.Corner.y:F2}"));Require(s.Public==0,F($"No storey over the ground: {s.Public:F2}"));
+            var top=house.Rooms[0];var low=house.Rooms[1];Require(top.Corner.y+top.Tall<0&&top.Down&&!top.Up&&low.Up&&low.Down==house.Rooms.Count>2&&low.Corner.y<-3,F($"The platform lies under the street: {low.Corner.y:F2}"));Require(s.Public==0,F($"No storey over the ground: {s.Public:F2}"));
             double y=top.Corner.y;double Ground(double x,double z){double f=house.Floor(x,y,z);return double.IsNaN(f)?SpatialCityScenery.Base:f;}
             var world=new FootWorld(Ground,SpatialCityScenery.CreateField()){House=house};var from=top.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.8f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),Math.Atan2(-top.Into.z,-top.Into.x));
             void Go(Vector3 to,float seconds){for(int i=0;i<seconds*120;i++){var d=new Game.Traffic.TrafficVector(to.x,to.z)-p.Position;world.Gather(p.Position,new FootWorld.Hull{At=new Game.Traffic.TrafficVector(9000,9000),HalfLength=2,HalfWidth=1});p.Step(d.Length<.15?default:d.Normalized,false,world);y=Ground(p.Position.X,p.Position.Z);}}
             Go(top.At(.8f,.8f),11);Require(Math.Abs(y-low.Corner.y)<.05&&house.RoomAt(p.Position.X,y,p.Position.Z)==1,F($"Down the stairs: at {y:F2} m of {low.Corner.y:F2}, {p.Position.X:F1} {p.Position.Z:F1}"));
             // To every door, but not onto the track, and not through the wall under the street.
-            Go(low.At(3.2f,1.4f),4);for(int k=0;k<MetroLine.Doors;k++){var to=low.At(low.W*.5f+MetroLine.Door(k),low.D-MetroLine.Edge+1.5f);Go(low.At(low.W*.5f+MetroLine.Door(k),low.D-MetroLine.Edge-.9f),k==0?9:4);Go(to,1.5f);low.Local(p.Position.X,p.Position.Z,out float a,out float b);Require(b<low.D-MetroLine.Edge-.15f&&b>low.D-MetroLine.Edge-.7f&&Math.Abs(a-low.W*.5f-MetroLine.Door(k))<.5f,F($"At door {k}: {a:F2} {b:F2}"));}
-            Go(low.At(4.5f,low.D-MetroLine.Edge-3),48);Go(low.At(4.5f,2.5f),8);Go(low.At(2.4f,.8f),4);Go(low.At(.8f,.8f),4);Go(top.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.7f),11);Require(Math.Abs(y-top.Corner.y)<.05,F($"Up from the trains: at {y:F2}, {p.Position.X:F1} {p.Position.Z:F1}"));
-            int doors=0;foreach(var t in house.Things)if(t.What==ShopRooms.Use.Train)doors++;Require(doors==MetroLine.Doors,"Doors to the train: "+doors);
+            // On every storey, and at both edges of an island.
+            for(int level=1;level<house.Rooms.Count;level++)
+            {
+                low=house.Rooms[level];Go(low.At(2.4f,.9f),3);Go(low.At(3.4f,2.2f),3);
+                foreach(bool back in new[]{false,true})
+                {
+                    if(!MetroLine.Tracked(s.Number,level,back))continue;float edge=low.D-MetroLine.Edge;Vector3 At(float x,float z)=>back?low.At(low.W-x,edge-z):low.At(x,z);
+                    // Along the platform, past the benches, and then from door to door.
+                    Go(low.At(3.4f,back?2.2f:edge-2.2f),6);for(int n=0;n<MetroLine.Doors;n++){int k=back?MetroLine.Doors-1-n:n;Go(At(low.W*.5f+MetroLine.Door(k),edge-.9f),n==0?9:4);Go(At(low.W*.5f+MetroLine.Door(k),edge+1.5f),1.5f);low.Local(p.Position.X,p.Position.Z,out float a,out float b);if(back){a=low.W-a;b=edge-b;}Require(b<edge-.15f&&b>edge-.7f&&Math.Abs(a-low.W*.5f-MetroLine.Door(k))<.5f&&house.RoomAt(p.Position.X,y,p.Position.Z)==level,F($"{MetroLine.Name(s.Number,false)}, storey {level}, at door {k} {back}: {a:F2} {b:F2}, {y:F2}"));}
+                    Go(At(back?low.W-4.5f:4.5f,edge-2.2f),48);
+                }
+                if(level+1<house.Rooms.Count){Go(low.At(3.4f,low.D-MetroLine.Edge-2.0f),8);Go(low.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.8f),6);Go(low.At(.8f,.8f),11);Require(Math.Abs(y-house.Rooms[level+1].Corner.y)<.05,F($"{MetroLine.Name(s.Number,false)}: down to storey {level+1}: at {y:F2}"));}
+            }
+            // And all the way up again.
+            for(int level=house.Rooms.Count-1;level>0;level--)
+            {
+                low=house.Rooms[level];var over=house.Rooms[level-1];Go(low.At(3.4f,2.4f),level==house.Rooms.Count-1?8:3);Go(low.At(2.4f,.8f),4);Go(low.At(.8f,.8f),4);Go(over.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.7f),11);Require(Math.Abs(y-over.Corner.y)<.05,F($"{MetroLine.Name(s.Number,false)}: up from storey {level}: at {y:F2}, {p.Position.X:F1} {p.Position.Z:F1}"));
+                if(level>1){Go(over.At(3.4f,ShopRooms.StairFrom+ShopRooms.StairLong+.9f),4);Go(over.At(3.4f,2.4f),8);}
+            }
+            int doors=0;foreach(var t in house.Things)if(t.What==ShopRooms.Use.Train)doors++;Require(doors==MetroLine.Doors*(MetroLine.Changes(s.Number)?4:2),"Doors to the trains: "+doors);
         }
         private struct const_{public float Step;public int NX,NZ;}
         private static bool Free(FootWorld w,double x,double z,double y){foreach(var b in w.Solids(new Game.Traffic.TrafficVector(x,z),FootPlayer.Radius-.01,y))if(FootWorld.Touch(b,new Game.Traffic.TrafficVector(x,z),FootPlayer.Radius-.01,out _,out _))return false;return true;}
