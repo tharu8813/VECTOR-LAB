@@ -155,13 +155,16 @@ namespace VectorLab.Research
         // The nearest free taxi; null when there is none.
         public Trip_ CallCab(TrafficVector at)
         {
-            if(Cab!=null)return Cab;var free=new List<(double D,Car Car)>();foreach(var car in Cars)if(Vacant(car)&&car.Body.Driver.Errand==null&&car.Body.Lane>=0&&(World.Network.Lanes[car.Body.Lane].IsConnector||World.Network.Lanes[car.Body.Lane].Length-car.Body.LaneDistance>45)&&Unseen(car.Body.Position,25))free.Add(((car.Body.Position-at).Length,car));free.Sort((a,b)=>a.D!=b.D?a.D.CompareTo(b.D):a.Car.Body.Id.CompareTo(b.Car.Body.Id));
+            if(Cab!=null)return Cab;
+            // One that waits at the stand beside them stays there for them; the first of a row a little farther off comes out of it.
+            foreach(var c in Firsts())if(Offers(c)&&(c.Body.Position-at).Length<32&&!Crosses_(c.Body.Position,c.Body.Forward,at)){TakeCab(c);Cab.Took=false;Cab.Until=World.Time+240;return Cab;}
+            var free=new List<(double D,Car Car)>();foreach(var car in Cars)if(Vacant(car)&&car.Body.Driver.Errand==null&&car.Body.Lane>=0&&(World.Network.Lanes[car.Body.Lane].IsConnector||World.Network.Lanes[car.Body.Lane].Length-car.Body.LaneDistance>45)&&Unseen(car.Body.Position,25))free.Add(((car.Body.Position-at).Length,car));foreach(var c in Firsts())if(Offers(c))free.Add(((c.Body.Position-at).Length,c));free.Sort((a,b)=>a.D!=b.D?a.D.CompareTo(b.D):a.Car.Body.Id.CompareTo(b.Car.Body.Id));
             // The one that is there first by the way it has to drive.
             Trip_ best=null;double least=1e9;for(int i=0;i<free.Count&&i<8;i++)
             {
                 var cab=new Trip_{Car=free[i].Car,At=at,Since=World.Time,Turned=free[i].Car.Body.Driver.Turned};if(double.IsInfinity(KerbFor(cab,at)))continue;double t=Reaches(cab.Car.Body,cab.Lane,cab.S,out _)+(World.Network.Lanes[cab.Lane].PointAt(cab.S)-at).Length*.7;if(t<least){least=t;best=cab;}
             }
-            if(best==null)return null;best.Car.Called=true;Cab=best;return best;
+            if(best==null)return null;best.Car.Called=true;if(best.Car.Body.Driver.Errand!=null)best.Car.Body.Driver.Errand.Until=World.Time+.6;Cab=best;return best;
         }
         public bool BoardCab(TrafficVector goal){var c=Cab;if(c==null||c.Now!=Ride.Waits)return false;c.Goal=goal;c.Now=Ride.Rides;c.Lane=-1;c.Shut.Clear();c.Last=c.Car.Body.Position;c.Since=World.Time;c.Car.Body.Stops=c.Car.Body.Works=false;Sets_(c.Car,1.6);return true;}
         // Somewhere else, on the way.
@@ -172,7 +175,7 @@ namespace VectorLab.Research
             if(e!=null){e.Stay=1;if(e.Now==TrafficErrand.Phase.Stay)e.Until=World.Time+.5;}return true;
         }
         // Paid and out, or not wanted any more.
-        public void LeaveCab(){var c=Cab;if(c==null)return;Cab=null;c.Now=Ride.Gone;c.Car.Called=false;c.Car.Body.Works=c.Car.Body.Stops=false;var d=c.Car.Body.Driver;if(d==null)return;if(c.Pace>0)d.Personality.SpeedFactor=c.Pace;d.Early=false;d.Head(-1);Sets_(c.Car,2.5);}
+        public void LeaveCab(){var c=Cab;if(c==null)return;bool stays=c.Now==Ride.Waits&&InRow(c.Car);Cab=null;c.Now=Ride.Gone;c.Car.Called=false;if(stays)return;c.Car.Body.Works=c.Car.Body.Stops=false;var d=c.Car.Body.Driver;if(d==null)return;if(c.Pace>0)d.Personality.SpeedFactor=c.Pace;d.Early=false;d.Head(-1);Sets_(c.Car,2.5);}
         // Their own car, which stands like that, to them. False when nobody can drive it out of there.
         public bool Fetches_(int model,TrafficVector from,double heading,TrafficVector to)
         {

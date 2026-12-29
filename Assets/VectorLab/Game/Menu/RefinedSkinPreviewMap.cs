@@ -168,7 +168,7 @@ namespace VectorLab.Research
         }
         private static List<string> TownIds()
         {
-            var ids=new List<string>{"Car","Tower","Terminal","CityHall","Square","Palace","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");foreach(var d in SpatialCityVenues.Designs)if(d.Sort!=SpatialCityVenues.Sort.Cafe&&d.Sort!=SpatialCityVenues.Sort.Books)ids.Add(d.Sort.ToString());return ids;
+            var ids=new List<string>{"Car","Tower","Terminal","CityHall","Square","Palace","TaxiStand","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");foreach(var d in SpatialCityVenues.Designs)if(d.Sort!=SpatialCityVenues.Sort.Cafe&&d.Sort!=SpatialCityVenues.Sort.Books)ids.Add(d.Sort.ToString());return ids;
         }
         // For the menu: every kind of place with the way to the nearest one.
         public bool HasTown=>CityActive&&cityLife!=null&&CanResume;

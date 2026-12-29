@@ -15,6 +15,8 @@ namespace VectorLab.Research
             internal bool Early;
             // Somebody drives them for nothing, out of a bad conscience.
             public bool Free;
+            // Taken at a stand, where it stays if they change their mind.
+            public bool Took;
             public int Rounds;internal int Turned;internal double Spurt,SpurtEnds,NoTurn,Inner;internal bool Over;
         }
         // The player as a guest behind: on the way in, in the seat, on the way out, like anybody else who takes a taxi.
@@ -35,7 +37,7 @@ namespace VectorLab.Research
         // Whether a car may stand there to let somebody in or out: not at a bus stop and not across a way in.
         private static bool Fair(TrafficVector at)
         {
-            foreach(var stop in BusStops.All)if((stop.Kerb-at).SquareLength<16*16)return false;
+            foreach(var stop in BusStops.All)if((stop.Kerb-at).SquareLength<16*16)return false;if(TaxiStands.Covers(at,2))return false;
             foreach(var s in SpatialCityParking.Sites)if(Math.Abs(at.X-s.Edge)<9&&(Math.Abs(at.Z-s.Middle-s.Way)<7||Math.Abs(at.Z-s.Middle+s.Way)<7))return false;return true;
         }
         // Where the called taxi may stop: also on short streets and on those with one lane each way, unlike those who are only hailed.
@@ -73,6 +75,7 @@ namespace VectorLab.Research
             back=false;if(b.Lane<0)return double.PositiveInfinity;double on=Drive_(b.Lane,b.LaneDistance,lane,s);var l=World.Network.Lanes[b.Lane];if(l.IsConnector||l.Loops||b.LaneDistance<4||l.Length-b.LaneDistance<24)return on;
             var other=Back_(l,b.LaneDistance+4,out double at);if(other==null)return on;double round=12+Drive_(other.Id,at,lane,s);if(round<on-8){back=true;return round;}return on;
         }
+        public string Tells_(TrafficVector g){Sides_();string t=FormattableString.Invariant($"goal {g.X}:{g.Z}");foreach(var l in World.Network.Lanes){if(l.IsConnector||l.Right>=0||!l.Near(g,150))continue;int n=0,bays=0,own=0;foreach(var q in sides_)if(q.Lane==l.Id)n++;if(spotsOf.TryGetValue(l.Id,out var s)){bays=s.Count;foreach(var q in s)if(q.Owned)own++;}var a=l.PointAt(0);var b=l.PointAt(l.Length);int post=0,all=0;for(double k=24;k<l.Length-18;k+=5){all++;var at=l.PointAt(k);var door=at-l.DirectionAt(k)*.9;if(SpatialCity.Curb(door.X,door.Z,out _,out _)>5||!Fair(at)||!Stands(Pavement(door)))post++;}t+=FormattableString.Invariant($"\n lane {l.Id} {a.X:F0}:{a.Z:F0} to {b.X:F0}:{b.Z:F0} long {l.Length:F0} sides {n} bays {bays} owned {own} bad {post}/{all}");}return t;}
         private bool Inner_(TrafficVehicle b,Trip_ t,double way)
         {
             var l=World.Network.Lanes[b.Lane];int over=0;while(l.Left>=0){l=World.Network.Lanes[l.Left];over++;}double at=b.LaneDistance+over*24;if(over>2||l.Length-at<34)return false;var other=Back_(l,at,out double s);if(other==null||15+over*3+Drive_(other.Id,s,t.Lane,t.S)>way-18)return false;b.Driver.Head(l.Id);return true;
@@ -122,7 +125,7 @@ namespace VectorLab.Research
         {
             var car=t.Car;var b=car.Body;var d=b.Driver;if(car.Loose){Cab=null;t.Now=Ride.Gone;car.Called=false;return;}
             if(t.Now==Ride.Rides){t.Metres+=(b.Position-t.Last).Length;t.Last=b.Position;}
-            if(t.Now==Ride.Waits){if((b.Position-You).Length<45)t.Until=Math.Max(t.Until,World.Time+90);else if(World.Time>t.Until)LeaveCab();return;}if(t.Now==Ride.There)return;
+            if(t.Now==Ride.Waits){if(t.Took){if((b.Position-You).Length>12)LeaveCab();return;}if((b.Position-You).Length<45)t.Until=Math.Max(t.Until,World.Time+90);else if(World.Time>t.Until)LeaveCab();return;}if(t.Now==Ride.There)return;
             var goal=t.Now==Ride.Rides?t.Goal:t.At;b.Works=false;if(d.WishesRound||d.TurnsRound)return;
             if(d.Turned!=t.Turned){t.Turned=d.Turned;t.Rounds++;t.Lane=-1;t.Shut.Clear();}
             if(t.Lane<0){if(double.IsInfinity(KerbFor(t,goal))){t.Shut.Clear();d.Head(-1);return;}d.Head(t.Lane);t.Closest=t.Way=1e9;t.Asks=World.Time;}
@@ -137,6 +140,8 @@ namespace VectorLab.Research
                     if(World.Time>t.NoTurn&&d.Free&&(back||b.StoppedTime>25&&Back_(lane,b.LaneDistance+2,out _)!=null)){t.NoTurn=World.Time+4;if(d.TurnsBack())return;}
                     // On a wide street that works from the lane in the middle only: over there first.
                     if(!back&&way>45&&d.Free&&lane.Left>=0&&Inner_(b,t,way)){t.Asks=World.Time+1.5;t.Inner=World.Time+7;return;}
+                    // It does not work out: out at the next kerb, before they drive about for ever.
+                    if(t.Now==Ride.Rides&&!t.Early&&(t.Misses>5||World.Time>t.Since+420)&&(b.Position-goal).Length<150){t.Early=true;t.Lane=-1;t.Shut.Clear();return;}
                     // Near enough already, and still a good way to drive round to the very place.
                     if(way>32&&d.Free&&(b.Position-goal).Length<130&&KerbHere(t,goal,Math.Min(90,38+way*.6)))return;
                     if(t.Now==Ride.Comes&&way>40&&Nearer_(car,goal,t.Lane,way*.7,130)){t.Lane=-1;return;}

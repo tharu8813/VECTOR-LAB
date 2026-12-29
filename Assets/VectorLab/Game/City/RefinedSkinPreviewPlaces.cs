@@ -330,6 +330,8 @@ namespace VectorLab.Research
             if(mendDark<=0)return;HudFill(new Rect(0,0,Screen.width,Screen.height),new Color(0,0,0,Mathf.Clamp01(mendDark)));
             if(mendDark>=1)UiLabel(new Rect(0,Screen.height*.5f-24*menuScale,Screen.width,48*menuScale),fadeText??PlayerText("Place.Working"),menuValue,UiMuted);
         }
+        // Something to know, with nothing to press.
+        private void Remark(float w,float h,string text){float width=menuLabel.CalcSize(new GUIContent(text)).x/menuScale+40;UiBox(w*.5f-width*.5f,h-96,width,40,UiPanel,10);UiLabel(Scaled(w*.5f-width*.5f+20,h-96,width-20,38),text,menuLabel,UiText);}
         private void Prompt(float w,float h,string text)
         {
             float cap=Mathf.Max(26,menuKey.CalcSize(new GUIContent(FuelKeyName)).x/menuScale+14),width=cap+menuLabel.CalcSize(new GUIContent(text)).x/menuScale*.86f+40;

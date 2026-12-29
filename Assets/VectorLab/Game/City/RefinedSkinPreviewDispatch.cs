@@ -104,13 +104,18 @@ namespace VectorLab.Research
 
         // Where the guide leads to the taxi itself, what it led to last, and whether they are choosing on the map for the driver.
         private TrafficVector? cabWay,cabSeen;private bool cabPicks;
+        // They have asked the first taxi of a stand, not called one.
+        private bool cabTook;
+        // On their feet, with nothing else to do.
+        private bool FreeOnFoot=>OnFoot&&!RidingCar&&!BusAboard&&!Riding&&!Below&&!PlacesHold&&foot!=null&&foot.State==FootPlayer.Doing.Upright;
+        private CityLife.Car CabAtStand(){if(!FreeOnFoot||cityLife==null)return null;var car=cityLife.StandCab(foot.Position);return car!=null&&FromBody(car.Body,foot.Position)<2.4?car:null;}
         // Within an arm's length of the taxi that waits, on whichever side. While they are asked where to, the list has the keys.
-        private bool CanBoardCab(){var cab=cityLife?.Cab;return OnFoot&&!RidingCar&&!BusAboard&&!Riding&&!Below&&!PlacesHold&&foot!=null&&foot.State==FootPlayer.Doing.Upright&&cab!=null&&cab.Now==CityLife.Ride.Waits&&FromBody(cab.Car.Body,foot.Position)<2.4;}
+        private bool CanBoardCab(){var cab=cityLife?.Cab;return FreeOnFoot&&cab!=null&&cab.Now==CityLife.Ride.Waits&&FromBody(cab.Car.Body,foot.Position)<2.4;}
         private static double FromBody(TrafficVehicle b,TrafficVector at){var to=at-b.Position;var f=b.Forward;double x=Math.Max(0,Math.Abs(TrafficVector.Dot(to,f))-b.Length*.5),y=Math.Max(0,Math.Abs(TrafficVector.Dot(to,f.Left))-b.Width*.5);return Math.Sqrt(x*x+y*y);}
         private bool GuidesToCab=>cabWay.HasValue&&Guiding&&(guide.Goal-cabWay.Value).Length<1;
         private void BoardCab()
         {
-            if(PhoneOut)PutPhone();if(cabGoal.HasValue){Boards(cabName,cabGoal.Value);return;}if(Guiding&&!GuidesToCab){Boards(Say("지도에서 고른 곳","The place on the map"),guide.Goal);return;}
+            if(PhoneOut)PutPhone();if(cabGoal.HasValue){Boards(cabName,cabGoal.Value);return;}if(Guiding&&!GuidesToCab&&(guide.Goal-FootMap).Length>40){Boards(Say("지도에서 고른 곳","The place on the map"),guide.Goal);return;}
             var goals=CabGoals();goals.Sort((a,b)=>(a.At-FootMap).SquareLength.CompareTo((b.At-FootMap).SquareLength));Ask(Say("택시 기사: 어디로 모실까요?","The driver: where to?"),k=>{ClosePanel();if(k==0){cabPicks=true;OpenTownMap();}else if(k<=goals.Count)Boards(goals[k-1].Name,goals[k-1].At);},()=>{});
             choices.Add((Say("지도에서 고르기","Choose on the map"),"",false));foreach(var g in goals)choices.Add((g.Name,"≈ "+Won(CabFare((g.At-FootMap).Length*1.35)),false));choices.Add((Say("그만두기","Never mind"),"",false));
         }
@@ -142,7 +147,7 @@ namespace VectorLab.Research
             if(!cabAboard)
             {
                 if(cabStep==1&&walkTo==null)cabStep=0;if(cab!=null&&cab.Free)return;
-                if(cab==null){if(cabTold||cabGoal.HasValue){bool came=cabTold;cabTold=false;cabGoal=null;cabName=null;if(came&&!mending)phone.Message(PhoneContact.Taxi,ContactName(PhoneContact.Taxi),Say("오래 기다려도 오지 않으셔서 다른 손님께 갑니다.","We waited, but you did not come. The taxi has left."));}return;}
+                if(cab==null){if(cabTold||cabGoal.HasValue){bool came=cabTold&&!cabTook;cabTold=cabTook=false;cabGoal=null;cabName=null;if(came&&!mending)phone.Message(PhoneContact.Taxi,ContactName(PhoneContact.Taxi),Say("오래 기다려도 오지 않으셔서 다른 손님께 갑니다.","We waited, but you did not come. The taxi has left."));}return;}
                 if(cab.Now==CityLife.Ride.Waits&&!cabTold){cabTold=true;if(!phone.Busy&&(cab.Car.Body.Position-FootMap).Length>14&&!InShop)phone.Rings(PhoneContact.Taxi,ContactName(PhoneContact.Taxi));else phone.Message(PhoneContact.Taxi,ContactName(PhoneContact.Taxi),Say("택시가 도착했습니다.","Your taxi is here."));}return;
             }
             if(mending||StepGuest())return;if(cab==null||cab.Now==CityLife.Ride.Gone){LeaveCab(false);return;}rideCar_=cab.Car;if(cab.Now==CityLife.Ride.There)LeaveCab(true);
@@ -155,7 +160,7 @@ namespace VectorLab.Research
                 footWish=default;footRun=false;if(mending||CabMoves)return true;bool hurry=KeyPressed(DriveKey.Brake)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.ParkingBrake);
                 if(pressed){cityLife.StopCab();Toast(UiIcon.Mark,Say("기사: 세울 수 있는 곳에서 세워 드릴게요","The driver: I will stop where I can"));}else if(hurry)StartCoroutine(Fade(Say("목적지로 가는 중","On the way"),.7f,()=>cityLife?.HurryCab()));return true;
             }
-            if(pressed&&CanBoardCab()){BoardCab();return true;}return false;
+            if(!pressed)return false;var first=CabAtStand();if(first!=null){cityLife.TakeCab(first);cabTold=cabTook=cityLife.Cab!=null;}if(CanBoardCab()){BoardCab();return true;}return false;
         }
         // The player goes where the car goes.
         private void StepRidingCar()
@@ -174,7 +179,8 @@ namespace VectorLab.Research
         private bool DrawDispatchPrompt(float w,float h)
         {
             if(CabMoves)return true;if(cabAboard){var cab=cityLife?.Cab;Prompt(w,h,Say("내려 달라고 하기","Ask to stop")+"   ·   "+KeyFor(DriveKey.Brake,PadAction.ParkingBrake)+Say(" 건너뛰기"," skip")+(cab!=null&&cab.Free?"":"   ·   "+Won(CabFare(cab?.Metres??0)))+(cabName!=null?"   ·   "+cabName:""));return true;}
-            if(CanBoardCab()){Prompt(w,h,(cityLife.Cab.Free?Say("뒷자리에 타기","Get in behind"):Say("택시 타기","Get into the taxi"))+(cabName!=null?"  ·  "+cabName:""));return true;}return false;
+            if(CanBoardCab()){Prompt(w,h,(cityLife.Cab.Free?Say("뒷자리에 타기","Get in behind"):Say("택시 타기","Get into the taxi"))+(cabName!=null?"  ·  "+cabName:""));return true;}
+            if(CabAtStand()!=null){Prompt(w,h,Say("택시 타기","Get into the taxi")+(Guiding&&(guide.Goal-FootMap).Length>40?"  ·  "+GoalName:""));return true;}if(FreeOnFoot&&cityLife!=null&&cityLife.StandsBehind(foot.Position)){Remark(w,h,Say("맨 앞 택시부터 타 주세요","Please take the first taxi in the row"));return true;}return false;
         }
 
         // ---- The trucks are heard ----

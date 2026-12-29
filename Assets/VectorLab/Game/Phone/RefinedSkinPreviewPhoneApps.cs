@@ -203,10 +203,12 @@ namespace VectorLab.Research
             }
             PTop(64,y=>{PT(24,y,PhoneWide-48,30,Say("어디로 갈까요?","Where to?"),21,PhoneInk,TextAnchor.MiddleLeft,true);PT(24,y+30,PhoneWide-48,22,Say("기본요금 ","from ")+Won(4800)+Say(" · 도착하면 계좌에서 결제됩니다"," · paid from your account"),14,PhoneSoft);});
             PHead(Say("목적지","Destinations"));int n=0;foreach(var (name,at) in CabGoals()){int which=n++;PRow(name,()=>phone.Push(1,which),"≈ "+Won(CabFare((at-FootMap).Length*1.35)),Far((at-FootMap).Length)).Goes=true;}
+            // Whoever would rather walk to one that waits.
+            if(TownGoal("TaxiStand",out var row)){int waits=0;foreach(var r in cityLife.TaxiRows)if((r.At.Wait-row).Length<1)waits=r.Waiting;PHead(Say("가까운 승강장","The nearest stand"));PRow(PlaceName("TaxiStand",row),()=>{if(GuideTo(row)){phone.Aim(0);PhoneSay(PhoneApp.Maps,PlaceName("TaxiStand",row),Say("길 안내를 시작합니다","Directions started"));}},Say("대기 택시 ","taxis waiting: ")+waits+Say("대",""),Far((row-FootMap).Length));}
         }
         private List<(string Name,TrafficVector At)> CabGoals()
         {
-            var list=new List<(string,TrafficVector)>();if(!HasTown)return list;if(Guiding&&!GuidesToCab)list.Add((Say("지도에서 고른 곳","The place on the map"),guide.Goal));foreach(var g in TownGoals)if(g.Id!="Stop"&&!(g.Id=="Car"&&ownCarAway)&&TownGoal(g.Id,out var at)&&(at-FootMap).Length>70)list.Add((g.Name,at));return list;
+            var list=new List<(string,TrafficVector)>();if(!HasTown)return list;if(Guiding&&!GuidesToCab)list.Add((Say("지도에서 고른 곳","The place on the map"),guide.Goal));foreach(var g in TownGoals)if(g.Id!="Stop"&&g.Id!="TaxiStand"&&!(g.Id=="Car"&&ownCarAway)&&TownGoal(g.Id,out var at)&&(at-FootMap).Length>70)list.Add((g.Name,at));return list;
         }
         private void FillTaxiTo()
         {

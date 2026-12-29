@@ -336,7 +336,7 @@ namespace VectorLab.Research
             }
             return best;
         }
-        public static SpatialObstacleField CreateField(){Lay();var stops=BusStops.Solids;if(stops.Length==0)return CreateBare();var all=new List<StaticBoxContact>(poles);all.AddRange(stops);return new SpatialObstacleField(all.ToArray());}
+        public static SpatialObstacleField CreateField(){Lay();var stops=BusStops.Solids;var taxis=TaxiStands.Solids;if(stops.Length+taxis.Length==0)return CreateBare();var all=new List<StaticBoxContact>(poles);all.AddRange(stops);all.AddRange(taxis);return new SpatialObstacleField(all.ToArray());}
         // Without the bus stops, which look for their places in it.
         internal static SpatialObstacleField CreateBare(){Lay();return new SpatialObstacleField(poles.ToArray());}
 
@@ -630,6 +630,12 @@ namespace VectorLab.Research
             {
                 if(!c.OnRing)continue;bool alongZ=c.AlongZ==SpatialCity.Road.Ring;double middle=alongZ?c.X:c.Z,at=alongZ?c.Z:c.X;int right=alongZ?1:-1;
                 double all=SpatialCity.Lanes(SpatialCity.Road.Ring)*SpatialCity.LaneWidth;Stop(alongZ,middle,at-c.Stop-.1,right,all);Stop(alongZ,middle,at+c.Stop+.1,-right,all);
+            }
+            // Yellow round the places where taxis wait.
+            foreach(var s in TaxiStands.All)
+            {
+                bool alongZ=Math.Abs(s.Way.Z)>.5;var a=s.At(-BayLength*(TaxiStands.Places-.5),-1.05);var b=s.At(BayLength*.5,-1.05);const double wide=2.1;var from=s.At(0,-wide);var to=s.At(0,-.12);
+                double line=alongZ?from.X:from.Z,z0=alongZ?Math.Min(a.Z,b.Z):Math.Min(a.X,b.X),z1=alongZ?Math.Max(a.Z,b.Z):Math.Max(a.X,b.X),near=alongZ?to.X:to.Z;Paint(alongZ,line,0,z0,z1,.14,yellow);foreach(double z in new[]{z0,z1})Paint(!alongZ,z,0,Math.Min(line,near),Math.Max(line,near),.14,yellow);
             }
             return list;
         }

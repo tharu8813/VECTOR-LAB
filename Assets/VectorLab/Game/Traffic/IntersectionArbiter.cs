@@ -134,18 +134,21 @@ namespace VectorLab.Game.Traffic
         {
             RoadLane exit=world.Network.Lanes[c.Successors[0]];
             double room=exit.Length,waiting=0;int last=-1;
+            // Between two crossings close together there is room for one or two: those who drive on there may have to stop at the next line, so
+            // they count as well. Otherwise the tail of the second stands on the crossing, and across from each other they lock up for good.
+            bool stub=exit.Length<26;
             foreach(var other in world.Vehicles)
             {
                 if(other==car||other.Aside)continue;
                 if(other.Lane==exit.Id)
                 {
                     double tail=other.LaneDistance-other.Length*.5;
-                    if(other.Speed<4&&tail<room){room=tail;last=other.Id;}
+                    if((stub||other.Speed<4)&&tail<room){room=tail;last=other.Id;}
                 }
                 else if(other.Claim>=0&&world.Network.Lanes[other.Claim].Successors[0]==exit.Id)
-                    waiting+=other.Length+3;
+                {waiting+=other.Length+3;if(stub&&last<0)last=other.Id;}
             }
-            return last>=0&&room-waiting<car.Length+3?last:-1;
+            return last>=0&&room-waiting<car.Length+(stub?1:3)?last:-1;
         }
 
         // A player follows no plan, so look at where the car is heading.

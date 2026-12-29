@@ -76,6 +76,7 @@ namespace VectorLab.Research
         {
             if(cabStep==3||mending)return;var car=rideCar_;cabThere=there;if(there&&car!=null&&cityLife.Cab!=null&&CityLife.Receives(car)&&car.Guest!=null&&Beside(car,out _)&&!double.IsNaN(car.Body.Heading))
             {if(PhoneOut)PutPhone();cabSwing=0;cabStep=3;cityLife.GuestGetsOut();if(Math.Abs(Math.IEEERemainder((90-footCamera.Yaw)*Math.PI/180-car.Body.Heading,2*Math.PI))<.2){KeepView(1);LooksOn(car);}return;}
+            if(there&&car!=null&&cityLife.Cab!=null)Debug.Log(FormattableString.Invariant($"VECTOR LAB TAXI | out at once: receives {CityLife.Receives(car)} speed {car.Body.Speed:F2} loose {car.Loose} guest {car.Guest!=null} free {Beside(car,out var at_)} at {at_.X:F1}:{at_.Z:F1} curb {SpatialCity.Curb(at_.X,at_.Z,out _,out _):F2}"));
             LeavesAtOnce(there);
         }
 

@@ -195,11 +195,11 @@ namespace VectorLab.Research
             LayPeople(seed);if(!parked){LayErrands(seed);LayDays(seed);LayTrips(false);return;}var dice=new TrafficRandom(seed+200);
             foreach(var bay in SpatialCityScenery.CreateBays())
             {
-                if(dice.Next()>(SpatialCity.Seoul?.42:.58))continue;double t=dice.Next();var kind=t<.40?Kind.Saloon:t<.80?Kind.Sedan:t<.84?Kind.Taxi:Kind.Van;
+                if(dice.Next()>(SpatialCity.Seoul?.42:.58)||TaxiStands.Covers(new TrafficVector(bay.Center.x,bay.Center.z)))continue;double t=dice.Next();var kind=t<.40?Kind.Saloon:t<.80?Kind.Sedan:t<.84?Kind.Taxi:Kind.Van;
                 var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.3,.3)+way.Left*dice.Range(-.08,.14);
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
-            LayParks(seed);LayPeak(seed);LayErrands(seed);LayDays(seed);LayVisitors(seed,people);LayTrips(true);LayBuses(seed);LayServices(seed);
+            LayParks(seed);LayPeak(seed);LayErrands(seed);LayStands(seed);LayDays(seed);LayVisitors(seed,people);LayTrips(true);LayBuses(seed);LayServices(seed);
         }
         private double wetness;
         // Water on the streets, 0 to 1: people drive with more care and slide further.

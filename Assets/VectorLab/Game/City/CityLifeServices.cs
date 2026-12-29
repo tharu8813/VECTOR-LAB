@@ -104,7 +104,7 @@ namespace VectorLab.Research
         // Where a bus has to get by nobody stands all day.
         private static double OnBusWay(RoadLane l,TrafficVector at)
         {
-            foreach(var stop in BusStops.All)if(stop.Lane==l.Id||(stop.Kerb-at).Length<26)return 3000;
+            foreach(var stop in BusStops.All)if(stop.Lane==l.Id||(stop.Kerb-at).Length<26)return 3000;if(TaxiStands.Covers(at,9))return 3000;
             foreach(var line in BusStops.Lines)for(int i=0;i<line.Path.Count;i++){var a=line.Path[i];var b=line.Path[(i+1)%line.Path.Count]-a;double k=b.SquareLength<1e-6?0:TrafficMath.Clamp(TrafficVector.Dot(at-a,b)/b.SquareLength,0,1);if((a+b*k-at).SquareLength<6*6)return 900;}return 0;
         }
         // As close to the kerb as that car gets there.
