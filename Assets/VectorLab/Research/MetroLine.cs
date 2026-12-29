@@ -35,7 +35,7 @@ namespace VectorLab.Research
         public static string Said(string what,int stop,string tongue)=>what+"-"+stop+"-"+tongue;
         // All stations there are, and those of the town that is laid out.
         public const int Count=11,Small=6,Lines=2;public static int Here=>SpatialCity.Seoul?Count:Small;
-        private static readonly string[] korean={"서율중앙","새솔공원","한빛시장","푸른숲","별마루","한누리대","서울","시청","경복궁","은행나무","서율대입구"},english={"Seoyul Central","Saesol Park","Hanbit Market","Pureun Forest","Byeolmaru","Hannuri Univ.","Seoul Station","City Hall","Gyeongbokgung","Ginkgo","Seoyul Nat'l Univ."};
+        private static readonly string[] korean={"서율중앙","새솔공원","한빛시장","푸른숲","별마루","한누리대","서율","시청","경복궁","은행나무","서율대입구"},english={"Seoyul Central","Saesol Park","Hanbit Market","Pureun Forest","Byeolmaru","Hannuri Univ.","Seoyul Station","City Hall","Gyeongbokgung","Ginkgo","Seoyul Nat'l Univ."};
         public static string Name(int stop,bool ko)=>ko?korean[stop%Count]+"역":english[stop%Count];
         // The number of the station a house is.
         public static int Stop(SpatialCityVenues.Site s)=>s!=null&&s.Sunk?s.Number:0;

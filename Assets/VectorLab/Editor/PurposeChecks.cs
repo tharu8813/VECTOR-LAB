@@ -23,7 +23,7 @@ namespace VectorLab
                 {
                     var p=life.People[k];if(p.Tours||p.Within||p.Doing==CityLife.Doing.Aboard||p.Act==CityLife.Act.Away){still[k]=0;continue;}var b=SpatialCity.BlockAt(p.Position.X,p.Position.Z);double inset=-SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _);if(p.Bike!=null&&p.Bike.On&&(p.Act==CityLife.Act.Sit||p.Act==CityLife.Act.Drink||p.Act==CityLife.Act.Shop||p.Act==CityLife.Act.Window))saddle++;
                     if(p.Act==CityLife.Act.Chat&&p.Settled){chat+=each;if(b!=null&&inset>1.9&&inset<b.Walk-1.15)middle+=each;}
-                    if(p.Velocity.Length>.3){walk+=each;still[k]=0;if(p.Aim==CityLife.Aim.None&&p.Ride==null&&(p.Friend==null||p.Friend.Aim==CityLife.Aim.None))aimless+=each;if(b!=null&&inset>b.Walk+.6)inside+=each;}
+                    if(p.Velocity.Length>.3){walk+=each;still[k]=0;if(p.Aim==CityLife.Aim.None&&p.Ride==null&&p.Cab==null&&(p.Friend==null||p.Friend.Aim==CityLife.Aim.None))aimless+=each;if(b!=null&&inset>b.Walk+.6)inside+=each;}
                     else{idle+=each;still[k]+=each;longest=Math.Max(longest,still[k]);}
                 }
                 for(int k=0;k<seen.Length;k++)

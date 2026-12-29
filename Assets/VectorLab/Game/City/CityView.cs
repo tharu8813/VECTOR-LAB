@@ -173,7 +173,7 @@ namespace VectorLab.Research
                 var at=StationLamp(SpatialCityStation.Sites[0],i);
                 station[i]=lights.CreateFloodLight(root.transform,at,Vector3.down,i<4);station[i].name="Station lamp";station[i].range=i<4?16:i==4?7:10;station[i].color=new Color(.96f,.98f,1);station[i].enabled=false;
             }
-            BuildHalls(lights);BuildModels();StageBusStops();StageTaxiStands();
+            BuildHalls(lights);BuildSights(lights);BuildModels();StageBusStops();StageTaxiStands();
             for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}
         }
         // Lamps beyond those with a light of their own shine as pools on the road, all in one mesh.
@@ -404,7 +404,7 @@ namespace VectorLab.Research
                 var p=f.Pole;var t=TownPeople.Turn.Blend(p.TurnedBefore,p.Turned,share);f.Root.localPosition=p.Before+(p.Position-p.Before)*share-t*p.Center;f.Root.localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);
             }
             // An eighth of them in every picture; all when the view jumps.
-            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;FrameMarkers.Took("town movers");ShowModels(eye,jump);FrameMarkers.Took("town models");DrawGuests(eye,jump);FrameMarkers.Took("town guests");ShowStation(eye);ShowPark(eye,look.Lamps);FrameMarkers.Took("town station");ShowDoors(eye,seconds,jump);ShowSliders(eye,seconds);FrameMarkers.Took("town doors");ShowRooms(eye,jump,look.Lamps);FrameMarkers.Took("town rooms");ShowHalls(eye,look.Lamps);FrameMarkers.Took("town halls");
+            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;FrameMarkers.Took("town movers");ShowModels(eye,jump);FrameMarkers.Took("town models");DrawGuests(eye,jump);FrameMarkers.Took("town guests");ShowStation(eye);FrameMarkers.Took("town halls below");ShowSights(eye,look.Lamps);DrawVisitors(eye,jump,look.Lamps,rain);FrameMarkers.Took("town visitors");ShowPark(eye,look.Lamps);FrameMarkers.Took("town station");ShowDoors(eye,seconds,jump);ShowSliders(eye,seconds);FrameMarkers.Took("town doors");ShowRooms(eye,jump,look.Lamps);FrameMarkers.Took("town rooms");ShowHalls(eye,look.Lamps);FrameMarkers.Took("town halls");
             for(int i=jump?0:turn++%8;i<small.Count;i+=jump?1:8)
             {
                 var (drawn,center,reach,cast)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;float r=Far(reach)*(drawn.enabled?1.05f:1);bool near=dx*dx+dz*dz<r*r;if(drawn.enabled!=near)drawn.enabled=near;

@@ -403,6 +403,8 @@ namespace VectorLab.Game.Traffic
                 // From high speed they brake harder rather than roll far into red.
                 bool canStop=Car.Speed*Car.Speed/(Car.Speed>14.5?6.6:5)+Car.Speed*.15<stop;
                 var color=world.Arbiter.Color(connector);
+                // Who came to stand with the nose a little over the line, behind another, waits there for the next green.
+                if(color==SignalColor.Red&&Car.Speed<.1&&stop>-2.2)canStop=true;
                 if(passClaim)return double.PositiveInfinity;
                 bool open=atRed||color==SignalColor.Green||color==SignalColor.Yellow&&clearing;
                 if(!canStop||open&&IsFirst()&&!holdAtLine&&blocked<1)return double.PositiveInfinity;

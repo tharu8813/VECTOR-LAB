@@ -141,7 +141,8 @@ namespace VectorLab.Research
         {
             for(int turn=0;turn<2&&!Lies(p)&&p.Doing!=Doing.Aboard;turn++)
             {
-                double best=-1e9;int pick=0;for(int c=0;c<4;c++){var at=CornerPoint(p.Block,c,p.Side);double d=(at-from).Length-(at-p.Position).Length*.5;if(d>best){best=d;pick=c;}}foreach(var _ in Goes_(p,CornerPoint(p.Block,pick,p.Side),turn==0?2.9:1.6,.9,45))yield return 0;from=p.Position;
+                // Along the pavement they are on: straight to the corner beyond the houses they would only run against a wall.
+                double best=-1e9;int pick=0;for(int c=0;c<4;c++){var at=CornerPoint(p.Block,c,p.Side);double d=(at-from).Length-(at-p.Position).Length*.5;if(Math.Min(Math.Abs(at.X-p.Position.X),Math.Abs(at.Z-p.Position.Z))>8)d-=1e6;if(d>best){best=d;pick=c;}}foreach(var _ in Goes_(p,CornerPoint(p.Block,pick,p.Side),turn==0?2.9:1.6,.9,45))yield return 0;from=p.Position;
             }
             p.Hired=false;p.Sent=false;p.Path.Clear();if(!Lies(p)&&p.Doing!=Doing.Aboard)Settle(p);
         }

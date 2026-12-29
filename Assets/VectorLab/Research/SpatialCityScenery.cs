@@ -33,7 +33,9 @@ namespace VectorLab.Research
             // Earth round the trees.
             Soil,
             // Red paint on the wood of the palace, and boards with the names of the great places.
-            Lacquer, CitySign }
+            Lacquer, CitySign,
+            // The great places: dressed stone, roof tiles, slabs of the squares and of the court, painted wood, boards that shine, statues.
+            Ashlar, Giwa, Plaza, Court, Dancheong, Boards, Bronze, Gold, Spray, Statue, Rooms }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -184,7 +186,7 @@ namespace VectorLab.Research
             houses=new List<Building>();lanterns=new List<Lantern>();heads=new List<Head>();trees=new List<Tree>();poles=new List<StaticBoxContact>();
             stands=new List<Stand>();standOf=new Dictionary<int,int>();bits=new List<(Vector3,Vector3,Part)>();bars=new List<(Vector3,Vector3,float,float,Part,int)>();
             hips=new List<(float,float,float,float,float,float,Part)>();sheets=new List<(float,float,float,float,float,Part)>();pools=new List<(float,float,float)>();
-            seats=new List<(float,float,float,bool)>();bushes=new List<(Vector3,float)>();things=new List<(string,Vector3,Vector3)>();slopes.Clear();plates.Clear();dice=new Dice(20261224);
+            seats=new List<(float,float,float,bool)>();bushes=new List<(Vector3,float)>();things=new List<(string,Vector3,Vector3)>();slopes.Clear();plates.Clear();works.Clear();raises.Clear();glows.Clear();dice=new Dice(20261224);
             foreach(var b in SpatialCity.Blocks)Fill(b);
             Surroundings();
             foreach(var l in SpatialCity.Links)Furnish(l);
@@ -346,11 +348,13 @@ namespace VectorLab.Research
             // Small things are not worth drawing from further away than this from the middle of their tile.
             public float Reach;public Vector3 Center;
             // Metres to which its shadow is drawn: far away only the bodies of the houses throw one.
-            public float Cast=>Part==Part.Leaves||Part==Part.Bark?220:Part==Part.Shop||Part==Part.Panel?150:float.IsPositiveInfinity(Reach)?Reach:110;
-            public bool House=>Part>=Part.Office&&Part<=Part.Wall||Part>=Part.OfficeTwo&&Part<=Part.ApartmentTwo||Part>=Part.WallLongTile&&Part<=Part.WallWhiteTile;
-            public bool Flat=>Far&&!House||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite&&Part<Part.WallLongTile||Part==Part.Sand||Part==Part.Water||Part==Part.Soil;
+            // Small work of the great places: its shadow tells only from close by.
+            public bool Fine;
+            public float Cast=>Fine?42:Part==Part.Leaves||Part==Part.Bark?220:Part==Part.Shop||Part==Part.Panel?150:float.IsPositiveInfinity(Reach)?Reach:110;
+            public bool House=>Part>=Part.Office&&Part<=Part.Wall||Part>=Part.OfficeTwo&&Part<=Part.ApartmentTwo||Part>=Part.WallLongTile&&Part<=Part.WallWhiteTile||Part==Part.Ashlar;
+            public bool Flat=>Far&&!House||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite&&Part<Part.WallLongTile||Part==Part.Sand||Part==Part.Water||Part==Part.Soil||Part==Part.Plaza||Part==Part.Court;
         }
-        private const float Tile=120;
+        private const float Tile=120,NearTile=60,NearReach=165;
         // A tile full of leaves or shop fronts is cut in four, and again in four, so that the camera and each shadow
         // draw little that they do not see. Light ones stay whole: more pieces cost time as well.
         private const int Cuts=4,MostTriangles=5000;
@@ -364,7 +368,7 @@ namespace VectorLab.Research
             switch(part)
             {
                 case Part.Tactile:case Part.Soil:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:case Part.Street:return 200;case Part.Gutter:return 260;case Part.ShopGlass:case Part.WindowText:return 160;case Part.Storefront:return 260;case Part.Letters:return 230;
-                case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 480;case Part.Bark:case Part.Dark:case Part.Sign:case Part.VenueSign:case Part.CitySign:return 800;
+                case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 480;case Part.Bark:case Part.Dark:case Part.Sign:case Part.VenueSign:case Part.CitySign:return 800;case Part.Spray:return 220;case Part.Statue:case Part.Rooms:case Part.Boards:case Part.Gold:case Part.Bronze:return 700;
             }
             return float.PositiveInfinity;
         }
@@ -372,6 +376,11 @@ namespace VectorLab.Research
         public static List<Piece> CreateMeshes()
         {
             Lay();Groves();wells=SpatialCityVenues.Wells();guests.Clear();rooms.Clear();Mechanics();var made=new Dictionary<int,MapBuilder[]>();var owned=new Dictionary<MapBuilder,List<Share>>();
+            // Things that only tell from near lie in tiles of half the size, which come and go sooner.
+            MapBuilder Near_(Part part,float x,float z)
+            {
+                int i=(int)Math.Floor((x-SpatialCity.EdgeMinX+20)/NearTile),j=(int)Math.Floor((z-SpatialCity.EdgeMinZ+20)/NearTile),key=(int)part+100*(10000+i+100*j);if(!made.TryGetValue(key,out var cells))made.Add(key,cells=new MapBuilder[Cuts*Cuts]);return cells[0]??=new MapBuilder();
+            }
             MapBuilder On(Part part,float x,float z)
             {
                 bool far=x<SpatialCity.EdgeMinX-20||x>SpatialCity.EdgeMaxX+20||z<SpatialCity.EdgeMinZ-20||z>SpatialCity.EdgeMaxZ+20;
@@ -386,7 +395,7 @@ namespace VectorLab.Research
             }
             Ground(On);
             foreach(var h in buildings)Draw(h,On);foreach(var s in SpatialCityVenues.All)if(s.Loose)Underground(s);
-            Worn(On);DrawExtras(On);DrawBeyond(On);DrawMachines(On);StationNames(On);DrawPlates(On);TowerPeople();DrawOutside(On);DrawClutter(On);
+            Worn(On);DrawExtras(On);DrawBeyond(On);DrawMachines(On);StationNames(On);DrawPlates(On);DrawWorks((part,x,z,fine)=>fine?Near_(part,x,z):On(part,x,z));TowerPeople();DrawOutside(On);DrawClutter(On);
             for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
             {
                 var s=stands[k];var b=On(part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;
@@ -408,11 +417,11 @@ namespace VectorLab.Research
             Apart=Layered?MapBuilder.Settle(every):0;
             var list=new List<Piece>();foreach(var pair in made)
             {
-                var part=(Part)(pair.Key%100);bool far=pair.Key/100>=2000;int from=list.Count;Gather(pair.Value,0,0,Cuts);
+                var part=(Part)(pair.Key%100);bool near=pair.Key/100>=10000,far=!near&&pair.Key/100>=2000;int from=list.Count;Gather(pair.Value,0,0,Cuts);
                 // All cuts of a tile come and go together, by the middle of the whole tile.
                 var lo=new Vector3(float.MaxValue,0,float.MaxValue);var hi=new Vector3(float.MinValue,0,float.MinValue);
                 for(int k=from;k<list.Count;k++)foreach(var v in list[k].Mesh.Vertices){lo=new Vector3(Math.Min(lo.x,v.x),0,Math.Min(lo.z,v.z));hi=new Vector3(Math.Max(hi.x,v.x),0,Math.Max(hi.z,v.z));}
-                for(int k=from;k<list.Count;k++){var p=list[k];p.Part=part;p.Far=far;p.Center=(lo+hi)*.5f;p.Reach=far?float.PositiveInfinity:ReachOf(part);}
+                for(int k=from;k<list.Count;k++){var p=list[k];p.Part=part;p.Far=far;p.Fine=near;p.Center=(lo+hi)*.5f;p.Reach=far?float.PositiveInfinity:near?Math.Min(NearReach,ReachOf(part)):ReachOf(part);}
             }
             return list;
             void Gather(MapBuilder[] cells,int u,int v,int wide)
