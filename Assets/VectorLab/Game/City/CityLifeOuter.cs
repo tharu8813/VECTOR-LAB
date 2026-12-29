@@ -7,40 +7,83 @@ namespace VectorLab.Research
     // The roads outside of the city as lanes.
     public sealed partial class CityLife
     {
+        public sealed partial class Car{internal bool Outer;}
+        private readonly List<Car> outerCars=new List<Car>();
+        private readonly List<int> westOuterLanes=new List<int>(),eastOuterLanes=new List<int>();
+        private TrafficRandom outerDice;
         // Cars that stand before the airport, at the circuit and at the proving ground, plus AI traffic on outer highways and country roads.
         private void LayOuterCars(int seed)
         {
-            if(!OuterLand.Here)return;var dice=new TrafficRandom(seed+1700);foreach(var bay in SpatialCityScenery.OuterBays())
+            if(!OuterLand.Here)return;var dice=outerDice=new TrafficRandom(seed+1700);foreach(var bay in SpatialCityScenery.OuterBays())
             {
                 if(dice.Next()>.5)continue;double t=dice.Next();var kind=t<.42?Kind.Saloon:t<.86?Kind.Sedan:Kind.Van;var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.25,.25);
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.02,.02),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
-            // Active AI traffic cruising along Inman Bridge, airport roads, and eastern country highways.
-            var outerLanes=new List<RoadLane>();
+            // Active AI traffic cruising along Inman Bridge, airport roads, and eastern country highways (staying outside the city).
             foreach(var l in World.Network.Lanes)
             {
-                if(l.IsConnector||l.Loops||l.Length<180)continue;
+                if(l.IsConnector||l.Loops||l.Length<180||l.SpeedLimit<13)continue;
                 var mid=l.PointAt(l.Length*.5);
-                if(OuterLand.Beyond(mid.X,mid.Z))outerLanes.Add(l);
+                if(!OuterLand.Beyond(mid.X,mid.Z))continue;
+                if(mid.X<0)westOuterLanes.Add(l.Id);else eastOuterLanes.Add(l.Id);
             }
-            if(outerLanes.Count==0)return;
-            int added=0;
-            for(int attempt=0;attempt<160&&added<24;attempt++)
+            void SpawnOn(List<int> pool,int count)
             {
-                var lane=outerLanes[dice.Index(outerLanes.Count)];
-                double s=dice.Range(35,lane.Length-35);
-                var p=lane.PointAt(s);
-                bool free=true;
-                foreach(var v in World.Vehicles)if(!v.Walker&&(v.Position-p).Length<45){free=false;break;}
-                if(!free)continue;
-                double t=dice.Next();var kind=t<.38?Kind.Saloon:t<.74?Kind.Sedan:t<.88?Kind.Van:Kind.Taxi;
-                var body=World.AddCar(lane.Id,s,lane.SpeedLimit*.65,DriverPersonality.Random(dice));
-                body.Driver.Drawn=false;
-                var car=new Car{Body=body,Kind=kind,Colour=dice.Index(8),Who=Cars.Count*37+13};
-                car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);
-                var spec=TownFleet.Models[car.Model];body.Length=spec.Length;body.Width=spec.Width;
-                car.Before=body.Position;car.HeadingBefore=body.Heading;
-                Suit(car);Cars.Add(car);added++;
+                if(pool.Count<2)return;
+                int added=0;
+                for(int attempt=0;attempt<120&&added<count;attempt++)
+                {
+                    int id=pool[dice.Index(pool.Count)];var lane=World.Network.Lanes[id];
+                    double s=dice.Range(35,lane.Length-35);
+                    var p=lane.PointAt(s);
+                    bool free=true;
+                    foreach(var v in World.Vehicles)if(!v.Walker&&(v.Position-p).Length<55){free=false;break;}
+                    if(!free)continue;
+                    double t=dice.Next();var kind=t<.42?Kind.Saloon:t<.82?Kind.Sedan:Kind.Van;
+                    var body=World.AddCar(lane.Id,s,lane.SpeedLimit*.65,DriverPersonality.Random(dice));
+                    body.Driver.Drawn=false;
+                    body.Driver.Head(pool[dice.Index(pool.Count)]);
+                    var car=new Car{Body=body,Kind=kind,Colour=dice.Index(8),Who=Cars.Count*37+13,Outer=true};
+                    car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);
+                    var spec=TownFleet.Models[car.Model];body.Length=spec.Length;body.Width=spec.Width;
+                    car.Before=body.Position;car.HeadingBefore=body.Heading;
+                    Suit(car);Cars.Add(car);outerCars.Add(car);added++;
+                }
+            }
+            // Keep one taxi cruising on the airport island so players calling a cab at Inman Airport do not wait 6+ minutes for one from Seoul.
+            foreach(var l in World.Network.Lanes)
+            {
+                if(l.IsConnector||l.Loops||l.Length<180||l.SpeedLimit<13)continue;
+                var mid=l.PointAt(l.Length*.5);
+                if(mid.X<-3900&&l.DirectionAt(l.Length*.5).X<0)
+                {
+                    var body=World.AddCar(l.Id,l.Length*.5,l.SpeedLimit*.65,DriverPersonality.Random(dice));
+                    body.Driver.Drawn=false;body.Driver.Head(l.Id);
+                    var car=new Car{Body=body,Kind=Kind.Taxi,Colour=dice.Index(8),Who=Cars.Count*37+13,Outer=true};
+                    car.Model=TownFleet.Pick(Kind.Taxi,Cars.Count,car.Colour);
+                    var spec=TownFleet.Models[car.Model];body.Length=spec.Length;body.Width=spec.Width;
+                    car.Before=body.Position;car.HeadingBefore=body.Heading;
+                    Suit(car);Cars.Add(car);outerCars.Add(car);break;
+                }
+            }
+            SpawnOn(westOuterLanes,5);
+            SpawnOn(eastOuterLanes,6);
+        }
+        private void StepOuterCars()
+        {
+            if(outerCars.Count==0||!Now(20))return;
+            foreach(var car in outerCars)
+            {
+                if(car.Loose||car.Called||car.Fare!=null||car.Body.Driver==null)continue;
+                var d=car.Body.Driver;
+                var pool=car.Body.Position.X<0?westOuterLanes:eastOuterLanes;
+                if(pool.Count<2)continue;
+                if(d.FixedDestination<0||car.Body.Lane==d.FixedDestination||!pool.Contains(d.FixedDestination))
+                {
+                    int next=pool[outerDice.Index(pool.Count)];
+                    if(next==car.Body.Lane)next=pool[(pool.IndexOf(next)+1)%pool.Count];
+                    d.Head(next);
+                }
             }
         }
         private static void OuterRoads(RoadNetworkBuilder b)

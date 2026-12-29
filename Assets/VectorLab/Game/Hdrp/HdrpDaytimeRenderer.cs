@@ -170,7 +170,7 @@ namespace VectorLab.Game
             // Haze over the far hills, deeper corners and a little more contrast.
             glow=cloudProfile.Add<Bloom>();haze=cloudProfile.Add<Fog>();haze.enabled.Override(true);haze.colorMode.Override(FogColorMode.SkyColor);haze.baseHeight.Override(0);haze.enableVolumetricFog.Override(false);
             foreach(var p in haze.parameters)if(p is FogControlParameter control)mistControl=control;
-            var corner=cloudProfile.Add<ScreenSpaceAmbientOcclusion>();corner.intensity.Override(Knob("ao",1.3f));corner.radius.Override(Knob("aoradius",2.6f));corner.directLightingStrength.Override(Knob("aodirect",.12f));
+            var corner=cloudProfile.Add<ScreenSpaceAmbientOcclusion>();corner.intensity.Override(Knob("ao",1.3f));corner.radius.Override(Knob("aoradius",1.1f));corner.directLightingStrength.Override(Knob("aodirect",.12f));
             grade=cloudProfile.Add<ColorAdjustments>();balance=cloudProfile.Add<WhiteBalance>();
             // Air with dust in it: pale at the horizon, and light from the ground.
             air=cloudProfile.Add<PhysicallyBasedSky>();lift=cloudProfile.Add<ShadowsMidtonesHighlights>();corners=cloudProfile.Add<Vignette>();grain=cloudProfile.Add<FilmGrain>();
@@ -219,7 +219,10 @@ namespace VectorLab.Game
             balance.temperature.Override((HdrpGraphicsPreset.SolidClouds?Knob("warmbody",7):Knob("warm",-3))*high+(HdrpGraphicsPreset.SolidClouds?Knob("warmsolid",-8):Knob("warmlow",-28))*gold+Knob("warmnight",-6)*dark*clear-10*cover-20*Dusk(look,cover));balance.tint.Override(Knob("tint",3)*high+Knob("tintlow",5)*gold);
             Color Tone(Vector3 day,Vector3 low,Vector3 night){var v=Vector3.one*.5f+(day*high+low*gold+night*dark*clear)*Knob("split",1);return new Color(v.x,v.y,v.z);}
             split.shadows.Override(Tone(new Vector3(-.02f,0,.03f),new Vector3(-.03f,-.01f,.06f),new Vector3(-.04f,0,.06f)));split.highlights.Override(Tone(new Vector3(.01f,.004f,-.012f),new Vector3(.04f,.008f,-.03f),new Vector3(.03f,.01f,-.02f)));split.balance.Override(-10);
-            grain.intensity.Override(Mathf.Lerp(Knob("grain",.07f),Knob("grainnight",.16f),dark));
+            // Grain is applied at output resolution, after temporal reconstruction.
+            // Average its amplitude for the larger pixel footprint of smaller displays.
+            float grainScale=Mathf.Clamp(Screen.height/1080f,.4f,1f);
+            grain.intensity.Override(Mathf.Lerp(Knob("grain",.07f),Knob("grainnight",.16f),dark)*grainScale);
             // Shares of red, green and blue that a metre of clear air takes, far stronger than on a mountain: this is the damp air of a river city.
             float blue=Knob("airblue",.75f)*Mathf.Lerp(1,.45f,cover)*Mathf.Lerp(1,.35f,dark),glow=look.Lamps*dark*Knob("cityglow",1)*(inTown?1:.35f)*(1+.8f*cover);
             AirAndFilm.Show(new AirAndFilm.Look{Clear=new Vector3(.00007f,.00015f,.00031f)*blue,Dust=Mathf.Lerp(Mathf.Lerp(.00022f,Knob("airdust",.00019f),High(look)),.0004f,cover),

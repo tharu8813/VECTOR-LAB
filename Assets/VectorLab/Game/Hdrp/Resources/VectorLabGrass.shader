@@ -448,7 +448,9 @@ Shader "VectorLab/Grass"
                 float bend = input.uv0.y * input.uv0.y; float3 at = GetAbsolutePositionWS(TransformObjectToWorld(input.positionOS)); float t = timeParameters.x, wind = 1 + _VectorWind;
                 float gust = sin(t * .8 + at.x * .11 + at.z * .07) + .6 * sin(t * 1.7 + at.x * .23 - at.z * .19);
                 float3 tremble = sin(t * float3(4.1, 5.3, 4.7) + at.yzx * 5.1 + at.zxy * 3.7);
-                input.positionOS += (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                // Wind is in metres. A unit tree can be instanced at any height or baked into a grove.
+                float3 offsetWS = (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                input.positionOS += TransformWorldToObjectDir(offsetWS, false);
                 return input;
             }
 
@@ -535,7 +537,9 @@ Shader "VectorLab/Grass"
                 float bend = input.uv0.y * input.uv0.y; float3 at = GetAbsolutePositionWS(TransformObjectToWorld(input.positionOS)); float t = timeParameters.x, wind = 1 + _VectorWind;
                 float gust = sin(t * .8 + at.x * .11 + at.z * .07) + .6 * sin(t * 1.7 + at.x * .23 - at.z * .19);
                 float3 tremble = sin(t * float3(4.1, 5.3, 4.7) + at.yzx * 5.1 + at.zxy * 3.7);
-                input.positionOS += (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                // Wind is in metres. A unit tree can be instanced at any height or baked into a grove.
+                float3 offsetWS = (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                input.positionOS += TransformWorldToObjectDir(offsetWS, false);
                 return input;
             }
 
@@ -586,7 +590,9 @@ Shader "VectorLab/Grass"
                 float bend = input.uv0.y * input.uv0.y; float3 at = GetAbsolutePositionWS(TransformObjectToWorld(input.positionOS)); float t = timeParameters.x, wind = 1 + _VectorWind;
                 float gust = sin(t * .8 + at.x * .11 + at.z * .07) + .6 * sin(t * 1.7 + at.x * .23 - at.z * .19);
                 float3 tremble = sin(t * float3(4.1, 5.3, 4.7) + at.yzx * 5.1 + at.zxy * 3.7);
-                input.positionOS += (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                // Wind is in metres. A unit tree can be instanced at any height or baked into a grove.
+                float3 offsetWS = (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                input.positionOS += TransformWorldToObjectDir(offsetWS, false);
                 return input;
             }
 
@@ -664,7 +670,9 @@ Shader "VectorLab/Grass"
                 float bend = input.uv0.y * input.uv0.y; float3 at = GetAbsolutePositionWS(TransformObjectToWorld(input.positionOS)); float t = timeParameters.x, wind = 1 + _VectorWind;
                 float gust = sin(t * .8 + at.x * .11 + at.z * .07) + .6 * sin(t * 1.7 + at.x * .23 - at.z * .19);
                 float3 tremble = sin(t * float3(4.1, 5.3, 4.7) + at.yzx * 5.1 + at.zxy * 3.7);
-                input.positionOS += (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                // Wind is in metres. A unit tree can be instanced at any height or baked into a grove.
+                float3 offsetWS = (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                input.positionOS += TransformWorldToObjectDir(offsetWS, false);
                 return input;
             }
 
@@ -747,7 +755,9 @@ Shader "VectorLab/Grass"
                 float bend = input.uv0.y * input.uv0.y; float3 at = GetAbsolutePositionWS(TransformObjectToWorld(input.positionOS)); float t = timeParameters.x, wind = 1 + _VectorWind;
                 float gust = sin(t * .8 + at.x * .11 + at.z * .07) + .6 * sin(t * 1.7 + at.x * .23 - at.z * .19);
                 float3 tremble = sin(t * float3(4.1, 5.3, 4.7) + at.yzx * 5.1 + at.zxy * 3.7);
-                input.positionOS += (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                // Wind is in metres. A unit tree can be instanced at any height or baked into a grove.
+                float3 offsetWS = (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                input.positionOS += TransformWorldToObjectDir(offsetWS, false);
                 return input;
             }
 
@@ -901,7 +911,9 @@ Shader "VectorLab/Grass"
                 float bend = input.uv0.y * input.uv0.y; float3 at = GetAbsolutePositionWS(TransformObjectToWorld(input.positionOS)); float t = timeParameters.x, wind = 1 + _VectorWind;
                 float gust = sin(t * .8 + at.x * .11 + at.z * .07) + .6 * sin(t * 1.7 + at.x * .23 - at.z * .19);
                 float3 tremble = sin(t * float3(4.1, 5.3, 4.7) + at.yzx * 5.1 + at.zxy * 3.7);
-                input.positionOS += (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                // Wind is in metres. A unit tree can be instanced at any height or baked into a grove.
+                float3 offsetWS = (float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend;
+                input.positionOS += TransformWorldToObjectDir(offsetWS, false);
                 return input;
             }
 

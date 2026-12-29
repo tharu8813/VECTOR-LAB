@@ -51,7 +51,7 @@ namespace VectorLab.Research
             {
                 // Up at the tower it stops at the rank.
                 if(l.Id==loop&&rankAt!=null){sides_.Add((l.Id,rankAt[0],l.PointAt(rankAt[0])));continue;}
-                if(!Sided(l))continue;void Add(double s){var at=l.PointAt(s);var door=at-l.DirectionAt(s)*.9;if(SpatialCity.Curb(door.X,door.Z,out _,out _)>5||!Fair(at))return;var wait=Pavement(door);if(Stands(wait)&&SpatialCity.BlockAt(wait.X,wait.Z)!=null)sides_.Add((l.Id,s,at));}
+                if(!Sided(l))continue;void Add(double s){var at=l.PointAt(s);var door=at-l.DirectionAt(s)*.9;if(SpatialCity.Curb(door.X,door.Z,out _,out _)>5||!Fair(at))return;var wait=Pavement(door);if(Stands(wait)&&(SpatialCity.BlockAt(wait.X,wait.Z)!=null||OuterLand.Beyond(wait.X,wait.Z)))sides_.Add((l.Id,s,at));}
                 if(spotsOf.TryGetValue(l.Id,out var list)){for(int i=0;i+2<list.Count;i++)if(!list[i].Owned&&!list[i+1].Owned&&!list[i+2].Owned&&list[i+2].S-list[i].S<=13.5&&list[i].S>20&&list[i+2].S+6<l.Length-2)Add(list[i+1].S);}
                 else for(double s=24;s<l.Length-18;s+=5)Add(s);
             }
@@ -164,7 +164,7 @@ namespace VectorLab.Research
                     if(way>t.Way+30){if(t.Misses>0)Missed_(t);t.Misses++;t.Lane=-1;return;}t.Way=Math.Min(t.Way,way);
                 }
                 // Driven past in another lane: from here another place is nearer than once round the block.
-                double off=(World.Network.Lanes[t.Lane].PointAt(t.S)-b.Position).Length;t.Closest=Math.Min(t.Closest,off);if(t.Closest<60&&off>t.Closest+45){Missed_(t);t.Misses++;t.Lane=-1;return;}
+                double off=(World.Network.Lanes[t.Lane].PointAt(t.S)-b.Position).Length;t.Closest=Math.Min(t.Closest,off);if(t.Closest<60&&off>t.Closest+45){if(!OuterLand.Beyond(b.Position.X,b.Position.Z))Missed_(t);t.Misses++;t.Lane=-1;return;}
                 // Beside a free kerb that will do as well.
                 if(d.Free&&(b.Lane!=t.Lane||b.LaneDistance>t.S-14)&&(t.Early||t.Misses>0||World.Time>t.Since+90)&&(t.Early||(b.Position-goal).Length<150)&&KerbHere(t,goal,t.Early?1e9:55+Math.Min(t.Misses,3)*25))return;
             }

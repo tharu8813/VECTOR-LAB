@@ -226,6 +226,11 @@ namespace VectorLab.Research
                 if(stop.Lamp&&mapLights.Count>0){mapLights[0].transform.position=DrivingCenter+new Vector3(-9,9.5f,2);mapLights[0].transform.rotation=Quaternion.LookRotation(new Vector3(1.4f,-1,0));}
                 DaytimeRenderer.LampsShade(!stop.Plain);
                 cameraSnap=true;
+                if(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-walk-benchmark")>=0)
+                {
+                    yield return WalkBenchmark(stop,folder);shown++;
+                    continue;
+                }
                 // The sky, the exposure and everything that looks back at earlier frames settle.
                 for(int i=0;i<150;i++)yield return null;
                 double gpu=0,cpu=0;int told=0;float time=0;const int measured=60;
@@ -248,6 +253,57 @@ namespace VectorLab.Research
             foreach(var recorder in recorders)recorder.Dispose();QualitySettings.vSyncCount=vsync;
             Debug.Log(FormattableString.Invariant($"VECTOR LAB TOUR {(bad==0&&shown>0?"PASS":"FAIL")} | {shown} pictures, {bad} bad | {gameSettings.Graphics}, {Screen.width}x{Screen.height}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}"));
             Application.Quit(bad==0&&shown>0?0:1);
+        }
+        // -vector-render-tour <folder> 52 -vector-walk-benchmark -vector-graphics High
+        // Repeat the same fixed-step walk. Keep allocations and image readbacks out of timed laps.
+        private System.Collections.IEnumerator WalkBenchmark(Stop stop,string folder)
+        {
+            const int frames=360;
+            var end=new WaitForEndOfFrame();
+            var watch=new System.Diagnostics.Stopwatch();
+            var wall=new double[frames];var times=new FrameTiming[frames];var collections=new int[frames];
+            var faces=new int[frames];var reflected=Shader.PropertyToID("_VectorAroundNew");
+            var other=Shader.PropertyToID("_VectorAroundBNew");
+            var east=new VectorLab.Game.Traffic.TrafficVector(1,0);
+            var hull=new FootWorld.Hull{At=east*900,HalfLength=2.45,HalfWidth=.96,Own=true};
+            var rows=new System.Text.StringBuilder("lap,frame,ms,cpu,render,gpu,gc,face\n");
+            for(int lap=0;lap<=4;lap++)
+            {
+                var player=new FootPlayer(default,0);var world=new FootWorld();
+                var cam=new FootCamera();cam.Put(true);cam.Yaw=90;cam.Pitch=0;
+                bool capture=lap==4;
+                for(int j=-90;j<frames;j++)
+                {
+                    for(int tick=0;tick<2;tick++)
+                    {
+                        world.Gather(player.Position,hull);
+                        player.Step(j>=0&&j<270?east:default,false,world);
+                    }
+                    var pos=stop.Eye+Vector3.right*(float)player.Position.X;
+                    cam.Step(1f/60,pos-Vector3.up*1.6f,0,player.Speed,null,(x,z)=>0,pos);
+                    cityEye=cam.Eye;cityAim=cam.Look;
+                    yield return end;
+                    double elapsed=watch.Elapsed.TotalMilliseconds;watch.Restart();
+                    if(j<0)continue;
+                    if(capture)
+                    {
+                        if(j%12==0||j>=336)RenderCapture.Screen(Path.Combine(folder,stop.Name+j+".png"));
+                        continue;
+                    }
+                    wall[j]=elapsed;collections[j]=GC.CollectionCount(0);
+                    faces[j]=(int)Mathf.Max(Shader.GetGlobalVector(reflected).w,Shader.GetGlobalVector(other).w);
+                    FrameTimingManager.CaptureFrameTimings();
+                    if(FrameTimingManager.GetLatestTimings(1,frameTimings)>0)times[j]=frameTimings[0];
+                }
+                if(capture)continue;
+                for(int i=0;i<frames;i++)
+                {
+                    var t=times[i];
+                    rows.Append(FormattableString.Invariant($"{lap},{i},{wall[i]:F3},{t.cpuMainThreadFrameTime:F3},{t.cpuRenderThreadFrameTime:F3},{t.gpuFrameTime:F3},{collections[i]},{faces[i]}\n"));
+                }
+                File.WriteAllText(Path.Combine(folder,stop.Name+".csv"),rows.ToString());
+                Debug.Log($"WALK LAP {lap} {Screen.width}x{Screen.height} {DlssNow} {gameSettings.Graphics}");
+            }
         }
         // -vector-tour-stops FILE: stops of one's own in the world, a line for each: name D|E|N place C|W eye(3) aim(3). C: seen from the car.
         private static Stop[] StopsGiven()

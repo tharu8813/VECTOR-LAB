@@ -49,7 +49,17 @@ namespace VectorLab
             importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Sprays"||name=="Rubber"||name=="Wear"||name=="DirtRoad"||name=="RoadSign"||name=="GuideSign"||name=="CitySign"||name=="Boards"||shops||name.StartsWith("Gutter",StringComparison.Ordinal)||name=="DirtPuddleMask"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Sprays"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="RoadSign"||name=="GuideSign"||name=="CitySign"||name=="Boards"||name=="Dancheong"||shops?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             // Keeps leaves from thinning out far away.
-            importer.mipMapsPreserveCoverage=cut;importer.alphaTestReferenceValue=.5f;
+            importer.mipMapsPreserveCoverage=cut;importer.alphaTestReferenceValue=name=="Sprays"?.42f:.5f;
+            if(name=="Sprays")
+            {
+                // Dilate colour beyond the cutout so a filtered edge never samples
+                // empty black texels. Filter grazing angles across adjacent mip levels.
+                importer.filterMode=FilterMode.Trilinear;
+                importer.alphaIsTransparency=true;
+                importer.anisoLevel=8;
+                importer.textureCompression=TextureImporterCompression.CompressedHQ;
+                return;
+            }
             importer.textureCompression=TextureImporterCompression.CompressedHQ;
         }
         [MenuItem("Vector Lab/Render/Create Map Materials")]

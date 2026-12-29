@@ -389,7 +389,7 @@ namespace VectorLab.Research
             crowd.Clear();foreach(var person in People)crowd.Add(person.Position);
             if(footOut)footPace=(footAt-footLast)*(1/Dt);if(footPace.Length>9)footPace=default;Sight.Gather();Crashes();Helpers();Turners();
             foreach(var person in People)Move(person);MoveLids();if(Now(4))Drivers();
-            GatherCrosswalks();RunErrands();Taxis();Buses();Services();Visitors();World.Step();StepPilot();Horns();
+            GatherCrosswalks();RunErrands();Taxis();Buses();Services();Visitors();StepOuterCars();World.Step();StepPilot();Horns();
             foreach(var car in Cars)
             {
                 car.WheelTurn=(float)((car.WheelTurn+(car.Body.Backs||car.On!=null&&car.On.ByRear?-car.Body.Speed:car.Body.Speed)*Dt/.33)%(2*Math.PI));

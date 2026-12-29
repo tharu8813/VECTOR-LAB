@@ -59,16 +59,17 @@ namespace VectorLab.Research
                 float h_=kind==Rural.Silo?d.Range(7,10):kind==Rural.Greenhouse?3.0f:kind==Rural.Tractor?2.3f:1.25f;
                 Put_(kind,x,z,Math.Atan2(-gx,-gz)+(d.Next()-.5)*.8,w_,dp_,h_,d);
             }
+            void PutModel(string name,Vector3 at,Vector3 way,float scale=1){if(!OldStreets&&SpatialCity.Curb(at.x,at.z,out _,out _)<-.2)models.Add(new Model(name,at,way,scale));}
             // Attach 3D street asset models to village power poles and farmhouse yards.
             int poleIdx=0;
             foreach(var p in powerPoles)if(!float.IsNaN(p.x))
             {
                 outerSolids.Add(new StaticBoxContact(p-new Vector3(.15f,1,.15f),p+new Vector3(.15f,4,.15f)));
                 var along=Vector3.forward;var side=Vector3.right;
-                models.Add(new Model("Insulators",p+Vector3.up*7.85f,along,1.35f));
-                if(poleIdx%3==0)models.Add(new Model("Transformer",p+Vector3.up*6.7f+side*.35f,side,1.25f));
-                if(poleIdx%2==0)models.Add(new Model("CableBox",p+Vector3.up*6.1f-side*.16f,-side,1.5f));
-                if(poleIdx%4==1)models.Add(new Model("PowerBox",p+Vector3.up*1.7f+side*.18f,side,1.05f));
+                PutModel("Insulators",p+Vector3.up*7.85f,along,1.35f);
+                if(poleIdx%3==0)PutModel("Transformer",p+Vector3.up*6.7f+side*.35f,side,1.25f);
+                if(poleIdx%2==0)PutModel("CableBox",p+Vector3.up*6.1f-side*.16f,-side,1.5f);
+                if(poleIdx%4==1)PutModel("PowerBox",p+Vector3.up*1.7f+side*.18f,side,1.05f);
                 poleIdx++;
             }
             foreach(var b in outerBuildings)
@@ -77,12 +78,12 @@ namespace VectorLab.Research
                 var front=b.To(0,0,1)-b.At;var right=b.To(1,0,0)-b.At;float hx=b.Wide*.5f,hz=b.Deep*.5f;
                 Vector3 OnGround(float lx,float lz){var q=b.To(lx,0,lz);q.y=(float)OuterLand.Rise(q.x,q.z);return q;}
                 // Yard pots, crates, outdoor chairs, planters and older AC units from the 3D asset library.
-                models.Add(new Model("Pot",OnGround(-hx+.8f,hz+.55f),front,2.1f));
-                if(b.Seed%2==0)models.Add(new Model("Pot",OnGround(hx-.8f,hz+.55f),front,1.8f));
-                if(b.Kind==Rural.House){models.Add(new Model("AirconOld",OnGround(hx+.35f,-hz*.2f),right,.95f));models.Add(new Model("Planter",OnGround(-hx*.45f,hz+1.65f),front));}
-                if(b.Kind==Rural.OldHouse||b.Seed%3==0){models.Add(new Model("Crate",OnGround(-hx-.55f,hz*.3f),-right));models.Add(new Model("Box",OnGround(-hx-.55f,hz*.3f-.75f),-right,.95f));}
-                if(b.Kind==Rural.Hall){models.Add(new Model("Planter",OnGround(-hx*.6f,hz+2.1f),front));models.Add(new Model("Planter",OnGround(hx*.6f,hz+2.1f),front));models.Add(new Model("Chair",OnGround(-2.8f,hz+1.1f),front,.95f));models.Add(new Model("Chair",OnGround(2.8f,hz+1.1f),front,.95f));}
-                else if(b.Seed%2==1){models.Add(new Model("Chair",OnGround(hx*.45f,hz+1.25f),front,.92f));}
+                PutModel("Pot",OnGround(-hx+.8f,hz+.55f),front,2.1f);
+                if(b.Seed%2==0)PutModel("Pot",OnGround(hx-.8f,hz+.55f),front,1.8f);
+                if(b.Kind==Rural.House){PutModel("AirconOld",OnGround(hx+.35f,-hz*.2f),right,.95f);PutModel("Planter",OnGround(-hx*.45f,hz+1.65f),front);}
+                if(b.Kind==Rural.OldHouse||b.Seed%3==0){PutModel("Crate",OnGround(-hx-.55f,hz*.3f),-right);PutModel("Box",OnGround(-hx-.55f,hz*.3f-.75f),-right,.95f);}
+                if(b.Kind==Rural.Hall){PutModel("Planter",OnGround(-hx*.6f,hz+2.1f),front);PutModel("Planter",OnGround(hx*.6f,hz+2.1f),front);PutModel("Chair",OnGround(-2.8f,hz+1.1f),front,.95f);PutModel("Chair",OnGround(2.8f,hz+1.1f),front,.95f);}
+                else if(b.Seed%2==1){PutModel("Chair",OnGround(hx*.45f,hz+1.25f),front,.92f);}
                 // Yard trees (zelkova / cherry) beside houses where space allows.
                 if(b.Seed%2==0){var tp=b.To((b.Seed%4==0?1:-1)*(hx+3.4f),0,-hz*.2f);if(OuterLand.Edge(tp.x,tp.z,out _,out _)>3.5)OuterTree(tp.x,tp.z,d.Range(5.5f,8.5f),b.Seed%3==0?TreeShape.Kind.Cherry:TreeShape.Kind.Zelkova,d,false);}
             }

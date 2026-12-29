@@ -88,9 +88,10 @@ namespace VectorLab.Research
             Trips_();if(Now(40))Fetches_();
             // On the way anywhere: a full tank. Taxis without a passenger also rest at the kerb.
             if(plans.Next()>.42)return;
-            for(int first=plans.Index(Cars.Count),k=0;k<Cars.Count;k++)
+            int city=Cars.Count-outerCars.Count;if(city<=0)return;
+            for(int first=plans.Index(city),k=0;k<city;k++)
             {
-                var car=Cars[(first+k)%Cars.Count];if(car.Hired||car.Loose||car.Owned||car.Body.External||!car.Body.Driver.Free||car.Body.Speed<3)continue;
+                var car=Cars[(first+k)%city];if(car.Hired||car.Loose||car.Owned||car.Outer||car.Called||car.Body.External||!car.Body.Driver.Free||car.Body.Speed<3)continue;
                 if(ToPump(car)||car.Kind==Kind.Taxi&&ToKerb(car,false))return;
             }
         }

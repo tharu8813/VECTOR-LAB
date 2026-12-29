@@ -28,9 +28,12 @@ namespace VectorLab.Research
             {
                 float x=(float)OuterLand.ShoreX(z)+36,y=(float)OuterLand.Rise(x,z);
                 Solid(x-7,x+7,y-1,y+6,z-5,z+5);
-                var front=new Vector3(-1,0,0);
-                models.Add(new Model("Crate",new Vector3(x-7.6f,y,z-1.5f),front));
-                models.Add(new Model("Box",new Vector3(x-7.6f,y,z+1.2f),front,.95f));
+                if(!OldStreets&&SpatialCity.Curb(x-7.6f,z-1.5f,out _,out _)<-.2)
+                {
+                    var front=new Vector3(-1,0,0);
+                    models.Add(new Model("Crate",new Vector3(x-7.6f,y,z-1.5f),front));
+                    models.Add(new Model("Box",new Vector3(x-7.6f,y,z+1.2f),front,.95f));
+                }
             }
             // Breakwater & lighthouse collision.
             float sea=(float)OuterLand.Sea;

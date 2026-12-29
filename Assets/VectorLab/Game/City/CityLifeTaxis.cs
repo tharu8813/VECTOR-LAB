@@ -69,9 +69,10 @@ namespace VectorLab.Research
             int full=0;foreach(var car in rank)if(car!=null)full++;
             if(loop>=0)Row();Rows_();
             int most=SpatialCity.Seoul?24:7;if(busy>=most||waits>=5)return;
-            for(int first=calls.Index(Math.Max(1,Cars.Count)),k=0;k<Cars.Count;k++)
+            int city=Cars.Count-outerCars.Count;
+            for(int first=calls.Index(Math.Max(1,city)),k=0;k<city;k++)
             {
-                var car=Cars[(first+k)%Cars.Count];if(!Vacant(car)||!car.Body.Driver.Free||car.Body.Speed<2.5)continue;
+                var car=Cars[(first+k)%city];if(!Vacant(car)||!car.Body.Driver.Free||car.Body.Speed<2.5)continue;
                 // Too few wait at the tower: up there without anybody.
                 if(loop>=0&&full+up<2){car.Up=true;car.Body.Driver.Head(World.Network.Lanes[loop].Successors[0]);return;}
                 if(Hailed(car,full+up))return;

@@ -199,6 +199,20 @@ namespace VectorLab.Research
             Bar(m.DoorLeft?g0-.03f:g1-.03f,m.DoorLeft?g0+.03f:g1+.03f,low,top);int panes=high>.4f&&m.Sign%3!=0?4:2;for(int k=1;k<panes;k++){float a=g0+(g1-g0)*k/panes;Bar(a-.022f,a+.022f,low+high,panes==4&&m.Sign%2==0?top:k==2||panes==2?top:over,-.035f,.035f);}
             foreach(float e in new[]{e0-.034f,e1+.002f})Bar(e,e+.032f,low,over);if(m.DoorLeft)Bar(e1+.03f,g0,low,Base+.10f);else Bar(g1,e0-.03f,low,Base+.10f);
             Clad(b,side,inner,g0,g1,low-.02f,low+high,-.06f,.10f,wall,1.2f,false);Bar(g0,g1,low+high,low+high+.045f,-.09f,.14f);
+            // Keep the door swing clear. Recess the glass behind paired jambs and a
+            // projecting head with a folded drip edge, all in the shop's own atlas.
+            float left=e0-.092f,right=e1+.092f;
+            int lining=frame==0?4:0;
+            Clad(b,side,inner,left,e0-.012f,low,over,.044f,.165f,lining);
+            Clad(b,side,inner,e1+.012f,right,low,over,.044f,.165f,lining);
+            Bar(left-.035f,right+.035f,over+.005f,over+.112f,.046f,.35f);
+            Clad(b,side,inner,left-.045f,right+.045f,over+.067f,over+.135f,.347f,.395f,lining);
+            // A shadow gap under the display sill and a durable plinth below.
+            if(high>.16f)
+            {
+                Clad(b,side,inner,g0+.02f,g1-.02f,low,low+.114f,.098f,.158f,14);
+                Clad(b,side,inner,g0+.015f,g1-.015f,low+high-.042f,low+high-.012f,.099f,.135f,lining);
+            }
             // A step of stone in the doorway and a mat before it.
             Clad(b,side,inner,m.DoorLeft?l:g1,m.DoorLeft?g0:r,Base-.02f,Base+.021f,-.05f,.30f,14,0,false);if(m.Fit!=ShopRooms.Fit.Vacant&&dice.Next()<.7f)Clad(b,side,inner,mid-half+.05f,mid+half-.05f,Base-.01f,Base+.012f,.38f,.96f,42,0,false,0);
             void Pane(float p0,float p1,float y0,float y1)=>B(Part.ShopGlass).Quad(On(side,inner,p0,.005f,y0),On(side,inner,p0,.005f,y1),On(side,inner,p1,.005f,y1),On(side,inner,p1,.005f,y0),MapBuilder.Normal(side));

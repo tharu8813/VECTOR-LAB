@@ -54,7 +54,7 @@ namespace VectorLab.Research
             }
         }
         private bool Vacant_(Car car,TrafficVector at){foreach(var o in World.Vehicles)if(o!=car.Body&&!o.Walker&&(o.Position-at).SquareLength<81)return false;return true;}
-        private static bool Drives_(Car car)=>!car.Owned&&!car.Loose&&car.Kind!=Kind.Taxi&&!car.Hired&&!car.Body.External&&car.Body.Driver!=null;
+        private static bool Drives_(Car car)=>!car.Owned&&!car.Loose&&!car.Outer&&!car.Called&&car.Kind!=Kind.Taxi&&!car.Hired&&!car.Body.External&&car.Body.Driver!=null;
         private void Leaves_(Car car,double seconds){car.Left=car.Alone=true;car.LeftUntil=World.Time+seconds;car.Bound=-1;LeftCars++;}
 
         // ---- on the way ----
@@ -62,7 +62,7 @@ namespace VectorLab.Research
         // Every quarter of a second: where each of them is going.
         private void Trips_()
         {
-            if(steps%80==0)Refills();int cars=0,stand=0;foreach(var car in Cars){if(car.Kind==Kind.Taxi||car.Kind==Kind.Bus||car.Owned||car.Unit!=null||car.Called)continue;cars++;if(car.Left||car.Body.Driver?.Errand!=null)stand++;}
+            if(steps%80==0)Refills();int cars=0,stand=0;foreach(var car in Cars){if(car.Kind==Kind.Taxi||car.Kind==Kind.Bus||car.Owned||car.Outer||car.Unit!=null||car.Called)continue;cars++;if(car.Left||car.Body.Driver?.Errand!=null)stand++;}
             bool full=quays.Count==0||stand>=cars*MostStanding;int asked=0;
             foreach(var car in Cars)
             {
@@ -102,7 +102,7 @@ namespace VectorLab.Research
         private bool Brings(Car car)
         {
             var at=car.Body.Position;if(calls==null||!housed||homes.Count==0||car.Body.Length>5||World.Network.Lanes[car.Body.Lane].IsConnector||!Unseen(at,120)||!OutOfSight(at))return false;int n=0,free=0;Person who=null;
-            foreach(var c in Cars)if(c.Fare!=null&&c.Kind!=Kind.Taxi)n++;if(n>=Cars.Count/8)return false;foreach(var p in People)if(Spare(p)){free++;who=p;}if(free<MostOut/3)return false;
+            foreach(var c in Cars)if(c.Fare!=null&&c.Kind!=Kind.Taxi)n++;if(n>=(Cars.Count-outerCars.Count)/8)return false;foreach(var p in People)if(Spare(p)){free++;who=p;}if(free<MostOut/3)return false;
             int to=Somewhere(at,200,800,car.Body.Lane);if(to<0)return false;who.Look=plans.Index(4000);car.Fare=new Ride_{Who=who,Now=Ride_.Part.Rides,To=to,Since=World.Time};who.Cab=car;who.Boarding=who.BoardingBefore=0;car.Bound=-1;return true;
         }
         private static bool Spare(Person p)=>p.Doing==Doing.Aboard&&p.Ride==null&&p.Cab==null&&!p.Tours&&p.Crew==null&&!p.Hired;
@@ -118,7 +118,7 @@ namespace VectorLab.Research
         private bool Alone_(Person p)=>!p.Within&&!p.Tours&&p.Cab==null&&p.Ride==null&&p.Doing==Doing.Walk&&p.With==null&&p.Friend==null&&p.Bike==null&&!p.Runner&&p.Hurt==null&&p.Aids==null&&!Tipsy(p);
         private void Lives(Person p,TrafficVector at){p.Home=Near(homes,at,30,320)??p.Home;p.Work=null;if(p.Back==0)Hours(p);}
         private int Left_(){int n=0;foreach(var c in Cars)if(c.Left)n++;return n;}
-        private bool MayLeave(Car car,TrafficErrand e)=>housed&&car.Kind!=Kind.Taxi&&!car.Company&&!car.Crumpled&&!Equals(e.Purpose,"Fuel")&&homes.Count>0&&Left_()<Cars.Count/4;
+        private bool MayLeave(Car car,TrafficErrand e)=>housed&&car.Kind!=Kind.Taxi&&!car.Company&&!car.Crumpled&&!Equals(e.Purpose,"Fuel")&&homes.Count>0&&Left_()<(Cars.Count-outerCars.Count)/4;
         // From the door to the pavement, and no way back.
         private bool WalksOff(Person p,TrafficErrand e)
         {

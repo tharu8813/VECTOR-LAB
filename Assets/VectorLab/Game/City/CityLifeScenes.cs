@@ -167,7 +167,7 @@ namespace VectorLab.Research
             }
             if(best==null)return null;best.Car.Called=true;if(best.Car.Body.Driver.Errand!=null)best.Car.Body.Driver.Errand.Until=World.Time+.6;Cab=best;return best;
         }
-        public bool BoardCab(TrafficVector goal){var c=Cab;if(c==null||c.Now!=Ride.Waits)return false;c.Goal=goal;c.Whole=(goal-c.Car.Body.Position).Length;c.Tired=false;c.Now=Ride.Rides;c.Lane=-1;c.Shut.Clear();c.Last=c.Car.Body.Position;c.Since=World.Time;c.Car.Body.Stops=c.Car.Body.Works=false;Sets_(c.Car,1.6);return true;}
+        public bool BoardCab(TrafficVector goal){var c=Cab;if(c==null||c.Now!=Ride.Waits)return false;c.Goal=goal;c.Whole=(goal-c.Car.Body.Position).Length;c.Tired=false;c.Now=Ride.Rides;c.Lane=-1;c.Shut.Clear();c.Last=c.Car.Body.Position;c.Since=World.Time;c.Car.Body.Stops=c.Car.Body.Works=false;Sets_(c.Car,1.6);Drives(c);return true;}
         // Somewhere else, on the way.
         public bool RedirectCab(TrafficVector goal)
         {

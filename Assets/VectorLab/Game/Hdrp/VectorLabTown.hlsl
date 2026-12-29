@@ -15,32 +15,60 @@ float TownNoise(float2 p)
     float2 i = floor(p), f = p - i; f = f * f * (3 - 2 * f);
     return lerp(lerp(TownDice(i), TownDice(i + float2(1, 0)), f.x), lerp(TownDice(i + float2(0, 1)), TownDice(i + 1), f.x), f.y);
 }
-float TownCloud(float2 p) { return TownNoise(p) * .55 + TownNoise(p * 2.17 + 7.3) * .30 + TownNoise(p * 4.61 + 3.1) * .15; }
+
+// Average unresolved cells before applying nonlinear stain thresholds.
+float TownFilteredNoise(float2 p, float footprint)
+{
+    return lerp(TownNoise(p), .5, smoothstep(.35, 1.0, footprint));
+}
+
+float TownCloud(float2 p, float footprint)
+{
+    return TownFilteredNoise(p, footprint) * .55
+         + TownFilteredNoise(p * 2.17 + 7.3, footprint * 2.17) * .30
+         + TownFilteredNoise(p * 4.61 + 3.1, footprint * 4.61) * .15;
+}
 
 // Dust, rain and years. at: metres in the world; n: the face itself, without its relief.
-void TownWeather(float3 at, float3 n, float ground, float much, float pixel, inout SurfaceData s)
+void TownWeather(float3 at, float3 n, float kind, float much, float pixel, inout SurfaceData s)
 {
     float3 c = s.baseColor; float up = saturate(n.y);
-    if (ground > .5 || up > .7)
+    bool ground = kind >= .25 && kind < .75;
+    if (ground || up > .7)
     {
         // Large, soft changes that no picture of a few metres can have; paler where dust lies.
-        float wide = TownCloud(at.xz * .031 + 11.7), mid = TownCloud(at.xz * .23), dust = smoothstep(.52, .78, TownCloud(at.zx * .094 + 31.1));
+        float wide = TownCloud(at.xz * .031 + 11.7, pixel * 0.031), mid = TownCloud(at.xz * .23, pixel * 0.23), dust = smoothstep(.52, .78, TownCloud(at.zx * .094 + 31.1, pixel * 0.094));
         c *= 1 + much * ((wide - .5) * .34 + (mid - .5) * .20);
         c = lerp(c, c * .80 + float3(.052, .047, .038), dust * .55 * much); s.perceptualSmoothness *= 1 - .22 * dust * much * (1 - _VectorRain);
+        // Coarser aggregate and worn patches vary together in colour and roughness.
+        // Preserve the wet mask and the normal map's existing joint relief.
+        if (ground)
+        {
+            float grit = TownFilteredNoise(at.xz * 95, pixel * 95) - .5;
+            float wear = (mid - .5) * .65 + (wide - .5) * .35;
+            float dry = 1 - smoothstep(.52, .88, s.perceptualSmoothness);
+            c *= 1 + much * (grit * .18 + wear * .12);
+            c *= 1 + much * (wide - .5) * float3(.085, .012, -.082);
+            s.perceptualSmoothness = saturate(s.perceptualSmoothness + dry * much * (.16 * wear - .09 * grit - .05 * dust));
+        }
         // Ledges and sills catch soot.
-        if (ground < .5) c *= 1 - .20 * much * TownCloud(at.xz * 1.9);
+        if (!ground) c *= 1 - .20 * much * TownCloud(at.xz * 1.9, pixel * 1.9);
     }
     else
     {
         float along = abs(n.x) > abs(n.z) ? at.z : at.x, plane = abs(n.x) > abs(n.z) ? at.x : at.z, high = at.y - .15;
-        float wide = TownCloud(float2(along * .11 + plane * .7, high * .09)), mid = TownCloud(float2(along * .55, high * .42 + plane));
+        float wide = TownCloud(float2(along * .11 + plane * .7, high * .09), pixel * 0.11), mid = TownCloud(float2(along * .55, high * .42 + plane), pixel * 0.55);
         c *= 1 + much * ((wide - .5) * .24 + (mid - .5) * .13);
         // Water runs down in streaks, some short and some over floors, and takes soot along.
-        float near = saturate(1.6 - pixel / .10), run = TownNoise(float2(along * 7.3 + plane * 3, high * .16)) * .6 + TownNoise(float2(along * 19, high * .33 + 5)) * .4;
+        float near = saturate(1.6 - pixel / .10), run = TownFilteredNoise(float2(along * 7.3 + plane * 3, high * .16), pixel * 7.3) * .6 + TownFilteredNoise(float2(along * 19, high * .33 + 5), pixel * 19) * .4;
         float streak = smoothstep(.58, .86, run) * smoothstep(.35, .75, TownNoise(float2(along * .43 + 9, high * .13 + plane))); c *= 1 - .26 * much * streak * lerp(.4, 1, near);
         // Splashes and exhaust on what stands on the pavement.
-        float edge = .35 + 1.1 * TownNoise(float2(along * 1.7, plane)) + .5 * TownNoise(float2(along * 7.9, high * 3)), low = saturate(1 - high / edge); low *= step(-.4, high);
+        float edge = .35 + 1.1 * TownFilteredNoise(float2(along * 1.7, plane), pixel * 1.7) + .5 * TownFilteredNoise(float2(along * 7.9, high * 3), pixel * 7.9), low = saturate(1 - high / edge); low *= step(-.4, high);
         c = lerp(c, dot(c, float3(.3, .59, .11)) * .50 + float3(.028, .024, .018), low * low * .62 * much); s.perceptualSmoothness *= 1 - .35 * low * much;
+        // Porous masonry catches more dirt near the pavement and below rain streaks.
+        float pores = TownFilteredNoise(float2(along, high) * 64, pixel * 64) - .5;
+        c *= 1 + much * (pores * .12 + (wide - .5) * float3(.08, .02, -.07));
+        s.perceptualSmoothness = saturate(s.perceptualSmoothness - much * (.08 * pores + .08 * streak + .04 * low));
         // The sun bleaches what is high up a little.
         c = lerp(c, dot(c, .3333) * float3(1.02, 1, .97), .10 * much * saturate(high / 30));
     }
@@ -132,10 +160,14 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
 #if (SHADERPASS != SHADERPASS_SHADOWS) && (SHADERPASS != SHADERPASS_LIGHT_TRANSPORT)
     float3 at = GetAbsolutePositionWS(posInput.positionWS), n = input.tangentToWorld[2]; n = normalize(n);
 #ifndef SHADER_STAGE_RAY_TRACING
-    float pixel = length(fwidth(at)) * .7; // metres
+    float pixel = length(fwidth(posInput.positionWS)) * .7; // metres
 #endif
     float smooth_ = surfaceData.perceptualSmoothness; 
     TownWeather(at, n, _IridescenceMask, _Anisotropy, pixel, surfaceData);
+#ifndef SHADER_STAGE_RAY_TRACING
+    // Broaden highlights only where normal-map variation is unresolved in a pixel.
+    surfaceData.perceptualSmoothness = GeometricNormalFiltering(surfaceData.perceptualSmoothness, surfaceData.normalWS, .12, .16);
+#endif
     if (_IridescenceMask > .75) { surfaceData.perceptualSmoothness = smooth_; TownFront(input.texCoord0.xy, at, n, V, floor(_Thickness * 10 + .5), pixel, surfaceData, builtinData); }
 #endif
 }

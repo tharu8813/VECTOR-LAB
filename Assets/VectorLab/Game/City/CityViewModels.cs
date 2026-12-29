@@ -29,7 +29,7 @@ namespace VectorLab.Research
         private void BuildTrees()
         {
             if(!RenderMaterials.IsHdrp)return;var bark=Resources.Load<Material>("Surfaces/Bark");var leaf=Resources.Load<Material>("Surfaces/Sprays");if(bark==null||leaf==null){Debug.LogError("Missing material for trees");return;}
-            var wood=new Material(bark){name="Tree bark",enableInstancing=true};var leaves=new Material(leaf){name="Tree leaves",enableInstancing=true};materials.Add(wood);materials.Add(leaves);var both=new[]{wood,leaves};var one=new[]{leaves};
+            var wood=new Material(bark){name="Tree bark",enableInstancing=true};var leaves=new Material(leaf){name="Tree leaves",enableInstancing=true};leaves.SetShaderPassEnabled("MotionVectors",true);materials.Add(wood);materials.Add(leaves);var both=new[]{wood,leaves};var one=new[]{leaves};
             var all=new GameObject("Trees").transform;all.SetParent(root.transform,false);var shapes=new Mesh[TreeShape.Kinds*TreeShape.Shapes*2];
             Mesh Shape(TreeShape.Kind kind,int shape,int level)
             {
@@ -44,11 +44,11 @@ namespace VectorLab.Research
                 var place=new GameObject("Grove").transform;place.SetParent(all,false);place.localPosition=grove.Center;var near=new Renderer[grove.Trees.Count];var middle=new Renderer[near.Length];
                 for(int i=0;i<near.Length;i++)for(int level=0;level<2;level++)
                 {
-                    var t=grove.Trees[i];var item=Item(t.Kind+" "+level,place,Shape(t.Kind,t.Shape,level),both);item.motionVectorGenerationMode=MotionVectorGenerationMode.Camera;item.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                    var t=grove.Trees[i];var item=Item(t.Kind+" "+level,place,Shape(t.Kind,t.Shape,level),both);item.motionVectorGenerationMode=MotionVectorGenerationMode.Object;item.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                     item.transform.localPosition=t.Foot-grove.Center;item.transform.localRotation=Quaternion.Euler(0,t.Turn*Mathf.Rad2Deg,0);item.transform.localScale=new Vector3(t.Wide,t.High,t.Wide);(level==0?near:middle)[i]=item;
                 }
                 var mesh=new Mesh{name="Far trees"};if(grove.Far.Vertices.Length>65535)mesh.indexFormat=IndexFormat.UInt32;MapMesh.Fill(mesh,grove.Far);mesh.UploadMeshData(true);meshes.Add(mesh);
-                var far=Item("Far trees",place,mesh,one);far.transform.localPosition=-grove.Center;far.motionVectorGenerationMode=MotionVectorGenerationMode.Camera;
+                var far=Item("Far trees",place,mesh,one);far.transform.localPosition=-grove.Center;far.motionVectorGenerationMode=MotionVectorGenerationMode.Object;
                 var group=place.gameObject.AddComponent<LODGroup>();group.fadeMode=LODFadeMode.CrossFade;group.animateCrossFading=true;var levels=new[]{new LOD(.9f,near),new LOD(.5f,middle),new LOD(.001f,new Renderer[]{far})};group.SetLODs(levels);group.RecalculateBounds();
                 levels[0].screenRelativeTransitionHeight=Mathf.Min(.97f,group.size/(1.155f*(TreeNear+group.size*.5f)));levels[1].screenRelativeTransitionHeight=Mathf.Min(.9f,group.size/(1.155f*(TreeMiddle+group.size*.5f)));levels[2].screenRelativeTransitionHeight=.0012f;group.SetLODs(levels);
                 Limit(far,grove.Center,float.PositiveInfinity,TreeShadow);
@@ -98,11 +98,11 @@ namespace VectorLab.Research
             for(int s=0;s<kinds.Length;s++)
             {
                 var item=Item(name+" "+s,go.transform,kinds[s].Mesh,kinds[s].Looks);item.motionVectorGenerationMode=MotionVectorGenerationMode.Camera;
-                // Small things throw no shadow anybody could see from further away, and what comes from the store moves.
-                if(s>0)item.shadowCastingMode=ShadowCastingMode.Off;item.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicTransform;
+                // Keep the simplified shadow caster across the near LOD boundary.
+                item.shadowCastingMode=ShadowCastingMode.On;item.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicTransform;
                 levels[s]=new LOD(1-s*.1f,new Renderer[]{item});
             }
-            var group=go.AddComponent<LODGroup>();group.SetLODs(levels);group.RecalculateBounds();
+            var group=go.AddComponent<LODGroup>();group.fadeMode=LODFadeMode.CrossFade;group.animateCrossFading=true;group.SetLODs(levels);group.RecalculateBounds();
             // Each shape serves up to so many metres, however large the thing is.
             for(int s=0;s<levels.Length;s++)
             {

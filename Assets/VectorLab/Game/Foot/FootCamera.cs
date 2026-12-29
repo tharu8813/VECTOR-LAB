@@ -47,6 +47,11 @@ namespace VectorLab.Research
         // Out of the head, or into it, whatever it was before.
         public void Put(bool first){if(Scope.HasValue||first==First)return;if(first)Enter();else Leave(1);}
         private void Leave(float zoom){First=false;Zoom=zoom;Pitch=Math.Max(Lowest,Math.Min(Highest,Pitch));rest=0;placed=false;}
+        private static float RunBlend(double speed,float midpoint)
+        {
+            float t=Mathf.Clamp01(((float)speed-midpoint)*.5f+.5f);
+            return t*t*(3-2*t);
+        }
         public void Step(float dt,Vector3 at,double heading,double speed,Func<Vector3,Vector3,float> sight,Func<double,double,double> ground,Vector3? eyes=null)
         {
             if(Scope.HasValue){double lean=Pitch*Math.PI/180;Eye=Scope.Value;Look=Eye+Forward*(float)Math.Cos(lean)+Vector3.down*(float)Math.Sin(lean);Fov=14/Zoom;placed=false;return;}
@@ -54,18 +59,18 @@ namespace VectorLab.Research
             {
                 // With the head, but only half as restless as it.
                 var off=eyes.Value-at;sway=inside?sway+(off-sway)*(1-(float)Math.Exp(-13*dt)):off;double lean=Pitch*Math.PI/180;Eye=at+sway;float least=(float)ground(Eye.x,Eye.z)+.12f;if(Eye.y<least)Eye=new Vector3(Eye.x,least,Eye.z);
-                Look=Eye+Forward*(float)Math.Cos(lean)+Vector3.down*(float)Math.Sin(lean);float open_=Wide+(speed>3?5:0);Fov=inside?Fov+(open_-Fov)*(1-(float)Math.Exp(-4*dt)):open_;inside=true;placed=false;return;
+                Look=Eye+Forward*(float)Math.Cos(lean)+Vector3.down*(float)Math.Sin(lean);float open_=Wide+5*RunBlend(speed,3);Fov=inside?Fov+(open_-Fov)*(1-(float)Math.Exp(-4*dt)):open_;inside=true;placed=false;return;
             }
             inside=false;rest+=dt;
             if(rest>Hold&&speed>.6)
             {
                 // Not when walking towards the camera, or it would swing round and round.
                 double off=Math.IEEERemainder(90-heading*180/Math.PI-Yaw,360);
-                if(Math.Abs(off)<150){float k=1-(float)Math.Exp(-(speed>2?1.7:1.1)*dt*Math.Cos(off*Math.PI/360));Yaw=(float)Math.IEEERemainder(Yaw+off*k,360);Pitch+=(Usual-Pitch)*k*.5f;}
+                if(Math.Abs(off)<150){float k=1-(float)Math.Exp(-(1.1+.6*RunBlend(speed,2))*dt*Math.Cos(off*Math.PI/360));Yaw=(float)Math.IEEERemainder(Yaw+off*k,360);Pitch+=(Usual-Pitch)*k*.5f;}
             }
             // Kerbs and bumps do not shake the view.
             if(!placed){height=at.y;free=1;}else if(Math.Abs(at.y-height)>4)height=at.y;if(placed)height+=(at.y-height)*(1-(float)Math.Exp(-9*dt));
-            float wide=speed>2?56:52;Fov=placed?Fov+(wide-Fov)*(1-(float)Math.Exp(-3*dt)):wide;
+            float wide=52+4*RunBlend(speed,2);Fov=placed?Fov+(wide-Fov)*(1-(float)Math.Exp(-3*dt)):wide;
             var head=new Vector3(at.x,height+Eyes,at.z);double up=Pitch*Math.PI/180;var way=Forward*(float)Math.Cos(up)+Vector3.down*(float)Math.Sin(up);
             float far=Distance*Zoom*(Pitch<0?1+Pitch/90:1);var goal=head+Right*Shoulder-way*far;
             float open=sight==null?1:sight(head,goal);

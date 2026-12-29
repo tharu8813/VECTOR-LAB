@@ -114,7 +114,7 @@ namespace VectorLab.Research
             // Round the car parks: along the front of the terminal on the far side.
             Road("Airport",Kind.Village,a1,a3,-4860,420,40);
             Road("Airport",Kind.Village,a3,a2);
-            Road("Terminal",Kind.Drive,a2,a1,-5262,-420,40,-4860,-420,40);
+            Road("Terminal",Kind.Drive,a2,a1,-5262,-420,60,-4860,-420,60);
             Road("Parking",Kind.Drive,a3,parking);
             // Through the gate to the runway where cars are driven.
             var field=At(-5262,640,-1,15,-5262,674);Road("Airfield",Kind.Drive,a2,field);

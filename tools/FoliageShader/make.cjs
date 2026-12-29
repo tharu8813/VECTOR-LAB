@@ -18,7 +18,9 @@ const wind=`
                 float3 at = GetAbsolutePositionWS(TransformObjectToWorld(input.positionOS)); float t = timeParameters.x, wind = 1 + _VectorWind;
                 float gust = sin(t * .8 + at.x * .11 + at.z * .07) + .6 * sin(t * 1.7 + at.x * .23 - at.z * .19);
                 float3 tremble = sin(t * float3(4.1, 5.3, 4.7) + at.yzx * 5.1 + at.zxy * 3.7);
-                input.positionOS += (float3(.030, 0, .018) * gust + .012 * tremble) * wind;
+                // Wind is in metres. A unit tree can be instanced at any height or baked into a grove.
+                float3 offsetWS = (float3(.030, 0, .018) * gust + .012 * tremble) * wind;
+                input.positionOS += TransformWorldToObjectDir(offsetWS, false);
                 return input;
             }
 `;

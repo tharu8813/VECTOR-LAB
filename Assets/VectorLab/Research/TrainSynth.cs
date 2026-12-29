@@ -18,7 +18,7 @@ namespace VectorLab.Research
         // The compressor under the car, the wind a train pushes ahead of it, worn rails that howl, air at the windows, and people who talk.
         private double pump,pumpWave,pumpSoft,gust,gustL,gustB,wornL,wornB,leak,talkSoft,talkL,talkB,talkTwoL,talkTwoB;
         private readonly double[] talkWave=new double[5],talkPitch={118,205,142,231,176},talkGoal=new double[5],talkLoud=new double[5],talkNext=new double[5];
-        private double thumpAge=9,thumpLoud,clickLow;private int thumps;
+        private double clickLow;private int thumps;
         private readonly double[] ages=new double[8],strengths=new double[8],tones=new double[8];
         private readonly float[][] left,right;private readonly int[] at=new int[8];private readonly double[] softL=new double[4],softR=new double[4];
         public const double Joint=20,Wheel=.43,Gears=6.8;

@@ -35,6 +35,7 @@ namespace VectorLab.Game
         public static Vector3 Middle { get; private set; }
         // Whether the picture goes through the film: with the glow, as both are what a lens does.
         public static bool Filmed { get; private set; }
+        private ScreenSpaceAmbientOcclusion occlusion;
         private MotionBlur blur;
         private ContactShadows touch;
         private GlobalIllumination glow;
@@ -123,7 +124,7 @@ namespace VectorLab.Game
                 picture.AntiAliasing==AntiAliasing.Fast?HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing:
                 picture.AntiAliasing==AntiAliasing.Temporal?HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing:HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             // Moving things carry their motion with them; only sheet metal that is just bending does not, and there the older picture is dropped.
-            data.TAAQuality=HDAdditionalCameraData.TAAQualityLevel.High;data.taaSharpenStrength=.45f;data.taaHistorySharpening=.3f;data.taaAntiFlicker=.5f;data.taaMotionVectorRejection=.35f;data.taaAntiHistoryRinging=true;data.taaBaseBlendFactor=.85f;
+            data.TAAQuality=HDAdditionalCameraData.TAAQualityLevel.High;data.taaSharpenStrength=.28f;data.taaHistorySharpening=.12f;data.taaAntiFlicker=.8f;data.taaMotionVectorRejection=.18f;data.taaAntiHistoryRinging=true;data.taaBaseBlendFactor=.9f;
             data.SMAAQuality=HDAdditionalCameraData.SMAAQualityLevel.High;
             data.allowDynamicResolution=dlssOn||picture.AutoScale||picture.Scale<1;
             data.customRenderingSettings=true;
@@ -165,6 +166,7 @@ namespace VectorLab.Game
                 // Short and finely stepped: a few long steps left a dotted edge under every ledge.
                 touch=profile.Add<ContactShadows>(true);touch.length.Override(.1f);touch.distanceScaleFactor.Override(.35f);touch.rayBias.Override(.2f);touch.maxDistance.Override(45);touch.fadeDistance.Override(12);touch.quality.levelAndOverride=(0,true);
                 // An open shutter of a fifth of the frame, high quality tiles so edges beside the small map do not show patchy blur.
+                occlusion=profile.Add<ScreenSpaceAmbientOcclusion>();
                 blur=profile.Add<MotionBlur>();blur.intensity.Override(Blurring);blur.maximumVelocity.Override(40);blur.minimumVelocity.Override(4f);blur.quality.levelAndOverride=(2,true);
                 // What the lens itself adds round something glaring: a short streak. No ghosts: with a low sun ahead they stood as a bright spot in the shadow of the car.
                 var lens=profile.Add<ScreenSpaceLensFlare>();lens.intensity.Override(HdrpDaytimeRenderer.Knob("lens",.16f));lens.tintColor.Override(new Color(1,.94f,.86f));lens.bloomMip.Override(2);
@@ -187,10 +189,13 @@ namespace VectorLab.Game
             smallShadows.maxShadowDistance.Override(Mathf.Min(far,HdrpDaytimeRenderer.Knob("aroundshadow",130)));smallShadows.cascadeShadowSplitCount.Override(2);smallShadows.cascadeShadowSplit0.Override(.22f);smallShadows.cascadeShadowBorder0.Override(.15f);smallShadows.cascadeShadowBorder1.Override(.3f);
             sky.cloudType.Override(0);sky.active=picture.Clouds==CloudStyle.Off;FairClouds=picture.Clouds!=CloudStyle.Off;tracing=traced;ShowMirror();
             RenderMaterials.Mirrors(!mirrored);
+            // Avoid half-resolution occlusion bleeding across fine silhouettes.
+            occlusion.quality.Override(picture.Shadows==DetailLevel.High?2:1);
             touch.active=picture.ContactShadows;touch.enable.Override(true);touch.sampleCount=picture.Shadows==DetailLevel.High?(int)HdrpDaytimeRenderer.Knob("touchsteps",24):16;touch.thicknessScale.Override(.15f);
             blur.active=picture.MotionBlur;rays.active=traced;reflections.active=traced||mirrored;
             glow.active=Bounced;glow.enable.Override(true);glow.fullResolutionSS.Override(picture.BounceLight==DetailLevel.High);
-            glow.maxRaySteps=picture.BounceLight==DetailLevel.Low?(int)HdrpDaytimeRenderer.Knob("glowsteps",32):picture.BounceLight==DetailLevel.Medium?64:96;glow.halfResolutionDenoiserSS=picture.BounceLight==DetailLevel.Low;glow.denoiserRadiusSS=.6f;glow.secondDenoiserPassSS=HdrpDaytimeRenderer.Knob("glowsecond",1)>0;
+            // Trace at the selected scale, but resolve indirect light against full-resolution edges.
+            glow.maxRaySteps=picture.BounceLight==DetailLevel.Low?(int)HdrpDaytimeRenderer.Knob("glowsteps",32):picture.BounceLight==DetailLevel.Medium?64:96;glow.halfResolutionDenoiserSS=false;glow.denoiserRadiusSS=.6f;glow.secondDenoiserPassSS=HdrpDaytimeRenderer.Knob("glowsecond",1)>0;
             reflections.enabled.Override(true);reflections.tracing.value=traced?RayCastingMode.RayTracing:RayCastingMode.RayMarching;
             // Fine enough that a house still throws its shadow at the end of the last step; the scene itself was made with only 512.
             SizeSunShadow(low?512:reduced?1024:(int)HdrpDaytimeRenderer.Knob("shadowmap",2048));

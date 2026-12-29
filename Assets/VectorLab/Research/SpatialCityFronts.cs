@@ -15,8 +15,8 @@ namespace VectorLab.Research
         }
         public static Opening OpeningOf(Style style)=>style switch
         {
-            Style.Office=>new Opening(.16f,3.04f,.95f,2.85f,.16f,false),Style.Brick=>new Opening(.75f,2.45f,.9f,2.55f,.13f,true),
-            Style.Tile=>new Opening(.5f,2.7f,.85f,2.6f,.12f,true),Style.Apartment=>new Opening(.22f,2.98f,.42f,2.82f,.20f,false),_=>default
+            Style.Office=>new Opening(.16f,3.04f,.95f,2.85f,.205f,false),Style.Brick=>new Opening(.75f,2.45f,.9f,2.55f,.19f,true),
+            Style.Tile=>new Opening(.5f,2.7f,.85f,2.6f,.17f,true),Style.Apartment=>new Opening(.22f,2.98f,.42f,2.82f,.20f,false),_=>default
         };
         // Higher up nobody sees the depth any more.
         private const int DeepFloors=9;
@@ -54,8 +54,20 @@ namespace VectorLab.Research
                     }
                     Edge(P(l,y1,false),P(r,y1,false),P(r,y1,true),P(l,y1,true),Vector3.down,new Vector3(U(k,o.X0),V(f,o.Y1+strip),0),new Vector3(U(k,o.X1),V(f,o.Y1+strip),0),new Vector3(U(k,o.X1),V(f,o.Y1),0),new Vector3(U(k,o.X0),V(f,o.Y1),0));
                     Edge(P(l,y0,false),P(r,y0,false),P(r,y0,true),P(l,y0,true),Vector3.up,new Vector3(U(k,o.X0),V(f,o.Y0-strip),0),new Vector3(U(k,o.X1),V(f,o.Y0-strip),0),new Vector3(U(k,o.X1),V(f,o.Y0),0),new Vector3(U(k,o.X0),V(f,o.Y0),0));
+                    // Match the subdivisions of the glass in TownOpening. Keep real
+                    // mullions at street level where their side faces are visible.
+                    if(f<2)
+                    {
+                        int panes=style==Style.Office||style==Style.Apartment?3:2;
+                        for(int j=1;j<panes;j++)
+                        {
+                            float axis=l+(r-l)*j/panes;
+                            trim.Ledge(side,inner,axis-.032f,axis+.032f,y0+.008f,y1-.008f,.006f,.092f);
+                        }
+                        if(o.Sill)trim.Ledge(side,plane,l-.055f,r+.055f,y1+.006f,y1+.105f,-.012f,.095f);
+                    }
                     // The stone under it throws the rain, and a shadow, clear of the wall.
-                    if(o.Sill&&f<6)trim.Ledge(side,plane,l-.07f,r+.07f,y0-.075f,y0-.004f,0,.075f);
+                    if(o.Sill&&f<6)trim.Ledge(side,plane,l-.07f,r+.07f,y0-.094f,y0-.004f,-.008f,.13f);
                 }
             }
         }

@@ -1613,11 +1613,23 @@ namespace VectorLab.Research
             return RenderMaterials.Create(shader,name,color);
         }
         // A pictured surface where the game assembly brings one, else a plain colour.
+        private static readonly int[] StreetTextureSlots={
+            Shader.PropertyToID("_BaseColorMap"),Shader.PropertyToID("_NormalMap"),
+            Shader.PropertyToID("_MaskMap"),Shader.PropertyToID("_DetailMap")};
         private Material MapMaterial(string surface,string name,Color plain,Color? tint=null)
         {
             var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+surface):null;
             if(saved==null)return MakeMaterial(name,plain);
             var material=new Material(saved){name=name};
+            // Blend adjacent mip levels for oblique street views, including normal and detail maps.
+            if(material.shader.name=="VectorLab/Town"||surface=="Tactile"||surface=="Sprays")
+            {
+                foreach(var id in StreetTextureSlots)
+                    if(material.HasProperty(id)&&material.GetTexture(id) is Texture2D t&&t.mipmapCount>1&&t.filterMode==FilterMode.Bilinear)
+                        t.filterMode=FilterMode.Trilinear;
+            }
+            if(material.shader.name=="VectorLab/Foliage"||material.shader.name=="VectorLab/Grass")
+                material.SetShaderPassEnabled("MotionVectors",true);
             if(tint.HasValue)RenderMaterials.SetColor(material,tint.Value);
             return material;
         }
@@ -1692,7 +1704,7 @@ namespace VectorLab.Research
                 bool known=townMeshes.TryGetValue(data,out var mesh)&&mesh!=null;
                 if(!known){mesh=new Mesh{name=name,indexFormat=data.Vertices.Length>65000?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16};
                 MapMesh.Fill(mesh,data);
-                if(keepingTown)townMeshes[data]=mesh;else mapMeshes.Add(mesh);}
+                if(keepingTown){mesh.UploadMeshData(true);townMeshes[data]=mesh;}else mapMeshes.Add(mesh);}
                 var piece=new GameObject(name);piece.transform.SetParent(under!=null?under:roadObject.transform,false);
                 piece.AddComponent<MeshFilter>().sharedMesh=mesh;var renderer=piece.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;
                 return renderer;
@@ -1740,7 +1752,11 @@ namespace VectorLab.Research
             else if(CityActive&&cityLife!=null)
             {
                 roadObject=new GameObject("Town (visual only)");roadObject.transform.SetParent(transform,false);
+                bool freshTown=townPieces==null||townPlan!=SpatialCity.Current;
                 var town=CreateCity(Piece,staged);while(town.MoveNext())yield return town.Current;
+                // Reclaim procedural construction buffers before the first playable frame.
+                // Cached map resets do not need a full heap walk.
+                if(freshTown&&!Application.isEditor)GC.Collect();
             }
             else if(CircuitActive&&road?.Terrain!=null){var circuit=CreateCircuit(Piece,staged);while(circuit.MoveNext())yield return circuit.Current;}
             else if(track.Strips.Length>0)

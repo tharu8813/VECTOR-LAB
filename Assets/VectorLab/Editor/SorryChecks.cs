@@ -60,7 +60,7 @@ namespace VectorLab
         // To the hospital in the same car, for nothing.
         public static void Ward()=>Seoul(()=>
         {
-            var s=new Scene(30);s.Life.Bolts=false;s.Struck(2,c=>CityLife.TakesGuests(c.Model));Require(s.Until(60,()=>s.Life.Sorry!=null&&s.Life.Sorry.Waiting),"Nobody asks: "+s.State);Require(s.Life.Sorry.Drives,"No ride offered");s.Life.Replies(CityLife.Reply.Ward);
+            var s=new Scene(30);s.Life.Bolts=false;s.Struck(2,c=>CityLife.TakesGuests(c.Model)&&c.Body.Position.Length<500);Require(s.Until(60,()=>s.Life.Sorry!=null&&s.Life.Sorry.Waiting),"Nobody asks: "+s.State);Require(s.Life.Sorry.Drives,"No ride offered");s.Life.Replies(CityLife.Reply.Ward);
             Require(s.Until(60,()=>s.Told.Contains(CityLife.Word.GetIn)),"They do not take anybody along: "+s.State);Require(s.Life.Cab!=null&&s.Life.Cab.Free&&s.Life.Cab.Car==s.Car,"No ride");s.Until(4,()=>false);var goal=new TrafficVector(-260,-160);Require(s.Life.BoardCab(goal),"Cannot get in");s.Rides=true;
             Require(s.Until(700,()=>{s.Me=s.Car.Body.Position;return s.Life.Cab==null||s.Life.Cab.Now==CityLife.Ride.There;}),"Never there: "+s.State+" "+s.Life.Cab?.Now);Require(s.Life.Cab!=null,"Given up: "+s.State);double left=(s.Car.Body.Position-goal).Length;Require(left<120,F($"{left:F0} m away"));s.Rides=false;{var b=s.Car.Body;s.Me=b.Position-b.Forward.Left*(b.Width*.5+1.5);}s.Life.LeaveCab();s.Until(3,()=>false);Require(s.Life.Sorry==null&&!s.Car.Called,"Still at it");s.Fine(F($"WARD, out {left:F0} m away"));
         });

@@ -63,7 +63,7 @@ namespace VectorLab
         {
             var d=new Day(6,Kerb(Here.X,Here.Z));d.Until(20,()=>false);var w=d.Life.World;int lane=d.Street(out double s);Require(lane>=0,"No street");var road=w.Network.Lanes[lane];var spot=road.PointAt(s);var way=road.DirectionAt(s);int first=-1,second=-1;
             for(int i=0;i<d.Life.Cars.Count;i++){var c=d.Life.Cars[i];if(c.Owned||c.Unit!=null||c.Bus!=null||c==d.Life.Own||c.Loose||c.Fare!=null||(c.Body.Position-spot).Length<150)continue;if(first<0)first=i;else{second=i;break;}}
-            Require(d.Until(240,()=>{foreach(var o in w.Vehicles)if(!o.Walker&&(o.Position-spot).Length<13)return false;return true;}),"The street never clears");
+            Require(d.Until(240,()=>{foreach(var o in w.Vehicles)if(!o.Walker&&!o.Aside&&(o.Position-spot).Length<13)return false;return true;}),"The street never clears");
             d.Life.Stand(first,spot.X,spot.Z,way.Angle);var next=spot+way*4.9;d.Life.Stand(second,next.X,next.Z,way.Angle+.4);var wrecks=new[]{d.Life.Cars[first],d.Life.Cars[second]};foreach(var c in wrecks)c.Dents.Add((new UnityEngine.Vector3(0,.6f,2),new UnityEngine.Vector3(0,0,-9000)));
             d.Until(4,()=>false);Require(d.Life.Call(spot)!=null,"No answer");Require(d.Until(700,()=>wrecks[0].On!=null||wrecks[1].On!=null),"Not towed: "+d.Story);
             Require(d.Until(1800,()=>{foreach(var c in wrecks)if((c.Body.Position-spot).Length<60||c.On!=null)return false;return true;}),"One is still there: "+d.Story);Require(d.Until(500,()=>d.Home),"Not home: "+d.Story);d.Fine("CRASH");

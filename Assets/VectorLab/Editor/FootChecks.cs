@@ -18,9 +18,27 @@ namespace VectorLab
         =>new FootWorld.Hull{At=new TrafficVector(x,z),Heading=heading,Velocity=v,HalfLength=2.45,HalfWidth=.96,Own=true};
         private static void Go(FootPlayer p,FootWorld w,FootWorld.Hull car,TrafficVector wish,bool run,double seconds)
         {for(int i=0;i<seconds*120;i++){w.Gather(p.Position,car);p.Step(wish,run,w);}}
+        public static void CameraStability()
+        {
+            foreach(bool first in new[]{false,true})
+            {
+                float Sample(double speed)
+                {
+                    var camera=new FootCamera();
+                    camera.Put(first);
+                    camera.Step(1f/60,Vector3.zero,0,speed,null,(x,z)=>0,Vector3.up*1.6f);
+                    return camera.Fov;
+                }
+                double threshold=first?3:2;
+                Require(Math.Abs(Sample(threshold+.001)-Sample(threshold-.001))<.01f,"FOV continuity");
+                Require(Sample(6)-Sample(0)==(first?5:4),"Full running FOV");
+            }
+            Debug.Log("Camera stability PASS");
+        }
         // Speeds, starting, stopping, turning, and what walls and posts do.
         public static void Walk()
         {
+            CameraStability();
             var open=new FootWorld();var p=new FootPlayer(default,0);Go(p,open,NoCar,East,false,3);double walk=p.Velocity.Length;
             Require(Math.Abs(walk-FootPlayer.Walk)<.02&&Math.Abs(p.Speed-walk)<.02,"Walking speed "+walk);
             Go(p,open,NoCar,East*.5,false,2);Require(Math.Abs(p.Velocity.Length-FootPlayer.Walk*.5)<.02,"Half a stick is half as fast");

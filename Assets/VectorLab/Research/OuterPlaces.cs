@@ -146,24 +146,25 @@ namespace VectorLab.Research
             void Solid(float a0,float a1,float y0,float y1,float b0,float b1)=>outerSolids.Add(new StaticBoxContact(new Vector3(a0,y0,b0),new Vector3(a1,y1,b1)));
             // Circuit paddock welcome arch outer pillars (x = 4790, z = 512, well outside road half-width).
             foreach(int s in new[]{-1,1}){float x=4790+s*11.5f,y=(float)OuterLand.Rise(x,512);Solid(x-.9f,x+.9f,y-1,y+9,511.1f,512.9f);}
+            void PutModel(string name,Vector3 at,Vector3 way,float scale=1){if(!OldStreets&&SpatialCity.Curb(at.x,at.z,out _,out _)<-.2)models.Add(new Model(name,at,way,scale));}
             // Three team hospitality pavilions beside the circuit paddock entrance (x = 4750, z = 528..576).
             foreach(float z in new[]{530f,552,574})
             {
                 float x=4750,y=(float)OuterLand.Rise(x,z);
                 Solid(x-6.5f,x+6.5f,y-1,y+4.5f,z-6.5f,z+6.5f);
-                models.Add(new Model("Planter",new Vector3(x+7.4f,y,z-3.5f),Vector3.right));
-                models.Add(new Model("Chair",new Vector3(x+7.6f,y,z+2.2f),Vector3.right,.95f));
+                PutModel("Planter",new Vector3(x+7.4f,y,z-3.5f),Vector3.right);
+                PutModel("Chair",new Vector3(x+7.6f,y,z+2.2f),Vector3.right,.95f);
             }
             // Proving ground control centre (east of Gate pad, x = 4624, z = -372) and crash test garage (west, x = 4478, z = -372).
             {
                 float ey=(float)OuterLand.Rise(4624,-372);
                 Solid(4609,4639,ey-1,ey+13,-392,-352);
-                models.Add(new Model("Planter",new Vector3(4607,ey,-360),Vector3.left));
-                models.Add(new Model("Planter",new Vector3(4607,ey,-384),Vector3.left));
+                PutModel("Planter",new Vector3(4607,ey,-360),Vector3.left);
+                PutModel("Planter",new Vector3(4607,ey,-384),Vector3.left);
                 float wy=(float)OuterLand.Rise(4478,-372);
                 Solid(4464,4494,wy-1,wy+8,-394,-350);
-                models.Add(new Model("Crate",new Vector3(4495.5f,wy,-362),Vector3.right));
-                models.Add(new Model("Box",new Vector3(4495.5f,wy,-364),Vector3.right,.95f));
+                PutModel("Crate",new Vector3(4495.5f,wy,-362),Vector3.right);
+                PutModel("Box",new Vector3(4495.5f,wy,-364),Vector3.right,.95f);
             }
             // Proving ground gate arch outer columns (x = 4550 +/- 11.5, z = -316).
             foreach(int s in new[]{-1,1}){float x=4550+s*11.5f,y=(float)OuterLand.Rise(x,-316);Solid(x-.85f,x+.85f,y-1,y+8,-316.9f,-315.1f);}

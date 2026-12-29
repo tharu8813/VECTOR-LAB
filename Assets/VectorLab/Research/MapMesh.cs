@@ -85,29 +85,40 @@ namespace VectorLab.Research
             var at=data.Vertices;var normals=data.Normals;var uv=data.Uv??Project(at,normals);int n=at.Length;
             bool layered=false,within=true,plain=true;
             foreach(var u in uv){if(u.z!=0){layered=true;within=false;}if(!(u.x>=0&&u.x<=1&&u.y>=0&&u.y<=1))within=false;}
-            var ways=new Vector3[n];
-            for(int i=0;i<n;i++)
+            // Reuse staging memory across the thousands of map pieces. Unity copies both buffers synchronously.
+            var ways=System.Buffers.ArrayPool<Vector3>.Shared.Rent(n);
+            byte[] all=null;
+            try
             {
-                var q=normals[i];float most=Math.Max(Math.Abs(q.x),Math.Max(Math.Abs(q.y),Math.Abs(q.z)));if(most>1)q=q.normalized;ways[i]=q;
-                plain=plain&&Whole(q.x)&&Whole(q.y)&&Whole(q.z);
+                for(int i=0;i<n;i++)
+                {
+                    var q=normals[i];float most=Math.Max(Math.Abs(q.x),Math.Max(Math.Abs(q.y),Math.Abs(q.z)));if(most>1)q=q.normalized;ways[i]=q;
+                    plain=plain&&Whole(q.x)&&Whole(q.y)&&Whole(q.z);
+                }
+                int size=12+(plain?4:8)+4+(within?4:8)+(layered?4:0);all=System.Buffers.ArrayPool<byte>.Shared.Rent(n*size);int o=0;
+                for(int i=0;i<n;i++)
+                {
+                    Real(all,ref o,at[i].x);Real(all,ref o,at[i].y);Real(all,ref o,at[i].z);var q=ways[i];
+                    if(plain){all[o++]=Byte(q.x);all[o++]=Byte(q.y);all[o++]=Byte(q.z);o++;}
+                    else{Short(all,ref o,q.x);Short(all,ref o,q.y);Short(all,ref o,q.z);o+=2;}
+                    var t=Along(normals[i],out float w);all[o++]=Byte(t.x);all[o++]=Byte(t.y);all[o++]=Byte(t.z);all[o++]=Byte(w);
+                    if(within){Share(all,ref o,uv[i].x);Share(all,ref o,uv[i].y);}else{Real(all,ref o,uv[i].x);Real(all,ref o,uv[i].y);}
+                    if(layered)Real(all,ref o,uv[i].z);
+                }
+                // The layer is a third coordinate, and one attribute has one format: with a layer the coordinates stay whole.
+                var place=new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3);
+                var normal=new VertexAttributeDescriptor(VertexAttribute.Normal,plain?VertexAttributeFormat.SNorm8:VertexAttributeFormat.SNorm16,4);
+                var along=new VertexAttributeDescriptor(VertexAttribute.Tangent,VertexAttributeFormat.SNorm8,4);
+                var picture=new VertexAttributeDescriptor(VertexAttribute.TexCoord0,within?VertexAttributeFormat.UNorm16:VertexAttributeFormat.Float32,layered?3:2);
+                mesh.SetVertexBufferParams(n,place,normal,along,picture);
+                mesh.SetVertexBufferData(all,0,0,n*size);
+                mesh.SetTriangles(data.High,0);mesh.RecalculateBounds();return size;
             }
-            int size=12+(plain?4:8)+4+(within?4:8)+(layered?4:0);var all=new byte[n*size];int o=0;
-            for(int i=0;i<n;i++)
+            finally
             {
-                Real(all,ref o,at[i].x);Real(all,ref o,at[i].y);Real(all,ref o,at[i].z);var q=ways[i];
-                if(plain){all[o++]=Byte(q.x);all[o++]=Byte(q.y);all[o++]=Byte(q.z);o++;}
-                else{Short(all,ref o,q.x);Short(all,ref o,q.y);Short(all,ref o,q.z);o+=2;}
-                var t=Along(normals[i],out float w);all[o++]=Byte(t.x);all[o++]=Byte(t.y);all[o++]=Byte(t.z);all[o++]=Byte(w);
-                if(within){Share(all,ref o,uv[i].x);Share(all,ref o,uv[i].y);}else{Real(all,ref o,uv[i].x);Real(all,ref o,uv[i].y);}
-                if(layered)Real(all,ref o,uv[i].z);
+                System.Buffers.ArrayPool<Vector3>.Shared.Return(ways);
+                if(all!=null)System.Buffers.ArrayPool<byte>.Shared.Return(all);
             }
-            // The layer is a third coordinate, and one attribute has one format: with a layer the coordinates stay whole.
-            var place=new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3);
-            var normal=new VertexAttributeDescriptor(VertexAttribute.Normal,plain?VertexAttributeFormat.SNorm8:VertexAttributeFormat.SNorm16,4);
-            var along=new VertexAttributeDescriptor(VertexAttribute.Tangent,VertexAttributeFormat.SNorm8,4);
-            var picture=new VertexAttributeDescriptor(VertexAttribute.TexCoord0,within?VertexAttributeFormat.UNorm16:VertexAttributeFormat.Float32,layered?3:2);
-            mesh.SetVertexBufferParams(n,place,normal,along,picture);mesh.SetVertexBufferData(all,0,0,all.Length);
-            mesh.SetTriangles(data.High,0);mesh.RecalculateBounds();return size;
         }
         private static bool Whole(float x)=>Math.Abs(Math.Round(x*127)-x*127)<.02;
         private static byte Byte(float x)=>(byte)(sbyte)Math.Round(Math.Max(-1,Math.Min(1,x))*127);
