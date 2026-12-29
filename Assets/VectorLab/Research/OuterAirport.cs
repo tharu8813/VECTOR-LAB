@@ -39,7 +39,25 @@ namespace VectorLab.Research
         {
             AirportStation();
             float x0=(float)OuterLand.TerminalX0,x1=(float)OuterLand.TerminalX1,half=(float)OuterLand.TerminalHalf;void Solid(float a0,float a1,float y0,float y1,float b0,float b1)=>outerSolids.Add(new StaticBoxContact(new Vector3(a0,y0,b0),new Vector3(a1,y1,b1)));
-            Solid(x0,x1,-1,24,-half,half);Solid(PierEnd,x0,-1,13,-PierHalf,PierHalf);Solid(TowerX-5,TowerX+5,-1,TowerHigh,TowerZ-5,TowerZ+5);Solid(TowerX-14,TowerX+14,-1,9,TowerZ-11,TowerZ+11);
+            // South and north wings of the terminal stay solid; central concourse (z = -90..90) is walkable inside.
+            const float hallZ=90;
+            Solid(x0,x1,-1,24,-half,-hallZ);Solid(x0,x1,-1,24,hallZ,half);
+            // West apron wall of the concourse (x0..x0+4) and front wall segments between open entrance doors.
+            Solid(x0,x0+4,-1,20,-hallZ,hallZ);
+            for(float z=-hallZ;z<hallZ;z+=30)
+            {
+                // Door opening is 6 m wide centred at z + 15; wall spans [z, z+12] and [z+18, z+30].
+                Solid(x1-.35f,x1+.35f,-1,20,z,z+12);Solid(x1-.35f,x1+.35f,-1,20,z+18,z+30);
+                Solid(x1-.35f,x1+.35f,3.3f,20,z+12,z+18);
+            }
+            // Interior obstacles: central information desk, 4 check-in islands, security booths, shops/cafes, atrium columns and seating.
+            Solid(-5325,-5319,-1,1.3f,-6,6);
+            foreach(float cz in new[]{-62f,-22,22,62})Solid(-5360,-5334,-1,1.6f,cz-3.4f,cz+3.4f);
+            foreach(float sz in new[]{-42f,-26,-10,10,26,42})Solid(-5394,-5386,-1,2.6f,sz-2.2f,sz+2.2f);
+            Solid(-5374,-5324,-1,4,-89.5f,-80);Solid(-5374,-5324,-1,4,80,89.5f);
+            foreach(float cx in new[]{-5314f,-5374})for(float cz=-75;cz<=75;cz+=30)Solid(cx-.65f,cx+.65f,-1,18,cz-.65f,cz+.65f);
+            foreach(float bz in new[]{-44f,44})Solid(-5322,-5316,-1,1.0f,bz-6,bz+6);
+            Solid(PierEnd,x0,-1,13,-PierHalf,PierHalf);Solid(TowerX-5,TowerX+5,-1,TowerHigh,TowerZ-5,TowerZ+5);Solid(TowerX-14,TowerX+14,-1,9,TowerZ-11,TowerZ+11);
             foreach(var h in hangars)Solid(h.X0,h.X1,-1,h.High,h.Z0,h.Z1);for(float z=-half+15;z<half;z+=30)Solid(x1+13.6f,x1+14.4f,-1,7,z-.4f,z+.4f);
             foreach(var j in Jets)
             {
@@ -66,12 +84,29 @@ namespace VectorLab.Research
             {
                 float e=z+bay,m=(z+e)*.5f;var glass=on.On(Part.LitGlass,See.Wide,x1,m);var white=on.On(Part.White,See.Wide,x1,m);var bars=on.On(Part.White,See.Middle,x1,m);
                 // Glass from the ground to the roof at the front and towards the apron, with posts and rails before it.
+                bool inHall=m>-90&&m<90;
                 foreach(int side in new[]{1,-1})
                 {
-                    float x=side>0?x1:x0,o=x+side*.25f;glass.Quad(new Vector3(x,g,z),new Vector3(x,RoofAt(x,z),z),new Vector3(x,RoofAt(x,e),e),new Vector3(x,g,e),Vector3.right*side);
+                    float x=side>0?x1:x0,o=x+side*.25f;
+                    if(inHall&&side>0)
+                    {
+                        // Transparent double-sided glass above the open entrance doors in the central concourse.
+                        var pane=on.On(Part.ShopGlass,See.Wide,x1,m);
+                        bool nearDoor=Math.Abs(((m+270)%30)-15)<4.5f;float yLow=nearDoor?g+3.2f:g;
+                        pane.Quad(new Vector3(x,yLow,z),new Vector3(x,RoofAt(x,z),z),new Vector3(x,RoofAt(x,e),e),new Vector3(x,yLow,e),Vector3.right);
+                        pane.Quad(new Vector3(x,yLow,e),new Vector3(x,RoofAt(x,e),e),new Vector3(x,RoofAt(x,z),z),new Vector3(x,yLow,z),Vector3.left);
+                    }
+                    else if(inHall&&side<0)
+                    {
+                        // Apron-facing panoramic glass wall viewable from inside the concourse.
+                        var pane=on.On(Part.ShopGlass,See.Wide,x0,m);
+                        pane.Quad(new Vector3(x,g,z),new Vector3(x,RoofAt(x,z),z),new Vector3(x,RoofAt(x,e),e),new Vector3(x,g,e),Vector3.left);
+                        pane.Quad(new Vector3(x,g,e),new Vector3(x,RoofAt(x,e),e),new Vector3(x,RoofAt(x,z),z),new Vector3(x,g,z),Vector3.right);
+                    }
+                    else glass.Quad(new Vector3(x,g,z),new Vector3(x,RoofAt(x,z),z),new Vector3(x,RoofAt(x,e),e),new Vector3(x,g,e),Vector3.right*side);
                     if(Math.Abs(m)<PierHalf&&side<0)continue;bars.Box(Math.Min(x,o),Math.Max(x,o),g,RoofAt(x,z),z-.14f,z+.14f);foreach(float y in new[]{6.2f,10.4f,14.6f,18.8f})if(y<RoofAt(x,m)-1)bars.Box(Math.Min(x,o),Math.Max(x,o),y-.1f,y+.1f,z,e,true);
-                    // The dark floor between both levels.
-                    on.On(Part.Curb,See.Middle,x,m).Box(Math.Min(x,x+side*.32f),Math.Max(x,x+side*.32f),g+5.2f,g+6.1f,z,e,true);
+                    // The dark floor between both levels (outside the tall central concourse).
+                    if(!inHall)on.On(Part.Curb,See.Middle,x,m).Box(Math.Min(x,x+side*.32f),Math.Max(x,x+side*.32f),g+5.2f,g+6.1f,z,e,true);
                 }
                 const int rows=12;var top=new Vector3[rows+1,2];var under=new Vector3[rows+1,2];for(int i=0;i<=rows;i++){float x=x0-9+(x1+16-x0+9)*i/rows;top[i,0]=new Vector3(x,RoofAt(x,z)+.9f,z);top[i,1]=new Vector3(x,RoofAt(x,e)+.9f,e);under[i,0]=new Vector3(x,RoofAt(x,z),z);under[i,1]=new Vector3(x,RoofAt(x,e),e);}
                 white.Sheet(top,Vector3.up);white.Sheet(under,Vector3.down);white.Quad(top[0,0],top[0,1],under[0,1],under[0,0],Vector3.left);white.Quad(top[rows,0],top[rows,1],under[rows,1],under[rows,0],Vector3.right);
@@ -95,11 +130,125 @@ namespace VectorLab.Research
             for(float z=-half+15;z<half;z+=30)
             {
                 on.On(Part.White,See.Middle,x1,z).Rod(new Vector3(x1+14,g-.2f,z),new Vector3(x1+14,g+6.6f,z),.36f,.3f,10,false);on.On(Part.Cladding,See.Middle,x1,z).Box(x1+.3f,x1+17,g+6.6f,g+6.95f,z-15,z+15,true);on.On(Part.Lamp,See.Middle,x1,z).Box(x1+3,x1+13,g+6.56f,g+6.6f,z-.2f,z+.2f,true);
-                on.On(Part.Dark,See.Middle,x1,z).Box(x1+.02f,x1+.12f,g,g+3,z-3,z+3);var frame=on.On(Part.White,See.Middle,x1,z);foreach(float o in new[]{-3f,-.05f,2.9f})frame.Box(x1+.02f,x1+.2f,g,g+3,z+o,z+o+.1f);frame.Box(x1+.02f,x1+.2f,g+3,g+3.25f,z-3,z+3,true);
+                if(z>-90&&z<90)
+                {
+                    // Open automatic sliding glass doors into the central terminal concourse.
+                    var frame=on.On(Part.White,See.Middle,x1,z);foreach(float o in new[]{-3.1f,3.0f})frame.Box(x1-.15f,x1+.22f,g,g+3.2f,z+o,z+o+.14f);frame.Box(x1-.15f,x1+.22f,g+3.15f,g+3.4f,z-3.1f,z+3.14f,true);
+                    foreach(int s in new[]{-1,1})on.On(Part.ShopGlass,See.Near,x1,z+s*4.2f).Box(x1-.04f,x1+.04f,g+.05f,g+3.1f,z+s*3.15f,z+s*5.3f);
+                }
+                else
+                {
+                    on.On(Part.Dark,See.Middle,x1,z).Box(x1+.02f,x1+.12f,g,g+3,z-3,z+3);var frame=on.On(Part.White,See.Middle,x1,z);foreach(float o in new[]{-3f,-.05f,2.9f})frame.Box(x1+.02f,x1+.2f,g,g+3,z+o,z+o+.1f);frame.Box(x1+.02f,x1+.2f,g+3,g+3.25f,z-3,z+3,true);
+                }
                 // Its number in the yellow of all airports.
                 on.On(Part.LineYellow,See.Middle,x1,z).Box(x1+3.2f,x1+3.3f,g+4.6f,g+6.2f,z-1.1f,z+1.1f,true);int gate=(int)((z+half)/30)+1;Figures_(on.On(Part.Dark,See.Near,x1,z),gate.ToString(),new Vector3(x1+3.34f,g+4.85f,z),1.1f,.1f);
             }
             Letters_(on.On(Part.Blue,See.Wide,x1,0),"인만공항",new Vector3(x1+16.6f,RoofAt(x1+16,-44)+1.2f,-62),7.6f,.5f);Letters_(on.On(Part.Blue,See.Wide,x1,0),"INMAN AIRPORT",new Vector3(x1+16.6f,RoofAt(x1+16,30)+1.2f,-20),5.2f,.42f);
+            // ---- walkable terminal interior concourse (x = x0+4..x1, z = -90..90) ----
+            {
+                const float hz=90;float ix0=x0+4,ix1=x1,mx=(ix0+ix1)*.5f;
+                // Polished granite floor & decorative walkway strips across the concourse.
+                for(float z=-hz;z<hz;z+=30)
+                {
+                    on.On(Part.Plaza,See.Middle,mx,z+15).Quad(new Vector3(ix0,g+.025f,z),new Vector3(ix0,g+.025f,z+30),new Vector3(ix1,g+.025f,z+30),new Vector3(ix1,g+.025f,z),Vector3.up);
+                    on.On(Part.Ashlar,See.Near,mx,z+15).Quad(new Vector3(ix0+8,g+.032f,z+12),new Vector3(ix0+8,g+.032f,z+18),new Vector3(ix1-2,g+.032f,z+18),new Vector3(ix1-2,g+.032f,z+12),Vector3.up);
+                }
+                // Interior partition walls closing the north and south wings.
+                foreach(int q in new[]{-1,1})
+                {
+                    float wz=q*hz;var wall=on.On(Part.White,See.Middle,mx,wz);
+                    wall.Quad(new Vector3(ix0,g,wz),new Vector3(ix0,RoofAt(ix0,wz),wz),new Vector3(ix1,RoofAt(ix1,wz),wz),new Vector3(ix1,g,wz),Vector3.forward*-q);
+                    on.On(Part.Wood,See.Middle,mx,wz).Box(ix0+2,ix1-2,g,g+4.2f,wz-q*.25f,wz-q*.05f,true);
+                }
+                // Two rows of tall cylindrical atrium columns and suspended ceiling light strips.
+                foreach(float cx in new[]{-5314f,-5374})for(float cz=-75;cz<=75;cz+=30)
+                {
+                    float top=RoofAt(cx,cz);
+                    on.On(Part.White,See.Middle,cx,cz).Rod(new Vector3(cx,g,cz),new Vector3(cx,top,cz),.58f,.48f,14,false);
+                    on.On(Part.Metal,See.Near,cx,cz).Rod(new Vector3(cx,g,cz),new Vector3(cx,g+1.6f,cz),.63f,.63f,14);
+                }
+                for(float lx=-5396;lx<=-5312;lx+=21)for(float lz=-78;lz<=78;lz+=18)
+                {
+                    float ly=RoofAt(lx,lz)-.45f;
+                    on.On(Part.Lamp,See.Middle,lx,lz).Box(lx-.45f,lx+.45f,ly,ly+.12f,lz-6.5f,lz+6.5f,true);
+                }
+                // Central information desk facing the main entrance doors.
+                {
+                    float dx=-5322;
+                    on.On(Part.Wood,See.Near,dx,0).Box(dx-2.6f,dx+2.6f,g,g+1.05f,-5.6f,5.6f,true);
+                    on.On(Part.Ashlar,See.Near,dx,0).Box(dx-2.9f,dx+2.9f,g+1.05f,g+1.16f,-5.9f,5.9f,true);
+                    on.On(Part.Blue,See.Near,dx,0).Box(dx-1.4f,dx+1.4f,g+3.4f,g+4.1f,-4.2f,4.2f,true);
+                    on.On(Part.Lamp,See.Near,dx,0).Box(dx-1.2f,dx+1.2f,g+3.32f,g+3.40f,-4.0f,4.0f,true);
+                    foreach(float pz in new[]{-3.8f,3.8f})on.On(Part.Metal,See.Near,dx,pz).Rod(new Vector3(dx,g+1.15f,pz),new Vector3(dx,g+3.45f,pz),.08f,.08f,8);
+                }
+                // Four check-in islands (A, B, C, D) with counters, baggage scales, airline accent bands and overhead zone signs.
+                var zoneAccent=new[]{Part.Blue,Part.Red,Part.Orange,Part.RoofGreen};
+                float[] zoneZ={-62f,-22,22,62};
+                for(int zi=0;zi<4;zi++)
+                {
+                    float cz=zoneZ[zi];var accent=zoneAccent[zi];
+                    on.On(Part.Cladding,See.Middle,-5347,cz).Box(-5359,-5335,g,g+1.08f,cz-3.1f,cz+3.1f,true);
+                    on.On(Part.Ashlar,See.Near,-5347,cz).Box(-5359.3f,-5334.7f,g+1.08f,g+1.18f,cz-3.25f,cz+3.25f,true);
+                    // Baggage conveyor belts running through the centre of each island.
+                    on.On(Part.Dark,See.Near,-5347,cz).Box(-5359.5f,-5335,g+.18f,g+.55f,cz-.7f,cz+.7f,true);
+                    // Airline check-in desk monitors & accent dividers.
+                    for(float cx=-5357;cx<=-5337;cx+=4)foreach(int s in new[]{-1,1})
+                    {
+                        on.On(Part.Dark,See.Near,cx,cz+s*2.4f).Box(cx-.35f,cx+.35f,g+1.18f,g+1.62f,cz+s*2.3f-.06f,cz+s*2.3f+.06f,true);
+                        on.On(accent,See.Near,cx+2,cz+s*2.8f).Box(cx+1.85f,cx+2.15f,g,g+1.35f,cz+s*2.1f,cz+s*3.2f,true);
+                    }
+                    // Overhead check-in island sign canopy.
+                    on.On(accent,See.Middle,-5347,cz).Box(-5358,-5336,g+3.9f,g+4.75f,cz-1.6f,cz+1.6f,true);
+                    on.On(Part.Lamp,See.Middle,-5347,cz).Box(-5357,-5337,g+3.82f,g+3.90f,cz-1.4f,cz+1.4f,true);
+                    foreach(float px in new[]{-5356f,-5338})on.On(Part.Metal,See.Middle,px,cz).Rod(new Vector3(px,g+1.15f,cz),new Vector3(px,g+3.95f,cz),.14f,.14f,8);
+                }
+                // Large Flight Information Display Boards (FIDS) hung above the departure concourse.
+                foreach(float fz in new[]{-36f,0,36})
+                {
+                    float fx=-5378;
+                    on.On(Part.Dark,See.Middle,fx,fz).Box(fx-.25f,fx+.25f,g+4.2f,g+7.4f,fz-5.5f,fz+5.5f,true);
+                    on.On(Part.Blue,See.Middle,fx,fz).Box(fx+.24f,fx+.30f,g+6.7f,g+7.3f,fz-5.3f,fz+5.3f);
+                    for(int r=0;r<6;r++){float ry=g+4.5f+r*.36f;on.On(r%2==0?Part.LineYellow:Part.Lamp,See.Near,fx,fz).Box(fx+.26f,fx+.31f,ry,ry+.14f,fz-4.8f,fz+4.8f);}
+                    foreach(float pz in new[]{-4.5f,4.5f})on.On(Part.Metal,See.Middle,fx,fz+pz).Rod(new Vector3(fx,g+7.4f,fz+pz),new Vector3(fx,RoofAt(fx,fz+pz),fz+pz),.09f,.09f,6);
+                }
+                // Departure security screening lanes along the west concourse edge (leading toward the pier).
+                foreach(float sz in new[]{-42f,-26,-10,10,26,42})
+                {
+                    float sx=-5390;
+                    on.On(Part.Cladding,See.Middle,sx,sz).Box(sx-3.5f,sx+3.5f,g,g+1.1f,sz-2.0f,sz-1.1f,true);
+                    on.On(Part.Dark,See.Near,sx,sz).Box(sx-3.6f,sx+3.6f,g+.75f,g+1.65f,sz-1.9f,sz-1.2f,true);
+                    // Metal detector portal arch.
+                    foreach(float o in new[]{.5f,1.7f})on.On(Part.Metal,See.Near,sx,sz+o).Box(sx-.35f,sx+.35f,g,g+2.35f,sz+o-.1f,sz+o+.1f,true);
+                    on.On(Part.Metal,See.Near,sx,sz+1.1f).Box(sx-.35f,sx+.35f,g+2.25f,g+2.45f,sz+.4f,sz+1.8f,true);
+                    on.On(Part.Blue,See.Near,sx,sz+1.1f).Box(sx+.30f,sx+.38f,g+2.28f,g+2.42f,sz+.5f,sz+1.7f);
+                }
+                // North & south concourse retail: Duty-Free shop & Terminal Cafe.
+                foreach(int q in new[]{-1,1})
+                {
+                    float sz=q*84.5f;var brand=q>0?Part.Orange:Part.Gold;
+                    on.On(Part.Wood,See.Middle,-5349,sz).Box(-5373,-5325,g,g+3.6f,sz-4.2f,sz+4.2f,true);
+                    on.On(Part.LitGlass,See.Middle,-5349,sz).Box(-5371,-5327,g+.9f,g+3.1f,sz-q*4.28f,sz-q*4.18f);
+                    on.On(brand,See.Middle,-5349,sz).Box(-5373.2f,-5324.8f,g+3.4f,g+4.1f,sz-4.4f,sz+4.4f,true);
+                    on.On(Part.Ashlar,See.Near,-5349,sz).Box(-5372,-5326,g,g+1.05f,sz-q*4.9f,sz-q*4.2f,true);
+                }
+                // Passenger waiting benches & indoor planters near entrances.
+                foreach(float bz in new[]{-44f,44})
+                {
+                    float bx=-5319;
+                    foreach(int s in new[]{-1,1})
+                    {
+                        on.On(Part.Dark,See.Near,bx,bz).Box(bx+s*1.2f-.45f,bx+s*1.2f+.45f,g+.44f,g+.54f,bz-5.4f,bz+5.4f,true);
+                        on.On(Part.Metal,See.Near,bx,bz).Box(bx+s*1.2f-.38f,bx+s*1.2f+.38f,g,g+.44f,bz-5.0f,bz+5.0f,true);
+                    }
+                    // Indoor planter boxes with trees at both ends of the bench rows.
+                    foreach(float ez in new[]{bz-7.2f,bz+7.2f})
+                    {
+                        on.On(Part.Ashlar,See.Near,bx,ez).Box(bx-1.4f,bx+1.4f,g,g+.65f,ez-1.2f,ez+1.2f,true);
+                        on.On(Part.Bark,See.Near,bx,ez).Rod(new Vector3(bx,g+.6f,ez),new Vector3(bx,g+2.8f,ez),.16f,.11f,8);
+                        on.On(Part.Leaves,See.Near,bx,ez).Rod(new Vector3(bx,g+2.3f,ez),new Vector3(bx,g+4.6f,ez),1.3f,.6f,10);
+                    }
+                }
+            }
             // ---- the pier and the bridges to the aircraft ----
             for(float x=PierEnd;x<x0-1;x+=10)
             {

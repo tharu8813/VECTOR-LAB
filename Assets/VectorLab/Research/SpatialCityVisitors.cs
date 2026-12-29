@@ -31,7 +31,7 @@ namespace VectorLab.Research
         public static float VisitorFloor(float x,float y,float z){if(OuterLand.Beyond(x,z))return (float)OuterLand.Rise(x,z);double f=RaisedFloor(x,y,z);return double.IsNaN(f)?Base:(float)f;}
         private static List<Visitor> Invite()
         {
-            var list=new List<Visitor>();var here=new List<StaticBoxContact>();foreach(var p in poles)if(p.Max.x>1640&&p.Min.x<2010&&p.Max.z>-345&&p.Min.z<395)here.Add(p);foreach(var p in outerSolids)if(p.Max.x>-5310&&p.Min.x<-5260||p.Max.x>3250&&p.Min.x<3880)here.Add(p);var random=new System.Random(20261229);double R(double a,double b)=>a+(b-a)*random.NextDouble();
+            var list=new List<Visitor>();var here=new List<StaticBoxContact>();foreach(var p in poles)if(p.Max.x>1640&&p.Min.x<2010&&p.Max.z>-345&&p.Min.z<395)here.Add(p);foreach(var p in outerSolids)if(p.Max.x>-5425&&p.Min.x<-5260||p.Max.x>3250&&p.Min.x<3880)here.Add(p);var random=new System.Random(20261229);double R(double a,double b)=>a+(b-a)*random.NextDouble();
             bool Free(Vector3 at,float r){foreach(var p in here)if(p.Max.x>at.x-r&&p.Min.x<at.x+r&&p.Max.z>at.z-r&&p.Min.z<at.z+r&&p.Max.y>at.y+.30f&&p.Min.y<at.y+1.8f)return false;foreach(var t in trees)if(Math.Abs(t.Foot.x-at.x)<r+.3f&&Math.Abs(t.Foot.z-at.z)<r+.3f)return false;return !SpatialCityEntrances.Before(at.x,at.z);}
             bool Alone(Vector3 at,float r){foreach(var v in list)if(v.Way.Length==1){float o=v.Dress==Dress.Guard||v.Dress==Dress.Officer?2.6f:r;if((v.Way[0]-at).sqrMagnitude<o*o)return false;}return true;}
             void Add(Visitor v){v.Look=(int)(random.NextDouble()*99991);var lo=v.Way[0];var hi=lo;foreach(var p in v.Way){lo=new Vector3(Math.Min(lo.x,p.x),Math.Min(lo.y,p.y),Math.Min(lo.z,p.z));hi=new Vector3(Math.Max(hi.x,p.x),Math.Max(hi.y,p.y),Math.Max(hi.z,p.z));}v.Middle=(lo+hi)*.5f;v.Around=(hi-lo).magnitude*.5f;v.Far=new double[v.Way.Length];for(int k=1;k<v.Way.Length;k++)v.Far[k]=v.Far[k-1]+(v.Way[k]-v.Way[k-1]).magnitude;list.Add(v);}
@@ -101,6 +101,16 @@ namespace VectorLab.Research
                     Walk(Dress.Case,tx,z,(tx+4.5f,z-18),(tx+8.5f,z),(tx+4.5f,z+18));
                     Walk(Dress.Case,tx+30,z,(tx+20.5f,z+16),(tx+18.5f,z),(tx+20.5f,z-16));
                 }
+                // Travellers inside the walkable Inman Airport terminal concourse (check-in, info desk, security, lounges).
+                Crowd(-5316,-5303,-70,70,12,-5340,0,.78,Lift0);
+                Crowd(-5364,-5328,-74,74,24,-5350,0,.82,Lift0);
+                Crowd(-5384,-5368,-55,55,12,-5390,0,.80,Lift0);
+                foreach(float z in new[]{-45f,-15,15,45})
+                {
+                    Walk(Dress.Case,-5380,z,(-5304,z),(-5328,z),(-5368,z));
+                }
+                Walk(Dress.Case,-5347,75,(-5330,-70),(-5330,0),(-5330,70));
+                Walk(Dress.Case,-5347,-75,(-5366,70),(-5366,0),(-5366,-70));
                 // Residents around the two countryside village hubs (Sunny and Pine).
                 foreach(var b in outerBuildings)if(b.Kind==Rural.Hall||b.Kind==Rural.Pavilion)
                 {
