@@ -66,7 +66,11 @@ namespace VectorLab.Research
                 // Player manually toggled the blinker: steer autopilot turn or guided lane change.
                 bool accepted=cityLife.PilotIndicate(userSide);
                 pilotSignal=accepted?userSide:0;
-                if(!accepted&&controls.Turning!=CarControls.Signal.Off)controls.Indicate(controls.Turning);
+                if(!accepted&&controls.Turning!=CarControls.Signal.Off)
+                {
+                    controls.Indicate(controls.Turning);
+                    if(userSide!=0&&cityLife.PilotGoal.HasValue)Toast(UiIcon.Wheel,Say("경로 유지를 위해 차선 변경 불가","Keeping lane for route"));
+                }
             }
             else
             {
@@ -76,10 +80,22 @@ namespace VectorLab.Research
                 }
             }
         }
+        private float aebToastUntil;
         // At the beginning of a tick: the pedals and the wheel are the autopilot's, unless the player takes them.
         private void PilotDrives(ref float gas,ref float reverse,ref float brake,ref float desired,bool steers)
         {
-            if(!Piloted||spatialSession==null)return;
+            if(spatialSession==null)return;
+            if(!Piloted)
+            {
+                // Manual-driving AEB (Automatic Emergency Braking): intervenes just before an imminent forward collision
+                // unless the driver overrides by flooring the throttle or steering hard around the obstacle.
+                if(!scriptedDrive&&!OnFoot&&!InShop&&cityLife!=null&&DrivingForwardSpeed>5.5f&&gas<.85f&&Mathf.Abs(desired)<.5f&&brake<.5f&&HitIn()<.75)
+                {
+                    brake=Mathf.Max(brake,.95f);gas=0;
+                    if(Time.unscaledTime>aebToastUntil){aebToastUntil=Time.unscaledTime+3f;Toast(UiIcon.Warning,Say("긴급 제동 작동 (AEB)","AEB Emergency Braking"));}
+                }
+                return;
+            }
             bool takes=pilotCheck?Mathf.Abs(scriptedSteer)>.25f:steers||brake>.12f||reverse>.12f||spatialParkingBrake;if(takes){StopAutopilot(PlayerText("Pilot.Yours"));return;}
             var p=cityLife.PilotPedals(spatialSession);float own=pilotCheck?0:gas;reverse=p.Reverse;desired=p.Steer;gas=own>.12f&&reverse<=0?Mathf.Max(own,p.Gas):p.Gas;brake=own>.12f&&reverse<=0?0:p.Brake;
             // With the lever, or with every gear by hand, that is its work too.
@@ -100,7 +116,12 @@ namespace VectorLab.Research
         {
             float seen=motion.To("pilot",0,Piloted?1:0,9);if(seen<.02f||cityLife==null)return;float keep=uiAlpha;uiAlpha*=seen;bool on=Piloted;var word=on?cityLife.PilotSays:CityLife.PilotWord.None;var wait=on?cityLife.Player.Wait:WaitReason.None;
             string set=on&&cityLife.PilotPace>0?PilotSpeed:Mathf.RoundToInt((float)(on?cityLife.PilotLimit:0)*(gameSettings.Mph?2.2369363f:3.6f)).ToString();
-            string doing=word==CityLife.PilotWord.Joins?PlayerText("Pilot.Joins"):wait==WaitReason.Signal?PlayerText("Pilot.Signal"):wait==WaitReason.Leader?PlayerText("Pilot.Leader"):wait!=WaitReason.None?PlayerText("Pilot.Waits"):on&&cityLife.PilotGoal.HasValue?PilotGoalName:PlayerText("Pilot.Along");
+            var d=on?cityLife.Player.Driver:null;
+            string doing=word==CityLife.PilotWord.Joins?PlayerText("Pilot.Joins"):
+                d!=null&&d.YieldingEmergency?Say("긴급차량 양보","Yielding"):
+                d!=null&&d.Passing?Say("추월 중","Overtaking"):
+                d!=null&&(d.Changing||d.ManualLaneChange!=0)?(cityLife.Player.Indicator>0||d.ManualLaneChange>0?Say("좌측 차선 변경","Changing left"):Say("우측 차선 변경","Changing right")):
+                wait==WaitReason.Signal?PlayerText("Pilot.Signal"):wait==WaitReason.Leader?PlayerText("Pilot.Leader"):wait!=WaitReason.None?PlayerText("Pilot.Waits"):on&&cityLife.PilotGoal.HasValue?PilotGoalName:PlayerText("Pilot.Along");
             const float width=330,high=44;float x=middle-width*.5f;UiBox(x,y,width,high,UiPanel,10);UiBox(x,y+6,3,high-12,UiMark,2);UiPicture(UiIcon.Wheel,x+14,y+11,22,UiMark);
             UiLabel(Scaled(x+46,y+3,172,22),PlayerText("Key.Autopilot"),menuLabel,UiMark);UiLabel(Scaled(x+46,y+22,190,18),doing,stateLeft,UiMuted);
             UiLabel(Scaled(x+width-126,y+3,112,22),set+" "+SpeedUnit,menuRight,UiText);UiLabel(Scaled(x+width-126,y+22,112,18),PlayerText(on&&cityLife.PilotPace>0?"Pilot.Set":"Pilot.Signs"),stateRight_,UiMuted);uiAlpha=keep;

@@ -51,7 +51,17 @@ namespace VectorLab.Game.Traffic
         private double lastSteer;
         // Metres a second somebody set for it, 0: as fast as the road allows. Turns stay turns.
         public double Pace;
-        private double Limit(RoadLane l)=>Math.Min(Ease,Pace>0&&!(l.IsConnector&&l.Turn!=TurnKind.Straight)?Pace:l.SpeedLimit*Personality.SpeedFactor);
+        private double Limit(RoadLane l)
+        {
+            double baseLimit=Pace>0&&!(l.IsConnector&&l.Turn!=TurnKind.Straight)?Pace:l.SpeedLimit*Personality.SpeedFactor;
+            // Subtle multi-lane speed gradient: inner passing lanes flow slightly brisker, outer kerb lanes calmer.
+            if(!l.IsConnector&&Pace<=0&&Onward<0)
+            {
+                if(l.Left<0&&l.Right>=0)baseLimit*=1.04;
+                else if(l.Right<0&&l.Left>=0)baseLimit*=.96;
+            }
+            return Math.Min(Ease,baseLimit);
+        }
         // No faster than that because the place to stop at is near.
         public double Ease=double.PositiveInfinity;
         // How far it still is to that place on the lane it is told to go to; infinite when it has something else in mind just now.
@@ -147,7 +157,9 @@ namespace VectorLab.Game.Traffic
             BuildPath();if(world.Sight!=null)sight.Tidy();
             double people=MindCrosswalks();
             double stop=ManageClaim();
-            double wish=Math.Min(people,FollowPath(stop)),follow=FollowCars(stop,out double need);
+            // Emergency vehicle approaching from behind: pull right / yield smoothly.
+            double yieldAccel=MindEmergency();
+            double wish=Math.Min(yieldAccel,Math.Min(people,FollowPath(stop))),follow=FollowCars(stop,out double need);
             followDelay[followCursor]=follow;followCursor=(followCursor+1)%followDelay.Length;
             double acceleration=Math.Min(wish,followDelay[followCursor]);
             // Emergency braking has its own, shorter reaction time.
@@ -237,14 +249,16 @@ namespace VectorLab.Game.Traffic
             else Plan(true);
         }
 
-        // MOBIL overtaking & lane-selection with keep-right habit and slow-leader passing. Returns 1 left, -1 right, 0 stay.
+        // MOBIL overtaking & lane-selection with keep-right habit, slow-vehicle lane separation, and 2-lane country overtaking. Returns 1 left, -1 right, 0 stay.
         private int PreferredSide(RoadLane lane)
         {
-            if(world.Time<nextChangeTime||Car.Speed<2.5||lane.Left<0&&lane.Right<0)return 0;
+            if(world.Time<nextChangeTime||Car.Speed<2.5)return 0;
+            if(lane.Left<0&&lane.Right<0){TryCountryOvertake(lane);return 0;}
             double here=LaneAcceleration(lane,Car.LaneDistance,Car,out var behindHere,out var aheadHere,out double aheadGap);
             double wanted=Limit(lane)*world.Caution;
             // Held up by a noticeably slower vehicle ahead: proactively look to overtake (preferring left).
             bool heldUp=aheadHere!=null&&aheadGap<52&&aheadHere.Speed<wanted*(Alert?.90:.84)&&here<Personality.Acceleration*.45;
+            bool slowCruiser=Onward>=0||Car.Length>5.3||Personality.SpeedFactor<.94;
             int best=0;double bestGain=0;
             for(int side=1;side>=-1;side-=2)
             {
@@ -265,12 +279,40 @@ namespace VectorLab.Game.Traffic
                     others+=Math.Max(0,LaneAcceleration(lane,Car.LaneDistance,behindHere,out _,out _,out _,Car)-Follow(behindHere,gap,Car.Speed));
                     fastBehind=side<0&&(behindHere.Speed>Car.Speed+1.5||behindHere.External&&behindHere.Speed>Car.Speed+.5)&&gap<34;
                 }
-                // Lower threshold when overtaking a slow leader; yield the left lane right when a faster car closes from behind.
-                double bias=heldUp?(side>0?.12:.22):fastBehind&&Personality.Politeness>=.22?-.42:(side>0?.32:-.10);
+                // Lower threshold when overtaking a slow leader; slow/heavy vehicles prefer right lanes; yield fast lane to faster cars behind.
+                double bias=heldUp?(side>0?.12:.22):fastBehind&&Personality.Politeness>=.22?-.42:slowCruiser?(side<0?-.24:.48):(side>0?.32:-.10);
                 double gain=there-here+Personality.Politeness*others-bias;
                 if(gain>bestGain&&IsSafe(target,heldUp&&Personality.Politeness<.28)){best=side;bestGain=gain;}
             }
             return best;
+        }
+        // On 2-lane undivided outer/country roads, overtake a slow moving vehicle across the centerline when oncoming traffic is clear.
+        private void TryCountryOvertake(RoadLane lane)
+        {
+            if(Passing||changing||Errand!=null||Car.Length>6||Onward>=0||lane.IsConnector||lane.Length<110||Remaining<80||Car.Speed<4)return;
+            // Only overtake on straight stretches (low curvature).
+            int seg=lane.SegmentAt(Car.LaneDistance);if(lane.SegmentCurvature[seg]>.008)return;
+            double wanted=Limit(lane)*world.Caution;
+            TrafficVehicle slow=null;double gap=double.PositiveInfinity;
+            foreach(int id in near)
+            {
+                var o=world.Vehicles[id];if(o==Car||o.Aside||o.Walker||o.Lane!=lane.Id)continue;
+                double d=o.LaneDistance-Car.LaneDistance-(Car.Length+o.Length)*.5;
+                if(d>2&&d<28&&d<gap){gap=d;slow=o;}
+            }
+            if(slow==null||slow.Speed<.8||slow.Speed>wanted*.76)return;
+            // Check oncoming traffic for 140m ahead in the opposing lane (to our left).
+            foreach(int id in near)
+            {
+                var o=world.Vehicles[id];if(o==Car||o==slow||o.Aside||o.Walker)continue;
+                if(TrafficVector.Dot(o.Forward,Car.Forward)>-.5)continue;
+                double ahead=TrafficVector.Dot(o.Position-Car.Position,Car.Forward);
+                if(ahead>-10&&ahead<145)return;
+            }
+            if(!Room(lane,Car.LaneDistance-4,Car.LaneDistance+95,lane.Width,false))return;
+            Passing=true;passClaim=false;passBase=-Car.LaneDistance;passOffset=lane.Width;passRamp=16;
+            passTo=gap+slow.Length+Car.Length+20;passOvertakeSpeed=Math.Min(wanted*1.12,slow.Speed+6.5);
+            nextChangeTime=world.Time+10;Passes++;
         }
 
         // A voluntary change may not cost the turn that is coming up.
@@ -360,7 +402,7 @@ namespace VectorLab.Game.Traffic
                     double lat=l.IsConnector&&l.Turn==TurnKind.UTurn?Personality.LateralAcceleration*.75:Personality.LateralAcceleration;
                     double cap=Math.Min(Limit(l)*world.Caution,Math.Sqrt(lat*world.Caution/Math.Max(l.SegmentCurvature[i],1e-6)));
                     if(l.IsConnector&&l.Turn==TurnKind.UTurn)cap=Math.Min(cap,4.2);
-                    double a=Math.Max(from,l.Distances[i]),b=l.Distances[i+1];if(around&&passBase+passed+a<passTo+PassBack)cap=Math.Min(cap,PassSpeed);passStart=passBase+passed;
+                    double a=Math.Max(from,l.Distances[i]),b=l.Distances[i+1];if(around&&passBase+passed+a<passTo+PassBack)cap=Math.Min(cap,passOvertakeSpeed>0?passOvertakeSpeed:PassSpeed);passStart=passBase+passed;
                     AddPoint(l,i,a,offset+a-from,cap,blend);
                     if(around||!blend&&!l.IsConnector&&l.Length>50&&world.Sight!=null)for(double s=a+(around?1.3:8),step=around?1.3:8;s<b-.1&&s<a+horizon;s+=step)AddPoint(l,i,s,offset+s-from,cap,blend);
                     else if(blend)for(double s=a+2.5;s<b-.1&&s<changeStart+changeLength+2.5;s+=2.5)AddPoint(l,i,s,offset+s-from,cap,true);
@@ -444,8 +486,9 @@ namespace VectorLab.Game.Traffic
             if(!world.Arbiter.NeedsClaim(connector)&&(Car.Claim>=0||!world.Arbiter.Swings(Car,connector)))return double.PositiveInfinity;
             if(Car.Claim==connector)
             {
-                // From high speed they brake harder rather than roll far into red.
-                bool canStop=Car.Speed*Car.Speed/(Car.Speed>14.5?6.6:5)+Car.Speed*.15<stop;
+                // Personality-dependent dilemma zone: careful drivers brake earlier on yellow, hurried drivers commit cleanly.
+                double yellowBrake=Car.Speed>14.5?6.6:TrafficMath.Clamp(4.2+1.8*Personality.Politeness,3.8,5.8);
+                bool canStop=Car.Speed*Car.Speed/yellowBrake+Car.Speed*.15<stop;
                 var color=world.Arbiter.Color(connector);
                 // Who came to stand with the nose a little over the line, behind another, waits there for the next green.
                 if(color==SignalColor.Red&&Car.Speed<.1&&stop>-2.2)canStop=true;

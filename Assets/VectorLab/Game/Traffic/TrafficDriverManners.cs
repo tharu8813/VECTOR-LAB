@@ -32,10 +32,11 @@ namespace VectorLab.Game.Traffic
         private int horns;
         private TrafficVehicle blocker;
         // Around something: how far it goes on and how far to the left, in metres from where they started.
-        private double passTo,passOffset,nextPass;
-        private double passRamp,nextBack;
+        private double passTo,passOffset,nextPass,passOvertakeSpeed;
+        private double passRamp,nextBack,yieldOffset;
         private const double PassSpeed=4.6;
         public bool Passing{get;private set;}
+        public bool YieldingEmergency{get;private set;}
         public int Passes{get;private set;}
         public TrafficErrand Errand{get;private set;}
         private bool OffLane=>Errand!=null&&Errand.Now!=TrafficErrand.Phase.Ahead;
@@ -111,11 +112,35 @@ namespace VectorLab.Game.Traffic
             return true;
         }
         private static double Smooth(double t){t=TrafficMath.Clamp(t,0,1);return t*t*(3-2*t);}
+        // Pull right and slow down when an emergency vehicle (siren/hurrying) approaches from behind.
+        private double MindEmergency()
+        {
+            YieldingEmergency=false;
+            if(Car.Hurries||CurrentLane.IsConnector||Passing||Errand!=null||Car.Length>8)
+            {yieldOffset+=(0-yieldOffset)*(1-Math.Exp(-world.Dt*4));return double.PositiveInfinity;}
+            bool threat=false;
+            foreach(int id in near)
+            {
+                var o=world.Vehicles[id];if(o==Car||!o.Hurries||o.Aside||o.Speed<1.5)continue;
+                if(TrafficVector.Dot(o.Forward,Car.Forward)<.55)continue;
+                double along=TrafficVector.Dot(o.Position-Car.Position,Car.Forward);
+                if(along>-58&&along<8&&(o.Position-Car.Position).SquareLength<58*58){threat=true;break;}
+            }
+            double targetOff=threat?-.75:0;
+            yieldOffset+=(targetOff-yieldOffset)*(1-Math.Exp(-world.Dt*(threat?3.5:2.2)));
+            if(!threat)return double.PositiveInfinity;
+            YieldingEmergency=true;
+            Car.Indicator=-1;
+            if(!changing&&CurrentLane.Right>=0&&Remaining>20&&IsSafe(world.Network.Lanes[CurrentLane.Right],true))
+                BeginChange(world.Network.Lanes[CurrentLane.Right],-1);
+            return Car.Speed>3.5?-1.8:Car.Speed>1.0?-.6:0;
+        }
         // How far from the middle of the lane they mean to drive.
         private double Aside(RoadLane l,double s)
         {
             double aside=0;
             if(Passing)aside=PassAt(passStart+s,passOffset,passRamp,passTo);
+            if(!l.IsConnector&&Math.Abs(yieldOffset)>.01)aside+=yieldOffset;
             // Everybody has a line of their own, and nobody holds it exactly.
             if(!l.IsConnector&&l.Length>50&&world.Sight!=null)
             {
@@ -123,7 +148,7 @@ namespace VectorLab.Game.Traffic
             }
             return aside;
         }
-        private void EndPass(){if(!Passing)return;double at=passBase+Car.LaneDistance;if(at>passTo+PassBack){Passing=passClaim=false;Car.Indicator=0;}else Car.Indicator=at>passTo-2==passOffset>0?-1:1;}
+        private void EndPass(){if(!Passing)return;double at=passBase+Car.LaneDistance;if(at>passTo+PassBack){Passing=passClaim=false;passOvertakeSpeed=0;Car.Indicator=0;}else Car.Indicator=at>passTo-2==passOffset>0?-1:1;}
 
         // ---- a stop on the way ----
 

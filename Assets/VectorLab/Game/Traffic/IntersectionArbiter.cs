@@ -101,7 +101,11 @@ namespace VectorLab.Game.Traffic
             foreach(var other in yielding)other.Claim=-1;
             return WaitReason.None;
         }
-        public static bool TurnsAtRed(TrafficVehicle car,RoadLane c)=>c.Turn==TurnKind.Right&&car.StoppedTime>1.4&&car.Length<7;
+        public static bool TurnsAtRed(TrafficVehicle car,RoadLane c)
+        {
+            double pause=car.Driver!=null?1.1+.5*car.Driver.Personality.Politeness:1.4;
+            return c.Turn==TurnKind.Right&&car.StoppedTime>pause&&car.Length<7;
+        }
         // One that hurries has to stop as well, and nobody on foot may be on the road or have the right to step onto it.
         private static bool Hurries(TrafficVehicle car,RoadLane c)
         {
