@@ -49,8 +49,8 @@ namespace VectorLab.Research
             new[]{(6,false),(11,false)}},town={new[]{(0,false),(1,false),(2,false),(3,false),(4,false),(5,false)}};
         public static (int Stop,bool Turned)[][] Routes=>SpatialCity.Seoul?seoul:town;
         public static readonly int[] Colours={27,22,24};
-        // The trains to the airport run fast, and there are fewer of them.
-        public static double Fast(int line)=>line==2?33:19;public static double Often(int line)=>line==2?105:48;
+        // The trains to the airport run as high-speed express trains with frequent service.
+        public static double Fast(int line)=>line==2?58:19;public static double Often(int line)=>line==2?65:48;
         // An island between two tracks; two platforms above each other, one for each direction; islands above each other, one for each line.
         public enum Form { Island, Split, Double, Triple }
         private static readonly Form[] forms={Form.Island,Form.Island,Form.Split,Form.Island,Form.Split,Form.Island,Form.Triple,Form.Split,Form.Island,Form.Split,Form.Island,Form.Island};

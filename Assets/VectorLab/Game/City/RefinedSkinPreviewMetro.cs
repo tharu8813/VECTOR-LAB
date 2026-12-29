@@ -155,6 +155,7 @@ namespace VectorLab.Research
             if(metroLife!=null)cityView.DrawPassengers(metroLife,eye,(t,c)=>wagons[t*MetroLine.Cars+c].Root.transform,Riding||Below);
             // The player throws a shadow as well.
             double a_=spatialPoseInterpolated?spatialRenderAlpha:1;var p_=foot.Before+(foot.Position-foot.Before)*a_;cityView.AddShade((Riding?carrier:transform).TransformPoint(new Vector3((float)p_.X,(float)footY,(float)p_.Z)),(Riding?carrier:transform).TransformDirection(new Vector3((float)Math.Cos(foot.Heading),0,(float)Math.Sin(foot.Heading))),(float)seatShare);cityView.CastShades(drivingCamera.transform.position);
+            if(Riding&&rideTrack!=null){rideTrack.Train(rideTrain-rideTrack.First,time,out int at,out _,out _);ear=rideTrack.Calls[at];}
             if(ear!=null)Hear(ear,time,best);
         }
         private static Mesh Lit(MapBuilder b,string name)=>Lit(b.ToMesh(),name);
