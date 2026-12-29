@@ -9,6 +9,8 @@ namespace VectorLab.Game.Traffic
     {
         // Whether the driver has thought about getting out.
         public bool Asked;
+        // On the way in it still comes over from the lane beside: those behind treat it like one who changes lanes.
+        internal bool Over;
         public int Lane;
         public double LeaveAt,BackAt,Stay,Limit=4;
         public TrafficVector[] In,Out;
@@ -125,7 +127,7 @@ namespace VectorLab.Game.Traffic
 
         // ---- a stop on the way ----
 
-        public bool Free=>Errand==null&&legs.Count==0&&!turning&&!changing&&!Passing&&wantedSide==0&&(CurrentLane.Loops||Car.Claim<0&&(!NextIsNeighbour||Keeps)&&!CurrentLane.IsConnector);
+        public bool Free=>Errand==null&&legs.Count==0&&!turning&&!changing&&!Passing&&wantedSide==0&&(CurrentLane.Loops||(Car.Claim<0||Onward>=0&&CurrentLane.Predecessors.Contains(Car.Claim))&&(!NextIsNeighbour||Keeps)&&!CurrentLane.IsConnector);
         // On the lane they were told to go to they stay beside the kerb, for whoever waits there, as long as there is room to stop.
         private bool Keeps=>FixedDestination>=0&&FixedDestination==Car.Lane&&!CurrentLane.IsConnector&&Remaining>ChangeDistance+DecisionDistance+8;
         // From now on to that lane, whatever they had in mind; -1: wherever they like.
@@ -160,6 +162,14 @@ namespace VectorLab.Game.Traffic
         {
             if(!Free||errand.Lane!=Car.Lane||errand.LeaveAt<Car.LaneDistance+Car.Speed*Car.Speed/(errand.Asked?5:3.4)+(!errand.Asked?7:Car.Speed<3.2?.6:5))return false;
             errand.Now=TrafficErrand.Phase.Ahead;Errand=errand;return true;
+        }
+        // In the middle of the change to the lane at the kerb: on to the stop from where they are, without straightening up first.
+        public bool Joins(TrafficErrand errand)
+        {
+            if(Errand!=null||!changing||turning||Passing||legs.Count>0||errand.Lane!=Car.Lane||CurrentLane.IsConnector)return false;
+            // The tail comes over last: nobody may be beside it.
+            foreach(int id in near){var o=world.Vehicles[id];if(o!=Car&&!o.Walker&&o.Lane==Car.Lane&&o.LaneDistance<Car.LaneDistance&&o.LaneDistance+o.Length*.5>Car.LaneDistance-Car.Length*.5-3-o.Speed)return false;}
+            changing=false;wantedSide=0;Car.Claim=-1;errand.Now=TrafficErrand.Phase.In;errand.At=0;errand.Over=true;Errand=errand;return true;
         }
         // From a stop in the lane itself they simply drive on, or round what stands before them. False when they have to pull out first.
         public bool SetsOff()

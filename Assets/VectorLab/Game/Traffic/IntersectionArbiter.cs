@@ -118,7 +118,10 @@ namespace VectorLab.Game.Traffic
         private static bool Long(TrafficVehicle v)=>v.Length+v.Drags>8;
         private bool Beside(RoadLane c,RoadLane o)
         {
-            if(c.Turn==TurnKind.Straight||o.Turn!=c.Turn||o==c)return false;var from=world.Network.Lanes[c.Predecessors[0]];int other=o.Predecessors[0];return from.Left==other||from.Right==other;
+            if(o==c)return false;
+            // Nor into neighbouring lanes of the same street from two sides.
+            if(c.Successors.Count>0&&o.Successors.Count>0&&(c.Turn!=TurnKind.Straight||o.Turn!=TurnKind.Straight)){var to=world.Network.Lanes[c.Successors[0]];int next=o.Successors[0];if(to.Left==next||to.Right==next)return true;}
+            if(c.Turn==TurnKind.Straight||o.Turn!=c.Turn)return false;var from=world.Network.Lanes[c.Predecessors[0]];int other=o.Predecessors[0];return from.Left==other||from.Right==other;
         }
         private static bool Conflict(RoadLane c,int other,out LaneConflict found)
         {

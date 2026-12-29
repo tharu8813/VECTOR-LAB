@@ -85,8 +85,8 @@ namespace VectorLab.Research
                 for(int i=0;i+2<list.Count;i++)if(Fits(car,lane,list,i)){var s=list[i+1];var way=lane.DirectionAt(s.S);halts.Add(new Halt{Lane=lane,Middle=((list[i].S-5.6)+(list[i+2].S+6))*.5,Stop=lane.PointAt(s.S)+way.Left*(s.Lateral+.2),Along=way,Bay=i});}
                 return halts;
             }
-            if(!Kerbed(lane))return halts;double v=car.Body.Speed;
-            for(double s=Math.Max(24,car.Body.LaneDistance+v*v/5+15);s<lane.Length-28;s+=5)
+            bool called=car.Called;if(called?!Sided(lane):!Kerbed(lane))return halts;double v=car.Body.Speed;
+            for(double s=Math.Max(24,car.Body.LaneDistance+v*v/5+15);s<lane.Length-(called?17:28);s+=called?2.5:5)
             {
                 var way=lane.DirectionAt(s);var at=lane.PointAt(s);double room=SpatialCity.Curb(at.X,at.Z,out _,out _),half=car.Body.Width*.5;if(room<half+.2||room>3.4||Claimed(car,lane.Id,s))continue;double off=-Math.Max(0,room-half-.32);
                 halts.Add(new Halt{Lane=lane,S=s,Off=off,Middle=((s-9)+(s+10))*.5,Stop=at+way.Left*off,Along=way,Bay=-1});
