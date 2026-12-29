@@ -74,7 +74,8 @@ namespace VectorLab.Research
             public double Gaze,GazeBefore;
             // Something loud: they turn their heads there for a while.
             internal TrafficVector Alarm;
-            internal double AlarmUntil=-1;
+            internal double AlarmUntil=-1,DodgeUntil=-1;
+            internal int DodgeSide;
             internal void Startle(TrafficVector at,double now){if(AlarmUntil<now){Alarm=at;AlarmUntil=now+1.4+Look%5*.3;}}
             internal double GazeWish;
             internal bool SeenLeft,SeenRight;
@@ -652,14 +653,16 @@ namespace VectorLab.Research
             if(p.Hurt!=null)wish=Lame(p,wish);
             // Nobody in the street is an athlete.
             double fast=wish.Length;if(fast>3.7&&(p.Bike==null||!p.Bike.On))wish*=3.7/fast;
-            // A body has weight: small changes of mind do not show in the walk.
-            var change=wish-p.Velocity;double most=8*Dt;if(p.Doing!=Doing.Dodge)change*=Math.Min(1,7*Dt);double c=change.Length;p.Velocity+=c>most?change*(most/c):change;
-            // Face sustained travel, not each side-step made to keep clear of another walker.
+            // A body has weight: smooth human acceleration even when dodging, instead of robotic velocity snapping.
+            bool dodge=p.Doing==Doing.Dodge;
+            var change=wish-p.Velocity;double most=(dodge?4.6:5.5)*Dt;
+            change*=Math.Min(1,(dodge?5.2:6.2)*Dt);double c=change.Length;p.Velocity+=c>most?change*(most/c):change;
+            // Face sustained travel with natural turning inertia, not instantaneous snapping.
             double v=p.Velocity.Length;
-            if(!turns||v<.12||p.Doing==Doing.Dodge)p.TravelDirection=p.Velocity;
-            else p.TravelDirection+=(p.Velocity-p.TravelDirection)*(6*Dt);
+            if(!turns||v<.12)p.TravelDirection=p.Velocity;
+            else p.TravelDirection+=(p.Velocity-p.TravelDirection)*((dodge?8.0:6.0)*Dt);
             double travel=p.TravelDirection.Length;
-            if(turns&&travel>.24)Turn(p,p.TravelDirection.Angle,TrafficMath.Clamp((travel-.15)*6,.6,4));
+            if(turns&&travel>.24)Turn(p,p.TravelDirection.Angle,TrafficMath.Clamp((travel-.15)*5.5,.6,dodge?4.6:3.8));
             p.Position+=p.Velocity*Dt;
             // Two steps to a stride, longer ones when faster.
             p.Stride+=v*Dt/FootPose.Cycle(v);
@@ -680,16 +683,21 @@ namespace VectorLab.Research
         // A car that comes at them within the next second or so: jump out of its path.
         private bool Threat(Person p,out TrafficVector away)
         {
-            away=default;if(Comes(Player,Player.Speed-reverseSpeed,p,ref away))return true;
-            foreach(var car in loose)if(Comes(car.Body,car.Body.Speed,p,ref away))return true;
+            away=default;if(Comes(Player,Player.Speed-reverseSpeed,p,World.Time,ref away))return true;
+            foreach(var car in loose)if(Comes(car.Body,car.Body.Speed,p,World.Time,ref away))return true;
             return false;
         }
-        private static bool Comes(TrafficVehicle car,double signedSpeed,Person p,ref TrafficVector away)
+        private static bool Comes(TrafficVehicle car,double signedSpeed,Person p,double now,ref TrafficVector away)
         {
             double speed=Math.Abs(signedSpeed);if(speed<2)return false;
             var way=signedSpeed<0?car.Forward*(-1):car.Forward;var d=p.Position-car.Position;double ahead=TrafficVector.Dot(d,way),side=TrafficVector.Cross(way,d);
             if(ahead<-1||ahead>speed*1.25+3||Math.Abs(side)>car.Width*.5+.7)return false;
-            away=way.Left*((side>=0?1:-1)*3.6)+way*.4;return true;
+            // Commit to one escape side briefly so the pedestrian doesn't jitter left-right if the car steers slightly.
+            if(now>p.DodgeUntil||p.DodgeSide==0)p.DodgeSide=side>=0?1:-1;
+            p.DodgeUntil=now+.65;
+            p.Startle(car.Position,now);
+            double dash=TrafficMath.Clamp(p.Pace*1.55+.55,2.0,2.65);
+            away=way.Left*(p.DodgeSide*dash)+way*.35;return true;
         }
         private bool Struck(Person p)
         {
