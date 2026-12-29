@@ -96,7 +96,7 @@ namespace VectorLab.Research
                 var l=lanes[lane];int next=-1;double least=9;
                 // Of this lane and those beside it, what leads on with the least turning.
                 foreach(int from in new[]{lane,l.Left,l.Right})if(from>=0)foreach(int to in lanes[from].Successors)
-                {double bend=l.IsConnector?0:Math.Abs(Math.IEEERemainder(lanes[to].EndDirection.Angle-l.EndDirection.Angle,2*Math.PI))+(from==lane?0:.2);if(bend<least){least=bend;next=to;}}
+                {if(lanes[to].Turn==TurnKind.UTurn)continue;double bend=l.IsConnector?0:Math.Abs(Math.IEEERemainder(lanes[to].EndDirection.Angle-l.EndDirection.Angle,2*Math.PI))+(from==lane?0:.2);if(bend<least){least=bend;next=to;}}
                 if(next<0)break;far+=l.Length;lane=next;
             }
             if(lane!=Player.Lane&&!lanes[lane].IsConnector)d.Head(lane);

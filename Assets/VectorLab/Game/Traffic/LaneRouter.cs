@@ -8,7 +8,7 @@ namespace VectorLab.Game.Traffic
     public sealed class LaneRouter
     {
         private const double LaneChangeCost=4,LeftTurnCost=4,ShortestChangeLane=60;
-        internal const double RightTurnCost=2;
+        internal const double RightTurnCost=2,UTurnCost=8;
         private readonly RoadNetwork network;
         private readonly double[] cost;
         private readonly int[] previous;
@@ -32,7 +32,7 @@ namespace VectorLab.Game.Traffic
         // mayChangeFirst is false when the car is too close to the end of its lane.
         // rights is what a right turn costs: for somebody long, who sweeps over the lane beside the exit, a good deal.
         // useHeuristic false gives plain Dijkstra, which the checks compare against.
-        public double Find(int start,int goal,List<int> route,bool mayChangeFirst=true,bool useHeuristic=true,double rights=RightTurnCost)
+        public double Find(int start,int goal,List<int> route,bool mayChangeFirst=true,bool useHeuristic=true,double rights=RightTurnCost,double uturns=UTurnCost)
         {
             run++;Expanded=0;heap.Clear();route.Clear();
             Visit(start,-1,0,goal,useHeuristic,0,true);
@@ -49,7 +49,7 @@ namespace VectorLab.Game.Traffic
                 foreach(int next in a.Successors)
                 {
                     RoadLane b=network.Lanes[next];
-                    double turn=!b.IsConnector?0:b.Turn==TurnKind.Left?LeftTurnCost:b.Turn==TurnKind.Right?rights:0;
+                    double turn=!b.IsConnector?0:b.Turn==TurnKind.UTurn?uturns:b.Turn==TurnKind.Left?LeftTurnCost:b.Turn==TurnKind.Right?rights:0;
                     Visit(next,lane,cost[lane]+b.Length/b.SpeedLimit+turn,goal,useHeuristic);
                 }
                 if(a.Length<ShortestChangeLane||lane==start&&!mayChangeFirst)continue;

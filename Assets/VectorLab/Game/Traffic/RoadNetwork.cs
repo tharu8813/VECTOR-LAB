@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace VectorLab.Game.Traffic
 {
-    public enum TurnKind { Straight, Right, Left }
+    public enum TurnKind { Straight, Right, Left, UTurn }
     public enum IntersectionControl { None, Signal, Priority, Equal }
     public enum SignalColor { Green, Yellow, Red }
 

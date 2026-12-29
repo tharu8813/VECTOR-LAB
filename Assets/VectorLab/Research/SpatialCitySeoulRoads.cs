@@ -22,13 +22,21 @@ namespace VectorLab.Research
             }
             if(!halts)return;
             int onward=l.AlongZ?up?1:3:up?0:2;bool straight=ahead.Arm[onward],left=ahead.Arm[(onward+1)%4],right=ahead.Arm[(onward+3)%4];
+            bool uturn=ahead.Arrows&&lanes>=3;
             int parts=0;if(!straight){int into=SpatialCity.Lanes(l.AlongZ?ahead.AlongX:ahead.AlongZ);parts=Math.Max(1,Math.Min(into,lanes-lanes/3));}
             double way=up?1:-1;
+            if(uturn)
+            {
+                // Korean white dashed U-turn zone marking along the inner centerline edge before the stop line.
+                double zoneEnd=(up?to:from)-way*2.5,zoneStart=zoneEnd-way*14;
+                double lo=Math.Min(zoneStart,zoneEnd),hi=Math.Max(zoneStart,zoneEnd);
+                for(double a=lo;a+1.0<=hi;a+=2.0)line(s*.28,a,a+1.0,.15,white);
+            }
             foreach(double back in new[]{7.0,19.0})for(int n=0;n<lanes;n++)
             {
                 // As the lanes of the traffic lead on.
                 bool goes=straight&&(n>0||!left||!ahead.Arrows),toLeft=left&&(straight?n==0:n<parts),toRight=right&&(straight?n==lanes-1:n>=parts||!left);
-                PaintArrow(list,l,s*wide*(n+.5),(up?to:from)-way*back,way,goes,toLeft,toRight);
+                PaintArrow(list,l,s*wide*(n+.5),(up?to:from)-way*back,way,goes,toLeft,toRight,uturn&&n==0);
             }
         }
         // A green board over the outer lanes that tells where the next crossing leads. The pictures count from the east to the left.
@@ -47,7 +55,7 @@ namespace VectorLab.Research
                 post.Boards.Add(new Board(At(half-3.5,6.95f)+way*.13f,way,Plate.Overhead,l.AlongZ?up?1:3:up?0:2,5));
             }
         }
-        private static void PaintArrow(List<RefinedDrivingTrack.Mark> list,SpatialCity.Link l,double across,double along,double way,bool goes,bool left,bool right)
+        private static void PaintArrow(List<RefinedDrivingTrack.Mark> list,SpatialCity.Link l,double across,double along,double way,bool goes,bool left,bool right,bool uturn=false)
         {
             // In the eyes of the driver: to the right and ahead; the turn is counted from ahead to the right.
             void Bar(double x,double y,double wide,double length,double turn)
@@ -55,6 +63,25 @@ namespace VectorLab.Research
                 double side=l.AlongZ?way:-way,u=l.At+across+side*x,v=along+way*y;
                 float yaw=(float)((l.AlongZ?way>0?0:180:way>0?90:270)+turn);
                 list.Add(l.AlongZ?new RefinedDrivingTrack.Mark((float)u,(float)v,(float)wide,(float)length,RefinedDrivingTrack.MarkKind.White,yaw):new RefinedDrivingTrack.Mark((float)v,(float)u,(float)wide,(float)length,RefinedDrivingTrack.MarkKind.White,yaw));
+            }
+            if(uturn)
+            {
+                // Combined Korean Left + U-turn (or pure U-turn) lane marking: rising right stem, left branch at top, U-turn arch dropping on the left.
+                double sx=left?.18:.24;
+                Bar(sx,-.65,.16,goes?3.4:2.4,0);
+                if(goes)foreach(int e in new[]{-1,1})Bar(sx+e*.21,.9,.15,.85,-e*32);
+                if(left)
+                {
+                    Bar(sx-.42,.38,.16,.92,-90);
+                    foreach(int q in new[]{-1,1})Bar(sx-.72,.38+q*.2,.15,.68,-(90+q*36));
+                }
+                // U-turn 180-degree loop arching left and pointing backward.
+                Bar(sx-.16,-.22,.15,.44,-45);
+                Bar(sx-.38,-.08,.15,.42,-90);
+                Bar(sx-.60,-.22,.15,.44,45);
+                Bar(sx-.74,-.78,.16,.95,0);
+                foreach(int e in new[]{-1,1})Bar(sx-.74+e*.20,-1.18,.15,.65,e*34);
+                return;
             }
             Bar(0,-1.1,.16,goes?3.4:1.6,0);
             if(goes)foreach(int e in new[]{-1,1})Bar(e*.21,.45,.15,.85,-e*32);

@@ -56,7 +56,7 @@ namespace VectorLab.Game.Traffic
             // A left turn that found no gap all through green may clear at yellow, when the other side stops.
             // To the right one may go at red too, after a full stop and when nobody comes (Korea, Road Traffic Act).
             bool against=signal&&color==SignalColor.Red&&(TurnsAtRed(car,c)||Hurries(car,c));if(against&&car.Hurries)gapMargin+=1.2;
-            if(!against&&(color==SignalColor.Red||color==SignalColor.Yellow&&!(c.Turn==TurnKind.Left&&car.StoppedTime>2)))return WaitReason.Signal;
+            if(!against&&(color==SignalColor.Red||color==SignalColor.Yellow&&!((c.Turn==TurnKind.Left||c.Turn==TurnKind.UTurn)&&car.StoppedTime>2)))return WaitReason.Signal;
             yielding.Clear();
             bool granted=car.GrantUntil>world.Time,courtesy=car.StoppedTime>CourtesyAfter;
             double toLine=lanes[car.Lane].Length-car.LaneDistance;

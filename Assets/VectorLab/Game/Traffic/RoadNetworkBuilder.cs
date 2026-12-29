@@ -88,6 +88,12 @@ namespace VectorLab.Game.Traffic
                             Join(network,x,incoming[from],outgoing[to],turn,entry.Priority);
                         }
                     }
+                    // Signalized intersections with protected left-turn arrows on wide roads (>= 3 lanes each way) permit U-turns from the innermost lane.
+                    if(controls[n]==IntersectionControl.Signal&&greens[n].Left>0&&incoming.Length>=DividedLanes)
+                    {
+                        RoadLane[] back=entry.B==n?entry.FromB:entry.FromA;
+                        if(back.Length>=DividedLanes)AddUTurn(network,x,incoming[0],back[Math.Min(2,back.Length-1)],entry.Priority);
+                    }
                 }
                 if(controls[n]==IntersectionControl.Signal)AddPhases(network,x,greens[n]);
             }
@@ -175,6 +181,22 @@ namespace VectorLab.Game.Traffic
             }
         }
 
+        // Smooth 180-degree semicircular U-turn from the inner lane into the 3rd opposite lane (~5.25 m turning radius on 3.5 m lanes).
+        private static void AddUTurn(RoadNetwork network,RoadIntersection x,RoadLane from,RoadLane to,int priority)
+        {
+            TrafficVector a=from.End,b=to.Start,da=from.EndDirection,db=to.StartDirection;
+            if(TrafficVector.Dot(da,db)>-.7||Math.Abs(TrafficVector.Dot(b-a,da))>.2)return;
+            TrafficVector c=(a+b)*.5,arm=a-c;double radius=arm.Length;if(radius<3)return;
+            const int steps=16;var points=new TrafficVector[steps+1];
+            for(int i=0;i<=steps;i++)
+            {
+                double t=Math.PI*i/steps;
+                points[i]=c+arm*Math.Cos(t)+da*(radius*Math.Sin(t));
+            }
+            AddConnector(network,x,from,to,points,TurnKind.UTurn,priority);
+            var u=network.Lanes[network.Lanes.Count-1];u.SpeedLimit=Math.Min(u.SpeedLimit,8.5);
+        }
+
         private static void AddConnector(RoadNetwork network,RoadIntersection x,RoadLane from,RoadLane to,TrafficVector[] points,TurnKind turn,int priority)
         {
             var lane=network.AddLane(Math.Min(from.SpeedLimit,to.SpeedLimit),points);
@@ -193,8 +215,8 @@ namespace VectorLab.Game.Traffic
             foreach(int c in x.Connectors)
             {
                 var way=network.Lanes[c].StartDirection;bool first=Math.Abs(TrafficVector.Dot(axis,way))>.7,turns=false;
-                // Where nobody comes the other way they go with the others.
-                if(green.Left>0&&network.Lanes[c].Turn==TurnKind.Left)foreach(int o in x.Connectors)turns|=TrafficVector.Dot(way,network.Lanes[o].StartDirection)<-.7;
+                // Where nobody comes the other way they go with the others. U-turns share the protected left-turn arrow phase.
+                if(green.Left>0&&(network.Lanes[c].Turn==TurnKind.Left||network.Lanes[c].Turn==TurnKind.UTurn))foreach(int o in x.Connectors)turns|=TrafficVector.Dot(way,network.Lanes[o].StartDirection)<-.7;
                 (first?turns?alongLeft:along:turns?acrossLeft:across).Connectors.Add(c);
             }
             foreach(var p in new[]{along,alongLeft,across,acrossLeft})if(p==along||p.Connectors.Count>0)x.Phases.Add(p);

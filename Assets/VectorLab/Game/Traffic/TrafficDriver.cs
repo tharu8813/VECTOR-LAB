@@ -106,6 +106,7 @@ namespace VectorLab.Game.Traffic
         }
         // Who drives a bus rather goes on to the next street than round a tight corner to the right, however long the way back is in a wide town.
         private double Rights=>Onward>=0?900:LaneRouter.RightTurnCost;
+        private double UTurns=>Onward>=0||Car.Length>7?900:LaneRouter.UTurnCost;
         private void PickDestination(bool any=false)
         {
             var lanes=world.Network.Lanes;
@@ -171,12 +172,19 @@ namespace VectorLab.Game.Traffic
             if(Passing||WishesRound){wantedSide=0;return;}
             Car.Indicator=changing?Car.Indicator:wantedSide;
             RoadLane lane=CurrentLane;
-            if(!changing&&!lane.IsConnector&&NextLane>=0&&!NextIsNeighbour&&wantedSide==0&&Remaining<45)
+            // Keep turn signals active while executing a turn or U-turn through the intersection.
+            if(lane.IsConnector)
+            {
+                Car.Indicator=lane.Turn==TurnKind.Left||lane.Turn==TurnKind.UTurn?1:lane.Turn==TurnKind.Right?-1:0;
+                wantedSide=0;return;
+            }
+            if(!changing&&NextLane>=0&&!NextIsNeighbour&&wantedSide==0)
             {
                 TurnKind turn=world.Network.Lanes[NextLane].Turn;
-                Car.Indicator=turn==TurnKind.Left?1:turn==TurnKind.Right?-1:0;
+                if(Remaining<(turn==TurnKind.UTurn?55:45))
+                    Car.Indicator=turn==TurnKind.Left||turn==TurnKind.UTurn?1:turn==TurnKind.Right?-1:0;
             }
-            if(lane.IsConnector||changing){wantedSide=0;return;}
+            if(changing){wantedSide=0;return;}
             // At fifty that is longer than many a street: the one who drives the car of the player also goes over later, while they brake for the line.
             double latest=ChangeDistance+DecisionDistance*(Alert?.4:1)+(Onward>=0?3:8);
             // The old way is at its end and they have been told to go somewhere else.
@@ -320,7 +328,8 @@ namespace VectorLab.Game.Traffic
                 RoadLane l=world.Network.Lanes[lane];bool blend=changing&&lane==Car.Lane,around=Passing&&passBase+passed<passTo+PassBack;
                 for(int i=l.SegmentAt(from);i<l.Points.Length-1;i++)
                 {
-                    double cap=Math.Min(Limit(l)*world.Caution,Math.Sqrt(Personality.LateralAcceleration*world.Caution/Math.Max(l.SegmentCurvature[i],1e-6)));
+                    double lat=l.IsConnector&&l.Turn==TurnKind.UTurn?Personality.LateralAcceleration*.85:Personality.LateralAcceleration;
+                    double cap=Math.Min(Limit(l)*world.Caution,Math.Sqrt(lat*world.Caution/Math.Max(l.SegmentCurvature[i],1e-6)));
                     double a=Math.Max(from,l.Distances[i]),b=l.Distances[i+1];if(around&&passBase+passed+a<passTo+PassBack)cap=Math.Min(cap,PassSpeed);passStart=passBase+passed;
                     AddPoint(l,i,a,offset+a-from,cap,blend);
                     if(around||!blend&&!l.IsConnector&&l.Length>50&&world.Sight!=null)for(double s=a+(around?1.3:8),step=around?1.3:8;s<b-.1&&s<a+horizon;s+=step)AddPoint(l,i,s,offset+s-from,cap,blend);
@@ -441,10 +450,12 @@ namespace VectorLab.Game.Traffic
         {
             if(CurrentLane.IsConnector||Car.NextConnector<0||Car.Claim>=0)return false;
             var options=CurrentLane.Successors;if(options.Count<2)return false;
-            int at=options.IndexOf(Car.NextConnector),pick=options[(at+1)%options.Count];if(Onward>=0&&world.Network.Lanes[pick].Turn==TurnKind.Right)return false;
+            int at=options.IndexOf(Car.NextConnector),pick=options[(at+1)%options.Count];
+            var pickTurn=world.Network.Lanes[pick].Turn;
+            if(Onward>=0&&pickTurn==TurnKind.Right||(Onward>=0||Car.Length>7)&&pickTurn==TurnKind.UTurn)return false;
             int exit=world.Network.Lanes[pick].Successors[0];
             if(exit==Destination)PickDestination();
-            if(exit==Destination||world.Router.Find(exit,Destination,scratch)==double.PositiveInfinity)return false;
+            if(exit==Destination||world.Router.Find(exit,Destination,scratch,true,true,Rights,UTurns)==double.PositiveInfinity)return false;
             route.Clear();route.Add(Car.Lane);route.Add(pick);route.AddRange(scratch);routeIndex=0;PublishNext();return true;
         }
 

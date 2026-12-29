@@ -114,7 +114,7 @@ namespace VectorLab.Research
                     int more=0;for(int k=i;k+1<lanes.Count&&more>=0;k++){var one=network.Lanes[lanes[k]];more=one.Left==lanes[k+1]||one.Right==lanes[k+1]?more+1:-1;}
                     if(more>1)to=Math.Min(to,enter+Math.Max(0,endAt-enter)/(more+1));if(more>1){Lead(l,enter,to);enter=to;continue;}
                 }
-                if(l.IsConnector){var way=l.Turn==TurnKind.Left?Turn.Left:l.Turn==TurnKind.Right?Turn.Right:Turn.Straight;if(Math.Cos(l.EndDirection.Angle-l.StartDirection.Angle)<-.7)way=Turn.Around;if(way!=Turn.Straight)turns.Add((s0,way));}
+                if(l.IsConnector){var way=l.Turn==TurnKind.UTurn?Turn.Around:l.Turn==TurnKind.Left?Turn.Left:l.Turn==TurnKind.Right?Turn.Right:Turn.Straight;if(Math.Cos(l.EndDirection.Angle-l.StartDirection.Angle)<-.7)way=Turn.Around;if(way!=Turn.Straight)turns.Add((s0,way));}
                 Add(l.PointAt(enter));for(int k=0;k<l.Points.Length;k++)if(l.Distances[k]>enter+.1&&l.Distances[k]<to-.1)Add(l.Points[k]);Add(l.PointAt(Math.Max(enter,to)));
                 time+=Math.Max(0,to-enter)/(l.SpeedLimit*.8);enter=change?Math.Min(l.Length,to+Math.Min(14,(l.Length-to)*.6)):0;
             }

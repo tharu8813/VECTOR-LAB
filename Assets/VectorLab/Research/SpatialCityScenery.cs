@@ -93,6 +93,7 @@ namespace VectorLab.Research
             public readonly List<(Vector3 A,Vector3 B,float Ra,float Rb)> Rods=new List<(Vector3,Vector3,float,float)>();
             public readonly List<Head> Heads=new List<Head>();
             public readonly List<Board> Boards=new List<Board>();
+            public readonly List<(Vector3 Center,Vector3 Way)> UTurns=new List<(Vector3,Vector3)>();
         }
         // A road sign: small ones are round, square or triangular, wide ones show the way.
         public enum Plate { Round, Square, Warning, Yield, Guide, Overhead }
@@ -304,7 +305,8 @@ namespace VectorLab.Research
                     float side=along?way:-way,half=along?hx:hz;int lanes=SpatialCity.Lanes(road);
                     float mast=side*(half+.7f),beyond=way*(c.Arm[ahead]?stop+.6f:(along?hz:hx)+(c.OnRing?.7f:.8f));var foot=P(mast,beyond,Base);var pole=Pole(foot,.13f,SignalLimit);
                     pole.Rods.Add((foot,foot+Vector3.up*6.2f,.13f,.09f));
-                    float reach=side*(half-lanes*(float)SpatialCity.Width(road)-(float)SpatialCity.Gutter+1.0f);
+                    bool uturn=c.Arrows&&lanes>=3;
+                    float reach=uturn?side*.12f:side*(half-lanes*(float)SpatialCity.Width(road)-(float)SpatialCity.Gutter+1.0f);
                     pole.Rods.Add((P(mast,beyond,5.95f),P(reach,beyond,6.1f),.07f,.05f));
                     // Over a wide road one for the inner lanes and one for the outer ones are enough.
                     for(int l=0;l<lanes;l+=lanes>2?lanes-lanes/2:1)
@@ -312,6 +314,8 @@ namespace VectorLab.Research
                         float at=side*(float)SpatialCity.Width(road)*(l+.5f);
                         heads.Add(new Head(c.Id,along,false,P(at,beyond-way*.2f,5.75f),back,c.Arrows));pole.Heads.Add(heads[heads.Count-1]);
                     }
+                    // Mount a Korean blue/white U-turn sign right beside the inner-lane signal head.
+                    if(uturn)pole.UTurns.Add((P(side*.35f,beyond-way*.18f,5.68f),back));
                 }
                 if(!c.Walkers)continue;
                 // People cross the other street on both sides of this one, looking along it.
@@ -447,13 +451,14 @@ namespace VectorLab.Research
                 if(all!=null){if(!Layered||own)all.Settled();}if(all!=null)list.Add(new Piece{Mesh=all.ToMesh(),Shares=mine});
             }
         }
-        public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox,Part.RoadSign,Part.Street,Part.GuideSign};
+        public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox,Part.RoadSign,Part.Street,Part.GuideSign,Part.Blue,Part.LineWhite,Part.Dark};
         // What a pole has of one material, moved by "shift".
         private static void DrawStand(Stand s,Part part,MapBuilder b,Vector3 shift)
         {
             if(s.Thing!=null){if(part==Part.Street)StreetThings.Draw(b,s.Thing,s.Foot+shift,s.Way);return;}
             if(part==Part.Metal)foreach(var r in s.Rods)b.Rod(r.A+shift,r.B+shift,r.Ra,r.Rb);
             if(part==Part.RoadSign||part==Part.GuideSign||part==Part.Metal)foreach(var sign in s.Boards)if(part==Part.Metal||part==Part.GuideSign==(sign.Plate==Plate.Overhead))DrawBoard(b,sign,shift,part==Part.Metal);
+            if((part==Part.Metal||part==Part.Blue||part==Part.LineWhite||part==Part.Dark)&&s.UTurns.Count>0)foreach(var u in s.UTurns)DrawUTurnSign(b,part,u.Center+shift,u.Way);
             if((part==Part.Metal||part==Part.Lamp)&&s.Lantern>=0)
             {
                 var l=lanterns[s.Lantern];var h=l.Head+shift;float x=Math.Abs(l.Way.x)>.5f?.38f:.13f,z=Math.Abs(l.Way.x)>.5f?.13f:.38f;
@@ -466,6 +471,41 @@ namespace VectorLab.Research
                 float ex=Math.Abs(across.x)*wide+Math.Abs(h.Way.x)*.1f,ez=Math.Abs(across.z)*wide+Math.Abs(h.Way.z)*.1f;
                 b.Box(c.x-ex,c.x+ex,c.y-high,c.y+high,c.z-ez,c.z+ez,true);
             }
+        }
+        // Korean regulatory U-turn sign (blue square + white 180-degree arrow + white auxiliary sub-plate) mounted on the signal gantry.
+        private static void DrawUTurnSign(MapBuilder b,Part part,Vector3 c,Vector3 way)
+        {
+            var right=-Vector3.Cross(Vector3.up,way).normalized;
+            Vector3 P(float x,float y,float z)=>c+right*x+Vector3.up*y+way*z;
+            void Rect(float x0,float x1,float y0,float y1,float z,bool back=false)
+            {
+                if(back)b.Quad(P(x0,y0,z),P(x1,y0,z),P(x1,y1,z),P(x0,y1,z),-way);
+                else b.Quad(P(x0,y0,z),P(x0,y1,z),P(x1,y1,z),P(x1,y0,z),way);
+            }
+            if(part==Part.Metal)
+            {
+                Rect(-.38f,.38f,-.38f,.38f,-.025f,true);
+                Rect(-.38f,.38f,-.68f,-.42f,-.025f,true);
+                b.Rod(P(0,.34f,-.02f),P(0,.42f,-.02f),.025f,.025f,5,false);
+                return;
+            }
+            if(part==Part.Blue){Rect(-.38f,.38f,-.38f,.38f,.005f);return;}
+            if(part==Part.Dark)
+            {
+                // Sub-plate signal-condition text bars ("좌회전시").
+                Rect(-.27f,.27f,-.52f,-.475f,.015f);
+                Rect(-.20f,.20f,-.62f,-.575f,.015f);
+                return;
+            }
+            // White inner border, 180-degree U-turn arrow, and white auxiliary plate underneath.
+            const float z=.014f;
+            Rect(-.34f,.34f,.31f,.34f,z);Rect(-.34f,.34f,-.34f,-.31f,z);Rect(-.34f,-.31f,-.31f,.31f,z);Rect(.31f,.34f,-.31f,.31f,z);
+            // Right rising stem, top arch, left descending stem, and downward arrowhead.
+            Rect(.10f,.18f,-.22f,.10f,z);
+            Rect(-.14f,.18f,.10f,.18f,z);
+            Rect(-.18f,-.10f,-.10f,.14f,z);
+            b.Quad(P(-.14f,-.24f,z),P(-.26f,-.06f,z),P(-.02f,-.06f,z),P(-.14f,-.24f,z),way);
+            Rect(-.38f,.38f,-.68f,-.42f,.006f);
         }
         // One pole alone with its foot at zero; null when it has nothing of that material.
         public static SpatialDrivingRoadPreset.SurfaceMesh CreateStand(int k,Part part)
