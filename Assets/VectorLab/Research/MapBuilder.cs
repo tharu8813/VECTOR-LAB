@@ -15,6 +15,23 @@ namespace VectorLab.Research
         private MapBuilder shapes;
         public void Shape(Vector3[] v,Vector3[] n,Vector3[] u,ushort[] t)
         {shapes??=new MapBuilder();int first=shapes.vertices.Count;shapes.vertices.AddRange(v);shapes.normals.AddRange(n);shapes.uv.AddRange(u);foreach(int i in t)shapes.triangles.Add(first+i);}
+        // A figure turned round the vertical and made larger; its pictures lie on it from the side.
+        public void Figure(SpatialCitySculpture.Skin skin,Vector3 at,float turn,float size)
+        {
+            shapes??=new MapBuilder();int first=shapes.vertices.Count;float c=(float)Math.Cos(turn),s=(float)Math.Sin(turn);Vector3 Turned(Vector3 p)=>new Vector3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);
+            for(int i=0;i<skin.Vertices.Length;i++){var p=at+Turned(skin.Vertices[i])*size;shapes.vertices.Add(p);shapes.normals.Add(Turned(skin.Normals[i]));shapes.uv.Add(new Vector3(p.x*.8f+p.z*.6f,p.y,0));}foreach(int i in skin.Triangles)shapes.triangles.Add(first+i);
+        }
+        // A bent sheet with pictures of its own, shaded smoothly and seen from one side.
+        public void Sheet(Vector3[,] p,Vector3 outward,Func<int,int,Vector3> picture)
+        {
+            shapes??=new MapBuilder();int first=shapes.vertices.Count,from=shapes.triangles.Count;shapes.Sheet(p,outward);int cols=p.GetLength(1);for(int i=0;i<p.GetLength(0);i++)for(int k=0;k<cols;k++)shapes.uv[first+i*cols+k]=picture(i,k);
+            // In a sharp crease the shading at a corner may lean away from a face beside it: there the face has a corner of its own.
+            for(int c=from;c<shapes.triangles.Count;c+=3)
+            {
+                Vector3 V(int q)=>shapes.vertices[shapes.triangles[c+q]];var face=Vector3.Cross(V(1)-V(0),V(2)-V(0));if(face.sqrMagnitude<1e-16f)continue;
+                for(int q=c;q<c+3;q++){int at=shapes.triangles[q];if(Vector3.Dot(face,shapes.normals[at])>=0)continue;shapes.vertices.Add(shapes.vertices[at]);shapes.normals.Add(face.normalized);shapes.uv.Add(shapes.uv[at]);shapes.triangles[q]=shapes.vertices.Count-1;}
+            }
+        }
         // All of the other one behind what is here already.
         public void Append(MapBuilder other)
         {

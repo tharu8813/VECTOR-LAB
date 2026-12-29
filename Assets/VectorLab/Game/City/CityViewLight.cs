@@ -26,6 +26,8 @@ namespace VectorLab.Research
                     case SpatialCityScenery.Part.Shop:k=Between(.34f,.8f,.95f);{float room=Between(.76f,.95f,1.05f);LightGuests(room);if(roomLook!=null)roomLook.SetFloat("_Glow",room);if(signLook!=null)signLook.SetFloat("_Glow",room);if(metroLook!=null)metroLook.SetFloat("_Glow",room);}break;
                     case SpatialCityScenery.Part.Sign:case SpatialCityScenery.Part.Banner:k=Between(0,.7f,.8f);break;
                     case SpatialCityScenery.Part.VenueSign:k=Between(.12f,.8f,.95f);break;
+                    case SpatialCityScenery.Part.Boards:k=Between(.24f,.62f,.72f);break;
+                    case SpatialCityScenery.Part.Rooms:k=Between(.03f,.62f,.80f);break;
                     case SpatialCityScenery.Part.Letters:k=Between(0,.95f,1.15f);break;
                     case SpatialCityScenery.Part.Office:case SpatialCityScenery.Part.Brick:case SpatialCityScenery.Part.Tile:case SpatialCityScenery.Part.Glass:case SpatialCityScenery.Part.Apartment:
                     case SpatialCityScenery.Part.OfficeTwo:case SpatialCityScenery.Part.BrickTwo:case SpatialCityScenery.Part.TileTwo:case SpatialCityScenery.Part.GlassTwo:case SpatialCityScenery.Part.ApartmentTwo:k=Between(0,1,1.8f);break;

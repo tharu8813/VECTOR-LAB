@@ -1,0 +1,3 @@
+// Draws a page of this folder as a picture: node pages.cjs <page without .html> <picture> <folder for work> [size]      needs Edge or another browser of its family in BROWSER
+const path=require('path'),{execFileSync}=require('child_process');const [page,out,work,size='2048']=process.argv.slice(2),edge=process.env.BROWSER||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+execFileSync(edge,['--headless=new','--disable-gpu','--hide-scrollbars','--force-device-scale-factor=1','--no-first-run','--disable-extensions','--disable-sync','--user-data-dir='+path.resolve(work,'profile-'+page),`--window-size=${size},${size}`,'--screenshot='+path.resolve(out),'file:///'+path.join(__dirname,page+'.html').replace(/\\/g,'/')],{stdio:'ignore',timeout:110000});

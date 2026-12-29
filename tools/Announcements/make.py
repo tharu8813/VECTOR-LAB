@@ -18,7 +18,7 @@ STOPS = [
     ("푸른숲", "Poo-reun Forest", "プルンスプ", "青林"),
     ("별마루", "Byeol-mahroo", "ピョルマル", "星峰"),
     ("한누리대", "Hahn-nooree University", "ハンヌリ大学", "韩世大学"),
-    ("서울", "Seoul Station", "ソウル", "首尔"),
+    ("서율", "Suh-yool Station", "ソユル", "瑞律"),
     ("시청", "City Hall", "市庁", "市厅"),
     ("경복궁", "Kyung-bok-goong", "キョンボックン", "景福宫"),
     ("은행나무", "Ginkgo", "ウネンナム", "银杏"),
