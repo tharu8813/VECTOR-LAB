@@ -96,6 +96,7 @@ namespace VectorLab.Research
             for(int k=0;k<SpatialCityStation.Sites.Length;k++){var s=SpatialCityStation.Sites[k];Put("Workshop",s.DX+SpatialCityStation.ShopX,s.Middle+12,s.Edge-9,s.Middle+12,.7f,SpatialCityNames.Workshop(k,true),SpatialCityNames.Workshop(k,false));Put("Fuel",s.Edge-14,s.Middle,s.Edge-10,s.Middle-9,99,SpatialCityNames.Fuel(k,true),SpatialCityNames.Fuel(k,false));}
             for(int k=0;k<SpatialCityParking.Sites.Length;k++){var s=SpatialCityParking.Sites[k];Put("Parking",s.X1-13,s.Middle,s.Edge-3,s.Middle+s.Way,2,SpatialCityNames.Parking(k,true),SpatialCityNames.Parking(k,false));}
             if(SpatialCityHill.Here){SpatialCityHill.At(SpatialCityHill.Length-2,-1.6,out double hx,out double hz,out _,out _,out _);Put("Tower",SpatialCityHill.PeakX,SpatialCityHill.PeakZ,hx,hz,99,MenuText.Get("Town.Tower",true),MenuText.Get("Town.Tower",false));}
+            foreach(var s in TaxiStands.All)Put("TaxiStand",s.Row[1].X,s.Row[1].Z,s.Wait.X,s.Wait.Z,1.5f,s.Korean,s.English);
             foreach(var s in SpatialCitySights.All)Put(s.Id,s.X,s.Z,s.GoalX,s.GoalZ,99,s.Korean,s.English);
             if(OuterLand.Here)foreach(var s in OuterLand.Sights)Put(s.Id,s.X,s.Z,s.GoalX,s.GoalZ,99,s.Korean,s.English);
             return mapSpots;
@@ -113,7 +114,7 @@ namespace VectorLab.Research
         {
             switch(id)
             {
-                case "Hospital":return MapHealth;case "Medicine":return new Color(.20f,.70f,.42f);case "Metro":return MapMetro;case "Tower":case "Terminal":case "CityHall":case "Square":case "Palace":case "Airport":case "Circuit":case "Proving":case "Village":return MapSight;case "Fuel":return UiCaution;case "Workshop":case "Garage":return UiGood;case "Parking":return new Color(.16f,.42f,.88f);
+                case "Hospital":return MapHealth;case "Medicine":return new Color(.20f,.70f,.42f);case "Metro":return MapMetro;case "Tower":case "Terminal":case "CityHall":case "Square":case "Palace":case "Airport":case "Circuit":case "Proving":case "Village":return MapSight;case "Fuel":return UiCaution;case "TaxiStand":return new Color(1,.78f,.14f);case "Workshop":case "Garage":return UiGood;case "Parking":return new Color(.16f,.42f,.88f);
                 case "Food":case "Cafe":case "Burger":case "Terrace":case "Korean":case "Rooftop":case "Machine":return MapFood;case "Flats":case "Officetel":return MapHome;
                 case "Bank":case "School":case "Middle":case "High":case "University":case "Church":return MapCivic;case "Police":return new Color(.20f,.36f,.72f);case "Fire":return new Color(.86f,.30f,.16f);case "Clothes":case "Fashion":return MapFun;default:return MapShop;
             }
@@ -122,7 +123,7 @@ namespace VectorLab.Research
         private void SpotSign(string id,float x,float y,float size,float alpha)
         {
             var c=SpotColour(id);c.a=alpha;UiBox(x-size*.5f-1.5f,y-size*.5f-1.5f,size+3,size+3,new Color(.02f,.03f,.05f,.85f*alpha),size*.5f+1.5f);UiBox(x-size*.5f,y-size*.5f,size,size,c,size*.5f);
-            var ink=new Color(1,1,1,alpha);if(id=="Tower"||id=="Terminal"||id=="CityHall"||id=="Square"||id=="Palace"||id=="Airport"||id=="Circuit"||id=="Proving"||id=="Village"||id=="Fuel"||id=="Workshop"||id=="Garage")ink=new Color(.06f,.07f,.10f,alpha);
+            var ink=new Color(1,1,1,alpha);if(id=="Tower"||id=="Terminal"||id=="CityHall"||id=="Square"||id=="Palace"||id=="Airport"||id=="Circuit"||id=="Proving"||id=="Village"||id=="Fuel"||id=="Workshop"||id=="Garage"||id=="TaxiStand")ink=new Color(.06f,.07f,.10f,alpha);
             void B(float a,float b,float w,float h,float round=0)=>UiBox(x+a*size,y+b*size,w*size,h*size,ink,round*size);
             void L(float a,float b,float e,float f,float thick=.09f)=>Stroke(new Vector2(x+a*size,y+b*size)*menuScale,new Vector2(x+e*size,y+f*size)*menuScale,thick*size*menuScale,ink);
             switch(id)
@@ -139,6 +140,7 @@ namespace VectorLab.Research
                 case "CityHall":B(-.28f,-.12f,.56f,.08f);foreach(float q in new[]{-.25f,-.09f,.07f,.19f})B(q,-.03f,.07f,.24f);B(-.30f,.22f,.60f,.07f);B(-.02f,-.32f,.04f,.20f);B(.02f,-.32f,.15f,.09f);break;
                 case "Square":B(-.28f,.18f,.56f,.09f);B(-.12f,.02f,.24f,.16f);B(-.06f,-.18f,.12f,.21f,.03f);UiBox(x-size*.055f,y-size*.31f,size*.11f,size*.11f,ink,size*.055f);break;
                 case "Fuel":UiPicture(UiIcon.Fuel,x-size*.33f,y-size*.33f,size*.66f,ink);break;case "Parking":B(-.17f,-.28f,.11f,.56f);B(-.17f,-.28f,.36f,.36f,.16f);UiBox(x-size*.07f,y-size*.18f,size*.15f,size*.16f,c,size*.07f);break;
+                case "TaxiStand":B(-.09f,-.33f,.18f,.10f,.02f);L(-.16f,-.17f,.16f,-.17f,.07f);L(-.16f,-.17f,-.23f,0,.07f);L(.16f,-.17f,.23f,0,.07f);B(-.29f,-.01f,.58f,.21f,.05f);B(-.26f,.18f,.12f,.12f,.03f);B(.14f,.18f,.12f,.12f,.03f);UiBox(x-size*.23f,y+size*.05f,size*.09f,size*.08f,c,size*.03f);UiBox(x+size*.14f,y+size*.05f,size*.09f,size*.08f,c,size*.03f);break;
                 case "Workshop":case "Garage":L(-.20f,.22f,.10f,-.08f,.13f);L(.10f,-.08f,.05f,-.24f,.10f);L(.10f,-.08f,.26f,-.03f,.10f);break;
                 case "Food":case "Korean":case "Terrace":L(-.16f,-.24f,-.16f,.27f,.07f);L(-.25f,-.26f,-.25f,-.08f,.045f);L(-.07f,-.26f,-.07f,-.08f,.045f);L(-.25f,-.07f,-.07f,-.07f,.05f);L(.15f,-.02f,.15f,.27f,.07f);B(.07f,-.29f,.17f,.30f,.08f);break;
                 case "Burger":B(-.27f,-.23f,.54f,.20f,.10f);B(-.29f,.00f,.58f,.08f,.03f);B(-.27f,.11f,.54f,.13f,.05f);break;
@@ -273,7 +275,7 @@ namespace VectorLab.Research
             // Names and keys over the map.
             UiBox(24,20,130,46,UiPanel,12);UiLabel(Scaled(40,20,270,46),menu.Text("Town"),menuCard,UiText);BelowTag(162,32,54,bigDeep);
             if(OnFoot)DrawGuideKind(BelowWide(162));
-            if(Guiding){if(bigGoalFor.X!=guide.Goal.X||bigGoalFor.Z!=guide.Goal.Z||bigGoalName==null){bigGoalFor=guide.Goal;bigGoalName=GoalName;}UiBox(w-324,20,300,58,new Color(.10f,.30f,.62f,.95f),12);DrawTurn(guide.Next,w-314,30,38,UiText);UiLabel(Scaled(w-262,24,230,28),bigGoalName,menuCard,UiText);UiLabel(Scaled(w-262,50,230,22),Far(guide.Left)+"  ·  "+Minutes(guide.Seconds),unitLeft,UiText);if(OnFoot)DrawLegs(w-324,84,300);}
+            if(Guiding){if(bigGoalFor.X!=guide.Goal.X||bigGoalFor.Z!=guide.Goal.Z||bigGoalName==null){bigGoalFor=guide.Goal;bigGoalName=GoalName;}UiBox(w-324,20,300,58,new Color(.10f,.30f,.62f,.95f),12);DrawTurn(guide.Next,w-314,30,38,UiText);var name_=menuCard.CalcSize(new GUIContent(bigGoalName)).x<=232*menuScale?menuCard:menuLabel;UiLabel(Scaled(w-262,24,236,28),Fit(bigGoalName,name_,234),name_,UiText);UiLabel(Scaled(w-262,50,230,22),Far(guide.Left)+"  ·  "+Minutes(guide.Seconds),unitLeft,UiText);if(OnFoot)DrawLegs(w-324,84,300);}
             if(bigList)DrawBigList(h);BigKeys(w,h);
             }finally{uiAlpha=keep;}
         }

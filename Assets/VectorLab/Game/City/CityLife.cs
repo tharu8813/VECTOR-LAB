@@ -196,11 +196,11 @@ namespace VectorLab.Research
             LayPeople(seed);if(!parked){LayErrands(seed);LayDays(seed);LayTrips(false);return;}var dice=new TrafficRandom(seed+200);
             foreach(var bay in SpatialCityScenery.CreateBays())
             {
-                if(dice.Next()>(SpatialCity.Seoul?.42:.58))continue;double t=dice.Next();var kind=t<.40?Kind.Saloon:t<.80?Kind.Sedan:t<.84?Kind.Taxi:Kind.Van;
+                if(dice.Next()>(SpatialCity.Seoul?.42:.58)||TaxiStands.Covers(new TrafficVector(bay.Center.x,bay.Center.z)))continue;double t=dice.Next();var kind=t<.40?Kind.Saloon:t<.80?Kind.Sedan:t<.84?Kind.Taxi:Kind.Van;
                 var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.3,.3)+way.Left*dice.Range(-.08,.14);
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
-            LayParks(seed);LayPeak(seed);LayErrands(seed);LayDays(seed);LayVisitors(seed,people);LayTrips(true);LayBuses(seed);LayServices(seed);LayOuterCars(seed);
+            LayParks(seed);LayPeak(seed);LayErrands(seed);LayStands(seed);LayDays(seed);LayVisitors(seed,people);LayTrips(true);LayBuses(seed);LayServices(seed);LayOuterCars(seed);
         }
         private double wetness;
         // Water on the streets, 0 to 1: people drive with more care and slide further.
@@ -316,12 +316,12 @@ namespace VectorLab.Research
             else if(last<11){car.Dents.Add((at,push));Knocks++;}
         }
         // Stands a car somewhere, for pictures of a crash.
-        public void Stand(int index,double x,double z,double heading)
-        {var car=Cars[index];LetGo(car);car.Velocity=default;car.Spin=0;car.Body.Speed=0;car.Body.Position=car.Before=new TrafficVector(x,z);car.Body.Heading=car.HeadingBefore=heading;}
+        public void Stand(int index,double x,double z,double heading,double speed=0)
+        {var car=Cars[index];LetGo(car);car.Velocity=default;car.Spin=0;car.Body.Speed=speed;car.Body.Position=car.Before=new TrafficVector(x,z);car.Body.Heading=car.HeadingBefore=heading;}
         private void LetGo(Car car)
         {
             Pose(car,Alpha,out var p,out double heading,out var v);
-            car.Loose=true;car.Velocity=v;car.Spin=car.Body.YawRate;car.Rest=0;World.Release(car.Body);
+            car.Fault=AtFault_(car,v.Length);car.Loose=true;car.Velocity=v;car.Spin=car.Body.YawRate;car.Rest=0;World.Release(car.Body);
             car.Body.Position=car.Before=p;car.Body.Heading=car.HeadingBefore=heading;
         }
         // Locked wheels: friction against the slide and the spin, and walls stop it.
@@ -581,7 +581,7 @@ namespace VectorLab.Research
             if(Threat(p,out var away)){p.Doing=Doing.Dodge;wish=away;}
             p.Pushed=TrafficMath.Clamp(p.Pushed-Dt,0,6);
             bool amid=goal.OnRoad||p.Doing==Doing.Dodge||OnWay(p.Position);// Who gets no further between two that stand close together goes through sideways.
-            if(amid){bool tight=Lost(p)>5;Around(Player,p,ref wish);standing.Query(p.Position,Reach_,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish,Cars[id]==p.Ride||tight&&Cars[id].Body.Speed<.1?.5:.75);foreach(int id in close)Apart(Cars[id].Body,p,ref wish,Cars[id]==p.Ride||tight&&Cars[id].Body.Speed<.1?.46:.62);}
+            if(amid){bool tight=Lost(p)>5;/* Between two that stand corner to corner the wish to keep clear of one drives them back to the other: after a while straight on, sliding along whatever they touch, sideways and with the arms in. */bool wedged=Lost(p)>12;Around(Player,p,ref wish);standing.Query(p.Position,Reach_,close);foreach(int id in close)if(!wedged||Cars[id].Body.Speed>.1)Around(Cars[id].Body,p,ref wish,Cars[id]==p.Ride||tight&&Cars[id].Body.Speed<.1?.5:.75);foreach(int id in close)if(!wedged||Cars[id].Body.Speed>.1)Apart(Cars[id].Body,p,ref wish,Cars[id]==p.Ride||tight&&Cars[id].Body.Speed<.1?.46:.62);}
             if(!goal.OnRoad&&p.Doing!=Doing.Dodge)
             {
                 // In a crowd nobody is pushed off the kerb.
@@ -604,7 +604,7 @@ namespace VectorLab.Research
                 wish=p.WalkingIntent;
             }
             else p.WalkingIntent=wish;
-            Walkers(p,wish);Elbows(p);Firm(p,goal);var moved=p.Position-p.Before;double far=moved.Length,most_=Math.Max(p.Velocity.Length,1)*Dt*1.35;if(far>most_&&far<2)p.Position=p.Before+moved*(most_/far);if(amid)standing.Query(p.Position,Reach_,close);if(amid)foreach(int id in close)Beside(Cars[id].Body,p);// Who comes along on a bicycle is seen before they are on the way into a yard.
+            Walkers(p,wish);Elbows(p);Firm(p,goal);var moved=p.Position-p.Before;double far=moved.Length,most_=Math.Max(p.Velocity.Length,1)*Dt*1.35;if(far>most_&&far<2)p.Position=p.Before+moved*(most_/far);if(amid)standing.Query(p.Position,Reach_,close);if(amid)foreach(int id in close)Beside(Cars[id].Body,p,.6,Lost(p)>12?.34:.44);// Who comes along on a bicycle is seen before they are on the way into a yard.
             Register(p,crosses||p.Doing==Doing.Dodge||OnWay(p.Position)||rolls&&OnWay(p.Position+p.Velocity*1.3),goal.Peek);
         }
         // Nobody walks through a car that stands on the crossing: along its side to the nearer end.
@@ -627,9 +627,9 @@ namespace VectorLab.Research
             if(Math.Max(ea,el)<-.3)wish+=outward*.8;
         }
         // A car that stands is as hard as a wall: whoever comes against it slides along it.
-        private static void Beside(TrafficVehicle car,Person p,double slow=.6)
+        private static void Beside(TrafficVehicle car,Person p,double slow=.6,double body=.44)
         {
-            if(car.Speed>slow)return;const double body=.44;var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-body,el=Math.Abs(l)-car.Width*.5-body;if(ea>=0||el>=0)return;
+            if(car.Speed>slow)return;var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-body,el=Math.Abs(l)-car.Width*.5-body;if(ea>=0||el>=0)return;
             var outward=el>ea?f.Left*(l>=0?1:-1):f*(a>=0?1:-1);p.Position+=outward*Math.Min(-Math.Max(ea,el),2.5*Dt);double into=TrafficVector.Dot(p.Velocity,outward);if(into<0)p.Velocity-=outward*into;
         }
         // On the way round one car nobody walks into the next.

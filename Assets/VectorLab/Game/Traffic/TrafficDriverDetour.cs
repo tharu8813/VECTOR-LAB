@@ -29,7 +29,7 @@ namespace VectorLab.Game.Traffic
         private bool FindWay(bool mayChangeFirst)
         {
             if(shut.Count>0&&world.Time>shutUntil)shut.Clear();world.Router.Shut=shut.Count>0?shut:null;
-            double cost=world.Router.Find(Car.Lane,Destination,route,mayChangeFirst,true,Rights);world.Router.Shut=null;return cost<double.PositiveInfinity;
+            if(Early)world.Router.Ahead=Math.Max(0,Remaining);double cost=world.Router.Find(Car.Lane,Destination,route,mayChangeFirst,true,Rights);world.Router.Ahead=-1;world.Router.Shut=null;return cost<double.PositiveInfinity;
         }
 
         // ---- who holds them up ----
@@ -183,25 +183,49 @@ namespace VectorLab.Game.Traffic
             legs.Clear();legs.Add(new Leg{Back=true,Length=far});legDone=legWait=wheelWait=0;turning=false;BackedOff++;return true;
         }
         // Turns in the street, in as many moves as it takes, when nobody is near who would have to brake for it.
+        // Turns back because the way they want to go lies behind them, over the middle line if need be. False when there is no room for it or somebody is near.
+        private double wishRound=-1;public bool WishesRound=>wishRound>world.Time;private bool asked;
+        public bool TurnsBack()
+        {
+            if(turning||WishesRound||!Free||CurrentLane.IsConnector||Remaining<14)return false;asked=true;double on=Car.Speed*Car.Speed/4;bool can=on<Remaining-10&&MayTurn(1.4)&&PlanTurn(CurrentLane.PointAt(Car.LaneDistance+on)+CurrentLane.DirectionAt(Car.LaneDistance+on).Left*Car.LaneOffset,CurrentLane.DirectionAt(Car.LaneDistance+on).Angle);legs.Clear();
+            if(!can){asked=false;return false;}wishRound=world.Time+9;return true;
+        }
+        // Slower, and round as soon as the way is clear.
+        private void MindWish()
+        {
+            if(wishRound<0)return;Car.Indicator=1;if(!WishesRound||!Free){wishRound=-1;asked=false;return;}if(Car.Speed<.25&&TryTurn())wishRound=-1;
+        }
+        // Nobody comes from either side who would have to brake for it.
+        private bool MayTurn(double care)
+        {
+            world.Near(Car.Position,95,wide);foreach(int id in wide)
+            {
+                var o=world.Vehicles[id];if(o==Car)continue;var to=Car.Position-o.Position;double far=to.Length;
+                // Nor beside a bus, which may pull out or swing round the corner, or anybody who is just turning in here.
+                if(o.Length>8&&far<48&&(o.Speed>.3||far<16)&&!(o.Lane==Car.Lane&&o.LaneDistance>Car.LaneDistance+18))return false;if(!o.Walker&&!o.Aside&&o.Speed>.5&&far<30&&o.Lane>=0&&world.Network.Lanes[o.Lane].IsConnector&&TrafficVector.Dot(o.Forward,to)>-2)return false;if(o.Aside)continue;if(o.Walker){if(far<9&&!o.Waiting)return false;continue;}if(o.Speed<1||TrafficVector.Dot(o.Forward,to)<far*.6)continue;if(far<(o.Speed*4.5+9)*care&&(o.Lane!=Car.Lane||o.LaneDistance>Car.LaneDistance||far<o.Speed*2.4+6))return false;
+            }
+            return true;
+        }
         private bool TryTurn()
         {
-            if(Car.Length>LongestTurner||Car.Room>0||Onward>=0||Car.Bound||world.Edge==null||CurrentLane.IsConnector||CurrentLane.Loops||changing||Passing||Errand!=null||Car.Claim>=0)return false;
-            world.Near(Car.Position,75,wide);foreach(int id in wide)
+            if(Car.Length>LongestTurner||Car.Room>0||Onward>=0||Car.Bound&&!asked||world.Edge==null||CurrentLane.IsConnector||CurrentLane.Loops||changing||Passing||Errand!=null||Car.Claim>=0)return false;
+            if(asked&&!MayTurn(1.1))return false;world.Near(Car.Position,75,wide);foreach(int id in wide)
             {
-                var o=world.Vehicles[id];if(o==Car||o.Walker||o.Speed<1||o.Aside)continue;var to=Car.Position-o.Position;double far=to.Length;if(TrafficVector.Dot(o.Forward,to)<far*.6)continue;
+                var o=world.Vehicles[id];if(asked||o==Car||o.Walker||o.Speed<1||o.Aside)continue;var to=Car.Position-o.Position;double far=to.Length;if(TrafficVector.Dot(o.Forward,to)<far*.6)continue;
                 if(far<(jam>30?o.Speed*2.5+7:o.Speed*4.5+9))return false;
             }
             if(!PlanTurn())return false;turning=true;legWait=0;Car.Claim=-1;Car.Indicator=1;return true;
         }
         private double goal;private static readonly double[] Starts={0,1.5,3,4.5,-1};
-        private bool PlanTurn()
+        private bool PlanTurn()=>PlanTurn(Car.Position,Car.Heading);
+        private bool PlanTurn(TrafficVector start,double facing)
         {
             if(!turning)goal=(CurrentLane.DirectionAt(Car.LaneDistance)*-1).Angle;
             foreach(double first in Starts)
             {
                 // Negative: with the wheel over to the right and backwards at once.
 
-                legs.Clear();legDone=wheelWait=0;var at=Car.Position;double heading=Car.Heading;if(first>0){double d=Reach(ref at,ref heading,0,true,first,.3,null);if(d<first-.3)break;legs.Add(new Leg{Back=true,Length=d});}
+                legs.Clear();legDone=wheelWait=0;var at=start;double heading=facing;if(first>0){double d=Reach(ref at,ref heading,0,true,first,.3,null);if(d<first-.3)break;legs.Add(new Leg{Back=true,Length=d});}
                 bool Round(double h)=>Off(h,goal)<.1;bool back=first<0;int idle=0;
                 for(int k=0;k<9;k++)
                 {
@@ -222,8 +246,9 @@ namespace VectorLab.Game.Traffic
         private void Settles()
         {
             turning=false;legs.Clear();Car.Indicator=0;Car.Aside=false;if(!Opposite(Car.Position,Car.Heading,out var l,out double s))return;
-            shut.Clear();for(int id=Car.Lane;id>=0;id=world.Network.Lanes[id].Left)shut.Add(id);for(int id=world.Network.Lanes[Car.Lane].Right;id>=0;id=world.Network.Lanes[id].Right)shut.Add(id);shutUntil=world.Time+150;
-            if(shut.Contains(Destination)&&FixedDestination!=Destination)Destination=-1;Car.Claim=Car.NextConnector=-1;Car.Lane=l.Id;Car.LaneDistance=l.Project(Car.Position,s,8,out double lateral);Car.LaneOffset=lateral;
+            bool wished=asked;asked=false;shut.Clear();for(int id=Car.Lane;id>=0;id=world.Network.Lanes[id].Left)shut.Add(id);for(int id=world.Network.Lanes[Car.Lane].Right;id>=0;id=world.Network.Lanes[id].Right)shut.Add(id);shutUntil=world.Time+150;
+            // It was no shut street that turned them round.
+            if(wished)shut.Clear();if(shut.Contains(Destination)&&FixedDestination!=Destination)Destination=-1;Car.Claim=Car.NextConnector=-1;Car.Lane=l.Id;Car.LaneDistance=l.Project(Car.Position,s,8,out double lateral);Car.LaneOffset=lateral;
             changing=true;changeStart=Car.LaneDistance;changeLength=Math.Max(6,Math.Abs(lateral)*4);changeOffset=lateral;blocked=jam=0;blocker=null;Turned++;Plan(false);
         }
         // True while they reverse or turn; nothing else counts then.
@@ -235,7 +260,7 @@ namespace VectorLab.Game.Traffic
                 if(Off(Car.Heading,goal)<.45&&Opposite(Car.Position,Car.Heading,out _,out _)){Settles();return false;}
                 legWait+=dt;Car.Control=Pedals(-1);Car.Control.Back=Car.Backs;Car.Control.Steer=0;if(Car.Speed>.05)return true;if(((long)(world.Time/dt)+Car.Id)%12==0)PlanTurn();
                 // No way round after all: back into the lane, and wait.
-                if(legs.Count==0&&legWait>9){turning=false;Car.Aside=false;nextTurn=world.Time+8;}return true;
+                if(legs.Count==0&&legWait>9){turning=asked=false;Car.Aside=false;nextTurn=world.Time+8;}return true;
             }
             var g=legs[0];double left=g.Length-legDone,angle=g.Steer*Car.MaxSteer*.96;bool wheel=legDone<.05&&Car.Speed<.1&&Math.Abs(Car.SteerAngle-angle)>.07&&wheelWait<.9;if(wheel)wheelWait+=dt;
             // Looks where it goes: whoever comes into the way is waited for, and what stands there ends the move.

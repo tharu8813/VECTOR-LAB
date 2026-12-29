@@ -458,6 +458,7 @@ namespace VectorLab.Game.Menu
             {"Town.Garage",new[]{"카센터","Garage"}},{"Town.Terrace",new[]{"테라스 식당","Terrace restaurant"}},{"Town.Korean",new[]{"한옥 식당","Korean restaurant"}},{"Town.Fashion",new[]{"2층 옷 가게","Fashion store"}},{"Town.Rooftop",new[]{"옥상 카페","Rooftop cafe"}},
             {"Town.Airport",new[]{"인만공항","Inman airport"}},{"Town.Circuit",new[]{"레이싱 서킷","Racing circuit"}},{"Town.Proving",new[]{"주행·충돌 시험장","Proving ground"}},{"Town.Village",new[]{"시골 마을","Village"}},
             {"Town.Tower",new[]{"한산타워","Hansan Tower"}},{"Town.Terminal",new[]{"서율역","Seoyul Station"}},{"Town.CityHall",new[]{"서율시청","City Hall"}},{"Town.Square",new[]{"광화문광장","Gwanghwamun Square"}},{"Town.Palace",new[]{"경복궁","Gyeongbokgung Palace"}},
+            {"Town.TaxiStand",new[]{"택시 승강장","Taxi stand"}},
             {"Town.Machine",new[]{"음료 자판기","Drinks machine"}},
             {"Guide.There",new[]{"목적지에 도착했습니다","You have arrived"}},
             {"Guide.None",new[]{"그곳까지 가는 길이 없습니다","There is no way there"}},

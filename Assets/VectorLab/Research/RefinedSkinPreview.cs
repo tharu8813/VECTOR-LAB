@@ -1105,7 +1105,7 @@ namespace VectorLab.Research
                     else if(FeedbackPermitted){StopVirtualFeedback("Switch virtual backend");virtualFeedbackRequested=true;}
                 }
                 SampleGamepad();
-                if(KeyPressed(DriveKey.Reset)){AskReset();return;}
+                if(!ShopUiOpen&&KeyPressed(DriveKey.Reset)){AskReset();return;}
                 if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F5)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();return;}
                 if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F6)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
                 if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F12)&&spatialPhysicalPowertrain){ToggleSpatialOption(5);return;}
@@ -1122,7 +1122,9 @@ namespace VectorLab.Research
                             gearRequest.Request(i);
                 }
                 if(spatialSession!=null&&!OnFoot&&KeyPressed(DriveKey.ParkingBrake)){spatialParkingBrake=!spatialParkingBrake;handBrake.Reset();}
-                FrameMarkers.Took("keys");ReadControls();FrameMarkers.Took("controls");UpdateFoot();StepAutopilot();FrameMarkers.Took("foot");
+                FrameMarkers.Took("keys");ReadControls();FrameMarkers.Took("controls");bool counter=ShopUiOpen;UpdateFoot();StepAutopilot();FrameMarkers.Took("foot");
+                // At a till the keys belong to it: T chooses to take the food away there, and is not the way to the next map.
+                if(counter||ShopUiOpen)goto drive;
                 if(!OnFoot&&KeyPressed(DriveKey.Drift))ToggleDriftMode();
                 if(spatialDrivingMode&&KeyPressed(DriveKey.Map)){AskNextMap();return;}
                 if(spatialDrivingMode&&KeyPressed(DriveKey.TimeOfDay))SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));

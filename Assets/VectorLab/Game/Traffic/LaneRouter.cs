@@ -13,15 +13,18 @@ namespace VectorLab.Game.Traffic
         private readonly double[] cost;
         private readonly int[] previous;
         private readonly int[] stamp;
-        private readonly bool[] closed;
+        private readonly bool[] closed,first;
         private readonly List<(double Priority,int Lane)> heap=new List<(double,int)>();
         private int run;
         // Lanes that somebody has found shut lately, and what it costs to go there all the same.
         public List<int> Shut;private const double ShutCost=240;
+        // For somebody who has to be somewhere: metres left on the first lane. Then every change of lane needs its piece of street, and a way
+        // that asks for three of them before the next crossing is passed over for one that can be driven. Negative: not asked.
+        public double Ahead=-1;private readonly int[] over;private const double ChangeRoom=36,ChangeRest=22,TooManyCost=24;
         public LaneRouter(RoadNetwork network)
         {
             this.network=network;int n=network.Lanes.Count;
-            cost=new double[n];previous=new int[n];stamp=new int[n];closed=new bool[n];
+            cost=new double[n];previous=new int[n];stamp=new int[n];closed=new bool[n];over=new int[n];first=new bool[n];
         }
         public int Expanded{get;private set;}
 
@@ -32,7 +35,7 @@ namespace VectorLab.Game.Traffic
         public double Find(int start,int goal,List<int> route,bool mayChangeFirst=true,bool useHeuristic=true,double rights=RightTurnCost)
         {
             run++;Expanded=0;heap.Clear();route.Clear();
-            Visit(start,-1,0,goal,useHeuristic);
+            Visit(start,-1,0,goal,useHeuristic,0,true);
             while(heap.Count>0)
             {
                 int lane=Pop();if(closed[lane])continue;
@@ -50,17 +53,18 @@ namespace VectorLab.Game.Traffic
                     Visit(next,lane,cost[lane]+b.Length/b.SpeedLimit+turn,goal,useHeuristic);
                 }
                 if(a.Length<ShortestChangeLane||lane==start&&!mayChangeFirst)continue;
-                if(a.Left>=0)Visit(a.Left,lane,cost[lane]+LaneChangeCost,goal,useHeuristic);
-                if(a.Right>=0)Visit(a.Right,lane,cost[lane]+LaneChangeCost,goal,useHeuristic);
+                double change=LaneChangeCost;int overs=over[lane]+1;if(Ahead>=0&&overs>((first[lane]?Ahead:a.Length)-ChangeRest)/ChangeRoom)change+=TooManyCost;
+                if(a.Left>=0)Visit(a.Left,lane,cost[lane]+change,goal,useHeuristic,overs,first[lane]);
+                if(a.Right>=0)Visit(a.Right,lane,cost[lane]+change,goal,useHeuristic,overs,first[lane]);
             }
             return double.PositiveInfinity;
         }
 
-        private void Visit(int lane,int from,double g,int goal,bool useHeuristic)
+        private void Visit(int lane,int from,double g,int goal,bool useHeuristic,int overs=0,bool begins=false)
         {
             if(stamp[lane]!=run){stamp[lane]=run;closed[lane]=false;cost[lane]=double.PositiveInfinity;}
             if(Shut!=null&&from>=0&&Shut.Contains(lane))g+=ShutCost;if(closed[lane]||g>=cost[lane])return;
-            cost[lane]=g;previous[lane]=from;
+            cost[lane]=g;previous[lane]=from;over[lane]=overs;first[lane]=begins;
             double h=useHeuristic?(network.Lanes[goal].End-network.Lanes[lane].End).Length/network.TopSpeedLimit:0;
             Push(g+h,lane);
         }

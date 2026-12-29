@@ -13,15 +13,17 @@ namespace VectorLab.Research
         private const float FarRider=32,DropRider=52;
         // The inside of one kind of car as meshes.
         private sealed class Inside{public TownCabin Shape;public Mesh Shell,Door,Lining,DoorLining,Seats,Wheel;public int[] ShellLooks,DoorLooks;
+            // The same with the door of the rear seat cut out, made when it first opens.
+            public Mesh RearShell,RearDoor,RearLining,RearDoorLining;public int[] RearShellLooks,RearDoorLooks;
             // Bonnet and boot, and what lies under each.
             public TownLids Lids;public readonly Mesh[] Lid=new Mesh[2],LidLining=new Mesh[2],Under=new Mesh[2];public readonly int[][] LidLooks=new int[2][];public readonly Material[][] UnderLooks=new Material[2][];}
         private sealed class Riding
         {
             public GameObject Root;
             public Transform Leaf,Wheel;
-            public MeshRenderer Door,Lining;
+            public MeshRenderer Door,Lining,Back,BackLining;public Transform BackLeaf;public bool BackOpen;
             public DrawnPerson Driver,Beside,Fare;
-            public int FareLook,DriverLook;
+            public int FareLook,FareFigure,DriverLook;
             public readonly WheelHands Hands=new WheelHands();
             public readonly LidDrawn[] Lids=new LidDrawn[2];public bool LidsOpen;
             public bool Open,Fresh;
@@ -54,8 +56,8 @@ namespace VectorLab.Research
         // Apart from the question above, which is asked for every car in every picture.
         private static System.Threading.Tasks.Task<(TownLids Lids,TownCabin Cabin)> Cut(DrawnCar d)
         {
-            var body=d.Body.Shapes[0];var seat=TownFleet.Seat(d.Body.Hubs==null?TownFleet.Saloon:d.Car.Model);var kind=TownFleet.Models[d.Car.Model];int cylinders=kind.Spec.Cylinders;bool behind=kind.EngineBehind;
-            return System.Threading.Tasks.Task.Run(()=>{var lids=TownLids.Of(body,seat,cylinders,behind);return (lids,TownCabin.Of(lids.Shell,seat,null,body));});
+            var body=d.Body.Shapes[0];var seat=TownFleet.Seat(d.Body.Hubs==null?TownFleet.Saloon:d.Car.Model);var kind=TownFleet.Models[d.Car.Model];int cylinders=kind.Spec.Cylinders;bool behind=kind.EngineBehind,guests=CityLife.TakesGuests(d.Car.Model);
+            return System.Threading.Tasks.Task.Run(()=>{var lids=TownLids.Of(body,seat,cylinders,behind);var cabin=TownCabin.Of(lids.Shell,seat,null,body);if(guests)cabin.CutRear(body);return (lids,cabin);});
         }
         // Nothing until its parts are cut; the car keeps its dark windows that long.
         private Inside InsideOf(DrawnCar d)
@@ -102,16 +104,17 @@ namespace VectorLab.Research
             // Inside a crushed body the lining no longer fits.
             bool whole=d.Bent==null;if(r.Lining.enabled!=whole)r.Lining.enabled=whole;
             var out_=car.Out;double t=out_==null?0:out_.Boarding<0?-1:out_.BoardingBefore<0?out_.Boarding:out_.BoardingBefore+(out_.Boarding-out_.BoardingBefore)*alpha;
-            float swing=t>0&&whole?CarBoarding.Door(t):0;bool lids=whole&&(car.Lid[0]>0||car.Lid[1]>0||car.LidBefore[0]>0||car.LidBefore[1]>0),open=swing>.002f||lids;
-            if(open!=r.Open||d.Glazed!=d.Lit+100*d.Changes)
+            var guest=car.Fare?.Who??car.Guest;double aboard=guest!=null&&guest.Doing==CityLife.Doing.Aboard?guest.BoardingBefore+(guest.Boarding-guest.BoardingBefore)*alpha:0;float back_=aboard>0&&whole&&inside.Shape.RearDoor!=null?CarBoarding.Door(aboard):0;bool rear=back_>.002f;if(rear&&inside.RearShell==null)MakeRear(inside);
+            float swing=t>0&&whole?CarBoarding.Door(t):0;bool lids=whole&&(car.Lid[0]>0||car.Lid[1]>0||car.LidBefore[0]>0||car.LidBefore[1]>0),open=swing>.002f||lids||rear;
+            if(open!=r.Open||rear!=r.BackOpen||d.Glazed!=d.Lit+100*d.Changes)
             {
-                r.Open=open;d.Glazed=d.Lit+100*d.Changes;r.Door.enabled=open;
-                if(open){d.Filter.sharedMesh=inside.Shell;d.Renderer.sharedMaterials=Panes(inside.ShellLooks,d);r.Door.sharedMaterials=Panes(inside.DoorLooks,d);}
+                r.Open=open;if(rear!=r.BackOpen)Backs(d,r,inside,rear);d.Glazed=d.Lit+100*d.Changes;r.Door.enabled=open;
+                if(open){d.Filter.sharedMesh=rear?inside.RearShell:inside.Shell;d.Renderer.sharedMaterials=Panes(rear?inside.RearShellLooks:inside.ShellLooks,d);if(rear)r.Back.sharedMaterials=Panes(inside.RearDoorLooks,d);r.Door.sharedMaterials=Panes(inside.DoorLooks,d);}
                 else{d.Filter.sharedMesh=whole?d.Body.Meshes[0]:d.Bent;d.Renderer.sharedMaterials=Panes(d.Body.Looks[0],d);}
                 Lids(d,r,inside,open);
             }
             if(open)TurnLids(d,r,inside,alpha);
-            r.Leaf.localRotation=Quaternion.Euler(0,swing*Mathf.Rad2Deg,0);
+            r.Leaf.localRotation=Quaternion.Euler(0,swing*Mathf.Rad2Deg,0);if(rear)r.BackLeaf.localRotation=Quaternion.Euler(0,-back_*Mathf.Rad2Deg,0);
             float turned=d.Steer*CarView.SteeringRatio;if(car.Rig!=null)turned=car.Rig.Session.Steering*CarView.SteeringRatio;r.Turned=Mathf.Lerp(r.Turned,turned,1-Mathf.Exp(-10*step));
             r.Wheel.localRotation=Quaternion.AngleAxis(-r.Turned,CarModel.SteeringColumn);
             bool there=car.Manned&&t>=0;See(r.Driver,there);See(r.Beside,!car.Owned&&car.Company);
@@ -141,20 +144,20 @@ namespace VectorLab.Research
                     ArmRoom.Of(r.Beside.Look).Keep(turns,pelvis);Telephone(r.Beside,who%3==0?TownPeople.Kind.Text:TownPeople.Kind.Idle,true);ShowPhone(r.Beside,pelvis);Place(r.Beside,new Vector3(.74f-shift.x,shift.y,shift.z),pelvis,level);
                 }
             }
-            var passenger=car.Fare?.Who;
+            var passenger=guest;
             if(passenger==null||passenger.Doing!=CityLife.Doing.Aboard)Drop(ref r.Fare);
             else
             {
-                if(r.Fare!=null&&r.FareLook!=passenger.Look)Drop(ref r.Fare);
+                if(r.Fare!=null&&(r.FareLook!=passenger.Look||r.FareFigure!=passenger.Figure))Drop(ref r.Fare);
                 if(r.Fare==null)
                 {
-                    r.Fare=Seated(passenger.Look,r);r.FareLook=passenger.Look;
+                    r.Fare=Seated(passenger.Look,r,null,passenger.Figure);r.FareLook=passenger.Look;r.FareFigure=passenger.Figure;
                     // Mirror the boarding pose for the kerb side.
                     var scale=r.Fare.Root.transform.localScale;scale.x=-scale.x;r.Fare.Root.transform.localScale=scale;
                 }
                 var shift=inside.Shape.Shift;
                 double phase=passenger.BoardingBefore+(passenger.Boarding-passenger.BoardingBefore)*alpha;
-                WayOf(passenger.Look).Pose(phase,0,clock,-shift.y,turns,out var pelvis,default,default,passenger.Leaving?0:1);
+                WayOf(passenger.Look,passenger.Figure).Pose(phase,0,clock,-shift.y,turns,out var pelvis,default,default,passenger.Leaving?0:1);
                 if(phase<=0)
                 {
                     figures.Pose(r.Fare.Look,0,0,clock,0,rest,out _,TownPeople.Kind.Idle,false,1);
@@ -165,15 +168,26 @@ namespace VectorLab.Research
             }
             r.Fresh=false;
         }
-        private void Shut(DrawnCar d){d.Riding.Open=false;d.Riding.Door.enabled=false;foreach(var l in d.Riding.Lids)l?.Root.gameObject.SetActive(false);d.Level=-1;}
-        private static void Drop(ref DrawnPerson who){if(who==null)return;UnityEngine.Object.Destroy(who.Root);who=null;}
-        private DrawnPerson Seated(int look,Riding r,CityLife.Unit crew=null)
+        private void MakeRear(Inside i){var c=i.Shape;i.RearShell=Build(c.RearShell,out i.RearShellLooks);i.RearDoor=Build(c.RearDoor,out i.RearDoorLooks);i.RearLining=Wide(c.RearLining);i.RearDoorLining=Wide(c.RearDoorLining);}
+        // The door of the rear seat comes off the shell, or is part of it again.
+        private void Backs(DrawnCar d,Riding r,Inside inside,bool open)
         {
-            var who=Show(new CityLife.Person{Look=look,Even=true,Crew=crew});who.Root.transform.SetParent(r.Root.transform,false);who.Renderer.shadowCastingMode=ShadowCastingMode.Off;who.Root.name="Rider";r.Fresh=true;return who;
+            r.BackOpen=open;if(r.BackLeaf==null)
+            {
+                if(!open)return;r.BackLeaf=new GameObject("Rear door").transform;r.BackLeaf.SetParent(r.Root.transform,false);r.BackLeaf.localPosition=inside.Shape.RearHinge;r.Back=Item("Skin",r.BackLeaf,inside.RearDoor,Panes(inside.RearDoorLooks,d));r.Back.transform.localPosition=inside.Shape.RearHinge*-1;
+                r.BackLining=Item("Lining",r.BackLeaf,inside.RearDoorLining,new[]{lining});r.BackLining.transform.localPosition=inside.Shape.RearHinge*-1;r.BackLining.shadowCastingMode=ShadowCastingMode.Off;
+            }
+            if(r.BackLeaf.gameObject.activeSelf!=open)r.BackLeaf.gameObject.SetActive(open);r.Lining.GetComponent<MeshFilter>().sharedMesh=open?inside.RearLining:inside.Lining;
         }
-        private CarBoarding WayOf(int look)
+        private void Shut(DrawnCar d){d.Riding.Open=false;if(d.Riding.BackOpen){d.Riding.BackOpen=false;d.Riding.BackLeaf.gameObject.SetActive(false);if(insides.TryGetValue(d.Body,out var i)&&i!=null)d.Riding.Lining.GetComponent<MeshFilter>().sharedMesh=i.Lining;}d.Riding.Door.enabled=false;foreach(var l in d.Riding.Lids)l?.Root.gameObject.SetActive(false);d.Level=-1;}
+        private static void Drop(ref DrawnPerson who){if(who==null)return;UnityEngine.Object.Destroy(who.Root);who=null;}
+        private DrawnPerson Seated(int look,Riding r,CityLife.Unit crew=null,int figure=-1)
         {
-            int number=Number(look);if(!ways.TryGetValue(number,out var way))ways.Add(number,way=new CarBoarding(figures,figures.People[number],playersCar.Panels[2]));return way;
+            var who=Show(new CityLife.Person{Look=look,Even=true,Crew=crew,Figure=figure});who.Root.transform.SetParent(r.Root.transform,false);who.Renderer.shadowCastingMode=ShadowCastingMode.Off;who.Root.name="Rider";r.Fresh=true;return who;
+        }
+        private CarBoarding WayOf(int look,int figure=-1)
+        {
+            int number=figure>=0?figure%figures.People.Length:Number(look);if(!ways.TryGetValue(number,out var way))ways.Add(number,way=new CarBoarding(figures,figures.People[number],playersCar.Panels[2]));return way;
         }
         private void Place(DrawnPerson who,Vector3 at,Vector3 pelvis,int level)
         {
