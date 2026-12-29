@@ -301,7 +301,14 @@ namespace VectorLab.Research
             foreach(float s in new[]{-6.5f,-2.5f})foreach(float e in new[]{-1f,1f})bars.Add((new Vector3(px+s+e*.05f,Base,z0+10+e),new Vector3(px+s,Base+2.3f,z0+10),.05f,.05f,Part.RoofRed,6));
             bars.Add((new Vector3(px-6.6f,Base+2.3f,z0+10),new Vector3(px-2.4f,Base+2.3f,z0+10),.05f,.05f,Part.RoofRed,6));
             foreach(float s in new[]{-5.4f,-3.6f}){foreach(float e in new[]{-.2f,.2f})bars.Add((new Vector3(px+s+e,Base+2.3f,z0+10),new Vector3(px+s+e,Base+.5f,z0+10),.012f,.012f,Part.Metal,4));bits.Add((new Vector3(px+s,Base+.48f,z0+10),new Vector3(.5f,.04f,.2f),Part.Dark));}
-            Slab(px+3,px+4.2f,0,1.7f,z0+8,z0+9.2f,Part.RoofGreen,true);bars.Add((new Vector3(px+3.6f,Base+1.7f,z0+9.2f),new Vector3(px+3.6f,Base+.2f,z0+13),.32f,.32f,Part.RoofRed,8));
+            // The tower of the slide: a floor on posts under a small roof, steps up on one side and a trough down on the other.
+            {
+                float a=px+3,c=px+4.2f,n=z0+8,f=z0+9.2f,m=px+3.6f;poles.Add(new StaticBoxContact(new Vector3(a,-.5f,n),new Vector3(c,Base+1.7f,f)));foreach(float x in new[]{a+.05f,c-.05f})foreach(float z in new[]{n+.05f,f-.05f})bars.Add((new Vector3(x,Base,z),new Vector3(x,Base+3,z),.05f,.05f,Part.LineYellow,8));
+                Slab(a,c,1.6f,1.7f,n,f,Part.Wood,false);hips.Add((a-.25f,c+.25f,n-.25f,f+.25f,Base+3,.7f,Part.RoofRed));foreach(float x in new[]{a+.03f,c-.03f})Slab(x-.025f,x+.025f,1.85f,2.4f,n+.1f,f-.1f,Part.Panel,false);
+                foreach(float x in new[]{m-.32f,m+.32f}){bars.Add((new Vector3(x,Base,n-.75f),new Vector3(x,Base+2.3f,n),.028f,.028f,Part.Metal,6));bars.Add((new Vector3(x+(x<m?-.03f:.03f),Base+1.86f,f),new Vector3(x+(x<m?-.03f:.03f),Base+.42f,z0+12.6f),.05f,.05f,Part.Red,6));bars.Add((new Vector3(x+(x<m?-.03f:.03f),Base+.42f,z0+12.6f),new Vector3(x+(x<m?-.03f:.03f),Base+.38f,z0+13.2f),.05f,.05f,Part.Red,6));bars.Add((new Vector3(x,Base,z0+12.6f),new Vector3(x,Base+.4f,z0+12.6f),.03f,.03f,Part.Metal,6));}
+                for(int k=1;k<6;k++)bars.Add((new Vector3(m-.32f,Base+k*.29f,n-.75f+k*.095f),new Vector3(m+.32f,Base+k*.29f,n-.75f+k*.095f),.022f,.022f,Part.Metal,6));
+                Vector3 V(float x,float y,float z)=>new Vector3(x,Base+y,z);foreach(var (t0,y0,t1,y1) in new[]{(f,1.7f,z0+12.6f,.28f),(z0+12.6f,.28f,z0+13.2f,.24f)})foreach(var way in new[]{Vector3.up,Vector3.down})slopes.Add((V(m-.32f,y0,t0),V(m+.32f,y0,t0),V(m+.32f,y1,t1),V(m-.32f,y1,t1),way,Part.Panel));
+            }
             for(int k=0;k<90;k++)
             {
                 float x=dice.Range(x0+1,x1-1),z=dice.Range(z0+1,z1-1);if(Math.Abs(z-mz)<3||Math.Abs(x-px)<11&&z<mz||Math.Abs(x-px)<6&&z>mz)continue;

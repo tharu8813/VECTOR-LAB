@@ -53,6 +53,27 @@ namespace VectorLab
             Debug.Log(F($"VECTOR LAB CENTRE PASS | {centre:P0} of its houses have sixteen floors, {old:P0} in the old town"));
         });
         // Up to the throne and into the halls on foot: every step of the way has a floor that one can climb and nothing in it.
+        // The courts of the estates and what stands in the parks: inside their blocks, in nobody's way, and every door leads out.
+        public static void Yards()=>InSeoul(()=>
+        {
+            var field=SpatialCityScenery.CreateField();var yard=SpatialCityScenery.Yard;const float ground=(float)SpatialCity.CurbHeight;Require(yard.Count>120,F($"Only {yard.Count} things in the courts"));
+            foreach(string what in new[]{"playset","shelter","trainer","bicycles","bins","rider","flowers"})Require(yard.Any(y=>y.What==what),"No "+what+" anywhere");
+            foreach(var y in yard)
+            {
+                var b=SpatialCity.BlockAt((y.X0+y.X1)*.5,(y.Z0+y.Z1)*.5);Require(b!=null&&y.X0>b.X0+b.Walk&&y.X1<b.X1-b.Walk&&y.Z0>b.Z0+b.Walk&&y.Z1<b.Z1-b.Walk,F($"{y.What} at {y.X0:F1}/{y.Z0:F1} stands outside its block"));
+                // Its own solid is the only one there.
+                Near(field,(y.X0+y.X1)*.5,(y.Z0+y.Z1)*.5);foreach(var c in near)
+                {
+                    if(!(c.Max.x>y.X0+.01&&c.Min.x<y.X1-.01&&c.Max.z>y.Z0+.01&&c.Min.z<y.Z1-.01&&c.Max.y>ground+.02))continue;
+                    Require(yard.Any(o=>Math.Abs(o.X0-c.Min.x)<.02&&Math.Abs(o.X1-c.Max.x)<.02&&Math.Abs(o.Z0-c.Min.z)<.02&&Math.Abs(o.Z1-c.Max.z)<.02),F($"{y.What} at {y.X0:F1}/{y.Z0:F1} stands in {c.Min}..{c.Max}"));
+                }
+            }
+            Debug.Log(F($"VECTOR LAB YARDS | {SpatialCityScenery.Doorways.Count} doors; ")+string.Join(", ",yard.GroupBy(y=>y.What).Select(g=>g.Key+" "+g.Count()+F($" (first {g.First().X0:F0}/{g.First().Z0:F0}, last {g.Last().X0:F0}/{g.Last().Z0:F0})"))));Debug.Log(F($"VECTOR LAB YARDS | {SpatialCityScenery.Bills.Count} posters: ")+string.Join(" ",SpatialCityScenery.Bills.Take(14).Select(b=>F($"{b.At.x:F0}/{b.At.y:F0}/{b.At.z:F0} to {b.Way.x:F0}/{b.Way.z:F0};"))));Require(SpatialCityScenery.Doorways.Count>40,"Doors of the estates");
+            foreach(var d in SpatialCityScenery.Doorways)for(double way=1.1;way<Math.Min(d.Long,8);way+=.2)
+            {
+                Near(field,d.X,d.Z+d.Out*way);foreach(var c in near)Require(!(c.Max.x>d.X-.35&&c.Min.x<d.X+.35&&c.Max.z>d.Z+d.Out*way-.3&&c.Min.z<d.Z+d.Out*way+.3&&c.Max.y>ground+.32&&c.Min.y<ground+1.75),F($"The door at {d.X:F1}/{d.Z:F1} is blocked by {c.Min}..{c.Max}"));
+            }
+        });
         public static void Landmarks()=>InSeoul(()=>
         {
             var places=SpatialCity.Blocks.Where(b=>b.Use==SpatialCity.District.Landmark).ToArray();var palace=places.Single(b=>b.Z1>300);var station=places.Single(b=>b.Z0<-300);var hall=places.Single(b=>b.I0==24&&b.Z0>-300&&b.Z1<300);var field=SpatialCityScenery.CreateField();const float ground=SpatialCityScenery.Base;
