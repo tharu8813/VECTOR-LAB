@@ -7,10 +7,10 @@ namespace VectorLab.Research
     // What people have built out there, and the trees.
     public static partial class SpatialCityScenery
     {
-        private static void OuterPlaces(){outerTrees.Clear();outerRows.Clear();LayVillages();AirportThings();CoastThings();ReservoirThings();OuterTrees();OuterFoil();}
+        private static void OuterPlaces(){outerTrees.Clear();outerRows.Clear();LayVillages();AirportThings();CoastThings();ReservoirThings();MotorsportThings();OuterTrees();OuterFoil();}
         private static void OuterDraw(OuterBuild on)
         {
-            DrawVillages(on);DrawAirport(on);DrawCoast(on);DrawReservoir(on);
+            DrawVillages(on);DrawAirport(on);DrawCoast(on);DrawReservoir(on);DrawMotorsport(on);
             // The bare bank round the reservoir.
             {
                 const int cuts=96;Vector3 B(int k,double r){double a=k*2*Math.PI/cuts,x=OuterLand.PondX+r*Math.Cos(a),z=OuterLand.PondZ+r*Math.Sin(a);return new Vector3((float)x,(float)OuterLand.Rise(x,z)+.05f,(float)z);}
@@ -135,6 +135,100 @@ namespace VectorLab.Research
             {
                 var b=new MapBuilder();b.Box(-.85f,.85f,-.18f,.42f,-2.1f,1.9f,true);b.Box(-.55f,.55f,-.12f,.48f,1.9f,2.6f,true);
                 on.On(Part.Wood,See.Middle,bx,bz).Append(b,new Vector3(bx,water+.05f,bz),turn,1,1);
+            }
+        }
+
+        // ---- racing circuit paddock approach & proving ground control/garage facilities ----
+
+        private static void MotorsportThings()
+        {
+            if(!OuterLand.Here)return;
+            void Solid(float a0,float a1,float y0,float y1,float b0,float b1)=>outerSolids.Add(new StaticBoxContact(new Vector3(a0,y0,b0),new Vector3(a1,y1,b1)));
+            // Circuit paddock welcome arch outer pillars (x = 4790, z = 512, well outside road half-width).
+            foreach(int s in new[]{-1,1}){float x=4790+s*11.5f,y=(float)OuterLand.Rise(x,512);Solid(x-.9f,x+.9f,y-1,y+9,511.1f,512.9f);}
+            // Three team hospitality pavilions beside the circuit paddock entrance (x = 4750, z = 528..576).
+            foreach(float z in new[]{530f,552,574})
+            {
+                float x=4750,y=(float)OuterLand.Rise(x,z);
+                Solid(x-6.5f,x+6.5f,y-1,y+4.5f,z-6.5f,z+6.5f);
+                models.Add(new Model("Planter",new Vector3(x+7.4f,y,z-3.5f),Vector3.right));
+                models.Add(new Model("Chair",new Vector3(x+7.6f,y,z+2.2f),Vector3.right,.95f));
+            }
+            // Proving ground control centre (east of Gate pad, x = 4624, z = -372) and crash test garage (west, x = 4478, z = -372).
+            {
+                float ey=(float)OuterLand.Rise(4624,-372);
+                Solid(4609,4639,ey-1,ey+13,-392,-352);
+                models.Add(new Model("Planter",new Vector3(4607,ey,-360),Vector3.left));
+                models.Add(new Model("Planter",new Vector3(4607,ey,-384),Vector3.left));
+                float wy=(float)OuterLand.Rise(4478,-372);
+                Solid(4464,4494,wy-1,wy+8,-394,-350);
+                models.Add(new Model("Crate",new Vector3(4495.5f,wy,-362),Vector3.right));
+                models.Add(new Model("Box",new Vector3(4495.5f,wy,-364),Vector3.right,.95f));
+            }
+            // Proving ground gate arch outer columns (x = 4550 +/- 11.5, z = -316).
+            foreach(int s in new[]{-1,1}){float x=4550+s*11.5f,y=(float)OuterLand.Rise(x,-316);Solid(x-.85f,x+.85f,y-1,y+8,-316.9f,-315.1f);}
+        }
+        private static void DrawMotorsport(OuterBuild on)
+        {
+            if(!OuterLand.Here)return;
+            // ---- Circuit paddock approach: racing arch, team hospitality tents and flag row ----
+            {
+                float ax=4790,az=512,ay=(float)OuterLand.Rise(ax,az);
+                foreach(int s in new[]{-1,1})on.On(Part.White,See.Wide,ax+s*11.5f,az).Box(ax+s*11.5f-.8f,ax+s*11.5f+.8f,ay-1,ay+8.6f,az-.8f,az+.8f);
+                on.On(Part.Red,See.Wide,ax,az).Box(ax-12.5f,ax+12.5f,ay+7.2f,ay+9.1f,az-1.2f,az+1.2f,true);
+                on.On(Part.White,See.Wide,ax,az).Box(ax-11.5f,ax+11.5f,ay+7.55f,ay+8.75f,az-1.26f,az+1.26f);
+                on.On(Part.Lamp,See.Middle,ax,az).Box(ax-10,ax+10,ay+7.12f,ay+7.20f,az-.3f,az+.3f,true);
+                // Three team hospitality marquees.
+                var teamCols=new[]{Part.Red,Part.Blue,Part.Orange};
+                float[] tz={530f,552,574};
+                for(int i=0;i<3;i++)
+                {
+                    float x=4750,z=tz[i],y=(float)OuterLand.Rise(x,z);
+                    on.On(Part.White,See.Middle,x,z).Box(x-6,x+6,y-.8f,y+3.4f,z-6,z+6);
+                    on.On(Part.LitGlass,See.Middle,x,z).Box(x+5.96f,x+6.06f,y+.4f,y+2.9f,z-4.8f,z+4.8f);
+                    on.On(teamCols[i],See.Middle,x,z).Box(x-6.4f,x+6.4f,y+3.4f,y+4.1f,z-6.4f,z+6.4f,true);
+                    Hip(on.On(Part.White,See.Middle,x,z),x-6.6f,x+6.6f,z-6.6f,z+6.6f,y+4.1f,2.1f);
+                }
+                // Six racing flag masts lining the east side of the paddock entrance.
+                var flags=new[]{Part.Red,Part.White,Part.Blue,Part.LineYellow,Part.Red,Part.Blue};
+                for(int k=0;k<6;k++)
+                {
+                    float fx=4810,fz=516+k*12,fy=(float)OuterLand.Rise(fx,fz);
+                    on.On(Part.Metal,See.Middle,fx,fz).Rod(new Vector3(fx,fy-.5f,fz),new Vector3(fx,fy+8.5f,fz),.07f,.045f,6);
+                    on.On(flags[k],See.Middle,fx,fz).Quad(new Vector3(fx,fy+8.3f,fz),new Vector3(fx,fy+6.8f,fz),new Vector3(fx+2.2f,fy+6.8f,fz),new Vector3(fx+2.2f,fy+8.3f,fz),Vector3.forward);
+                    on.On(flags[k],See.Middle,fx,fz).Quad(new Vector3(fx,fy+8.3f,fz-.01f),new Vector3(fx+2.2f,fy+8.3f,fz-.01f),new Vector3(fx+2.2f,fy+6.8f,fz-.01f),new Vector3(fx,fy+6.8f,fz-.01f),Vector3.back);
+                }
+            }
+            // ---- Proving ground: entrance gate arch, test control centre, crash test garage and floodlights ----
+            {
+                float gx=4550,gz=-316,gy=(float)OuterLand.Rise(gx,gz);
+                foreach(int s in new[]{-1,1})on.On(Part.Cladding,See.Wide,gx+s*11.5f,gz).Box(gx+s*11.5f-.75f,gx+s*11.5f+.75f,gy-1,gy+7.8f,gz-.75f,gz+.75f);
+                on.On(Part.Orange,See.Wide,gx,gz).Box(gx-12.4f,gx+12.4f,gy+6.6f,gy+8.2f,gz-1.0f,gz+1.0f,true);
+                on.On(Part.Dark,See.Wide,gx,gz).Box(gx-11.2f,gx+11.2f,gy+6.9f,gy+7.9f,gz-1.06f,gz+1.06f);
+                // East test control centre (3-storey glass & cladding building with roof antenna).
+                float ex=4624,ez=-372,ey=(float)OuterLand.Rise(ex,ez);
+                on.On(Part.Cladding,See.Wide,ex,ez).Box(ex-14,ex+14,ey-1,ey+11.5f,ez-19,ez+19);
+                on.On(Part.LitGlass,See.Wide,ex,ez).Box(ex-14.12f,ex-14.02f,ey+1.6f,ey+10.0f,ez-16,ez+16);
+                for(float y=4.6f;y<10;y+=3.2f)on.On(Part.White,See.Middle,ex,ez).Box(ex-14.2f,ex+14.2f,ey+y,ey+y+.35f,ez-19.2f,ez+19.2f,true);
+                on.On(Part.Orange,See.Wide,ex,ez).Box(ex-14.3f,ex+14.3f,ey+11.2f,ey+12.1f,ez-19.3f,ez+19.3f,true);
+                on.On(Part.Metal,See.Wide,ex,ez).Rod(new Vector3(ex,ey+12,ez),new Vector3(ex,ey+20,ez),.16f,.05f,6);
+                // West crash test workshop / 3-bay garage.
+                float wx=4479,wz=-372,wy=(float)OuterLand.Rise(wx,wz);
+                on.On(Part.WallStucco,See.Wide,wx,wz).Box(wx-14,wx+14,wy-1,wy+6.8f,wz-21,wz+21);
+                on.On(Part.Cladding,See.Wide,wx,wz).Box(wx-14.6f,wx+14.6f,wy+6.8f,wy+7.6f,wz-21.6f,wz+21.6f,true);
+                on.On(Part.Orange,See.Wide,wx,wz).Box(wx-14.7f,wx+14.7f,wy+6.1f,wy+6.7f,wz-21.7f,wz+21.7f,true);
+                foreach(float bayZ in new[]{-384f,-372,-360})
+                {
+                    on.On(Part.Dark,See.Middle,wx+14,bayZ).Box(wx+13.95f,wx+14.12f,wy,wy+4.4f,bayZ-4.2f,bayZ+4.2f);
+                    on.On(Part.LineYellow,See.Near,wx+14,bayZ).Box(wx+14.05f,wx+14.16f,wy+4.4f,wy+4.75f,bayZ-4.4f,bayZ+4.4f);
+                }
+                // Floodlight masts at the four corners of the proving ground gate pad.
+                foreach(float fx in new[]{4502f,4598})foreach(float fz in new[]{-416f,-324})
+                {
+                    float fy=(float)OuterLand.Rise(fx,fz);
+                    on.On(Part.Metal,See.Wide,fx,fz).Rod(new Vector3(fx,fy-.5f,fz),new Vector3(fx,fy+16,fz),.24f,.14f,6);
+                    on.On(Part.Lamp,See.Wide,fx,fz).Box(fx-1.1f,fx+1.1f,fy+15.7f,fy+16.1f,fz-.35f,fz+.35f,true);
+                }
             }
         }
 
