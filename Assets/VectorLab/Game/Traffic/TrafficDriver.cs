@@ -36,7 +36,7 @@ namespace VectorLab.Game.Traffic
         public int Arrivals{get;private set;}
         public int LaneChanges{get;private set;}
         public int EmergencyStops{get;private set;}
-        public bool Changing=>changing||Passing&&Car.LaneDistance>passTo-3;
+        public bool Changing=>changing||Passing&&passBase+Car.LaneDistance>passTo-3;
         public bool Emergency=>danger;
         // Set to keep a driver on its way instead of picking random destinations.
         public int FixedDestination=-1;
@@ -44,6 +44,20 @@ namespace VectorLab.Game.Traffic
         public int Onward=-1;
         // Goes where many want to go; an empty taxi looks for people everywhere.
         public bool Drawn=true;
+        // The car drives by itself: awake at every light, and on the line in the middle of its lane.
+        public bool Alert;
+        // Metres a second somebody set for it, 0: as fast as the road allows. Turns stay turns.
+        public double Pace;
+        private double Limit(RoadLane l)=>Math.Min(Ease,Pace>0&&!(l.IsConnector&&l.Turn!=TurnKind.Straight)?Pace:l.SpeedLimit*Personality.SpeedFactor);
+        // No faster than that because the place to stop at is near.
+        public double Ease=double.PositiveInfinity;
+        // How far it still is to that place on the lane it is told to go to; infinite when it has something else in mind just now.
+        public double Far(int lane,double at)
+        {
+            double far=-Car.LaneDistance;for(int i=routeIndex;i<route.Count;i++){var l=world.Network.Lanes[route[i]];if(l.Id==lane&&far+at>=-5)return far+at;if(i+1<route.Count&&(route[i+1]==l.Left||route[i+1]==l.Right))continue;far+=l.Length;}return double.PositiveInfinity;
+        }
+        // Off the line of its lane for a reason.
+        public bool OffRoad=>OffLane||Passing||turning||changing||legs.Count>0;
         private int signalled;private double signalledAt=-9;
         // Has to get over to another lane within that many metres; somebody long and heavy slows down for it.
         public bool ChangesWithin(double metres)=>NextChange(metres)!=0;
@@ -84,7 +98,7 @@ namespace VectorLab.Game.Traffic
             if(Destination<0||Destination==Car.Lane)PickDestination();
             for(int attempt=0;attempt<20;attempt++)
             {
-                if(world.Router.Find(Car.Lane,Destination,route,mayChangeFirst,true,Rights)<double.PositiveInfinity){routeIndex=0;PublishNext();return;}
+                if(FindWay(mayChangeFirst)){routeIndex=0;PublishNext();return;}
                 // Not from here to where they were told to go: some other way first.
                 PickDestination(true);
             }
@@ -104,7 +118,7 @@ namespace VectorLab.Game.Traffic
         // After an accident: forgets what was going on and looks for the way again.
         internal void Restart()
         {
-            Errand=null;passLane=-1;changing=danger=clearing=false;wantedSide=0;dangerTime=speedIntegral=0;speedTarget=Car.Speed;for(int i=0;i<followDelay.Length;i++)followDelay[i]=0;Plan(false);
+            Errand=null;Passing=passClaim=false;legs.Clear();turning=false;jam=0;changing=danger=clearing=false;wantedSide=0;dangerTime=speedIntegral=0;speedTarget=Car.Speed;for(int i=0;i<followDelay.Length;i++)followDelay[i]=0;Plan(false);
         }
         private int NextLane=>routeIndex+1<route.Count?route[routeIndex+1]:-1;
         private bool NextIsNeighbour=>NextLane>=0&&(NextLane==CurrentLane.Left||NextLane==CurrentLane.Right);
@@ -114,7 +128,7 @@ namespace VectorLab.Game.Traffic
         internal int Advance()
         {
             if(NextLane<0||NextIsNeighbour)Plan(false);
-            routeIndex++;int lane=route[routeIndex];Car.Lane=lane;changing=false;
+            passBase+=CurrentLane.Length;routeIndex++;int lane=route[routeIndex];Car.Lane=lane;changing=false;if(CurrentLane.IsConnector==false)atRed=false;
             if(lane==Destination){Arrivals++;Plan(true);}
             PublishNext();return lane;
         }
@@ -124,11 +138,11 @@ namespace VectorLab.Game.Traffic
         public void Step()
         {
             Car.Wait=WaitReason.None;Car.WaitFor=-1;
-            world.Near(Car.Position,Horizon+15,near);if(ErrandStep())return;EndPass();Anew();
+            world.Near(Car.Position,Horizon+15,near);if(ErrandStep()||LegStep())return;EndPass();Anew();
             ThinkAboutLanes();
             BuildPath();if(world.Sight!=null)sight.Tidy();
             double people=MindCrosswalks();
-            double stop=Math.Min(ManageClaim(),Flagged());
+            double stop=ManageClaim();
             double wish=Math.Min(people,FollowPath(stop)),follow=FollowCars(stop,out double need);
             followDelay[followCursor]=follow;followCursor=(followCursor+1)%followDelay.Length;
             double acceleration=Math.Min(wish,followDelay[followCursor]);
@@ -143,7 +157,7 @@ namespace VectorLab.Game.Traffic
                 }
             }
             else if(danger&&(need<1.5||Car.Speed<.05))danger=false;
-            Car.Control=Pedals(danger?-20:acceleration);
+            Car.Control=Pedals(danger?-20:Car.Halts?Math.Min(acceleration,Car.Speed>.6?-2.2:-.8):acceleration);
             Car.Control.Steer=Steer();MindBlocker();
         }
 
@@ -172,7 +186,7 @@ namespace VectorLab.Game.Traffic
             if(world.Time<nextThought)return;
             nextThought=world.Time+.2;
             int side=must?(NextLane==lane.Left?1:-1):Car.Claim>=0||Remaining<latest?0:Onward>=0?EarlySide(lane):PreferredSide(lane);
-            if(side==0&&!must&&Car.Claim<0&&Remaining>=latest)side=OutOfWay(lane);
+            
             if(side==0){wantedSide=0;return;}
             // A bus that goes over several lanes keeps its signal on from one to the next.
             if(side!=wantedSide){wantedSide=side;wantedSince=Onward>=0&&side==signalled&&world.Time-signalledAt<.5?world.Time-1:world.Time;return;}
@@ -253,8 +267,8 @@ namespace VectorLab.Game.Traffic
         private double Follow(TrafficVehicle car,double gap,double leaderSpeed)
         {
             var who=car.Driver!=null?car.Driver.Personality:Personality;
-            double limit=car.Lane>=0?world.Network.Lanes[car.Lane].SpeedLimit:CurrentLane.SpeedLimit;
-            return IntelligentDriver(who,car.Speed,limit*who.SpeedFactor*world.Caution,gap,leaderSpeed);
+            var l=car.Lane>=0?world.Network.Lanes[car.Lane]:CurrentLane;double limit=car==Car?Limit(l):l.SpeedLimit*who.SpeedFactor;
+            return IntelligentDriver(who,car.Speed,limit*world.Caution,gap,leaderSpeed);
         }
 
         private bool IsSafe(RoadLane target,bool must)
@@ -292,14 +306,14 @@ namespace VectorLab.Game.Traffic
 
         private void BuildPath()
         {
-            path.Clear();measured=false;double horizon=Horizon,offset=0;int index=routeIndex;double from=Car.LaneDistance;
+            path.Clear();measured=false;double horizon=Horizon,offset=0,passed=0;int index=routeIndex;double from=Car.LaneDistance;
             for(int lane=Car.Lane;;)
             {
-                RoadLane l=world.Network.Lanes[lane];bool blend=changing&&lane==Car.Lane,around=lane==passLane;
+                RoadLane l=world.Network.Lanes[lane];bool blend=changing&&lane==Car.Lane,around=Passing&&passBase+passed<passTo+PassBack;
                 for(int i=l.SegmentAt(from);i<l.Points.Length-1;i++)
                 {
-                    double cap=Math.Min(l.SpeedLimit*Personality.SpeedFactor*world.Caution,Math.Sqrt(Personality.LateralAcceleration*world.Caution/Math.Max(l.SegmentCurvature[i],1e-6)));
-                    double a=Math.Max(from,l.Distances[i]),b=l.Distances[i+1];if(around)cap=Math.Min(cap,PassSpeed);
+                    double cap=Math.Min(Limit(l)*world.Caution,Math.Sqrt(Personality.LateralAcceleration*world.Caution/Math.Max(l.SegmentCurvature[i],1e-6)));
+                    double a=Math.Max(from,l.Distances[i]),b=l.Distances[i+1];if(around&&passBase+passed+a<passTo+PassBack)cap=Math.Min(cap,PassSpeed);passStart=passBase+passed;
                     AddPoint(l,i,a,offset+a-from,cap,blend);
                     if(around||!blend&&!l.IsConnector&&l.Length>50&&world.Sight!=null)for(double s=a+(around?1.3:8),step=around?1.3:8;s<b-.1&&s<a+horizon;s+=step)AddPoint(l,i,s,offset+s-from,cap,blend);
                     else if(blend)for(double s=a+2.5;s<b-.1&&s<changeStart+changeLength+2.5;s+=2.5)AddPoint(l,i,s,offset+s-from,cap,true);
@@ -307,7 +321,7 @@ namespace VectorLab.Game.Traffic
                 offset+=l.Length-from;from=0;
                 int next=index+1<route.Count?route[index+1]:-1;
                 bool ends=next<0||next==l.Left||next==l.Right||offset>horizon;
-                if(ends){AddPoint(l,l.Points.Length-2,l.Length,offset,double.PositiveInfinity,blend);return;}
+                passed+=l.Length;passStart=passBase+passed-l.Length;if(ends){AddPoint(l,l.Points.Length-2,l.Length,offset,double.PositiveInfinity,blend);return;}
                 index++;lane=next;
             }
         }
@@ -384,22 +398,23 @@ namespace VectorLab.Game.Traffic
                 // From high speed they brake harder rather than roll far into red.
                 bool canStop=Car.Speed*Car.Speed/(Car.Speed>14.5?6.6:5)+Car.Speed*.15<stop;
                 var color=world.Arbiter.Color(connector);
-                bool open=Car.Siren||color==SignalColor.Green||color==SignalColor.Yellow&&clearing;
+                if(passClaim)return double.PositiveInfinity;
+                bool open=atRed||color==SignalColor.Green||color==SignalColor.Yellow&&clearing;
                 if(!canStop||open&&IsFirst()&&!holdAtLine&&blocked<1)return double.PositiveInfinity;
-                Car.Claim=-1;
+                Car.Claim=-1;atRed=false;
             }
             if(stop>DecisionDistance||Car.Claim>=0||changing||holdAtLine||blocked>=1||!IsFirst())return stop;
-            if(!Car.Siren&&Drowsy(connector)){Car.Wait=WaitReason.Signal;return stop;}
-            RoadLane c=world.Network.Lanes[connector];double slowest=c.SpeedLimit*Personality.SpeedFactor*world.Caution;
+            if(!Car.Hurries&&!Alert&&Drowsy(connector)){Car.Wait=WaitReason.Signal;return stop;}
+            RoadLane c=world.Network.Lanes[connector];double slowest=Limit(c)*world.Caution;
             foreach(double k in c.SegmentCurvature)slowest=Math.Min(slowest,Math.Sqrt(Personality.LateralAcceleration/Math.Max(k,1e-6)));
             // Long waits make drivers accept smaller gaps, never less than .6 s.
             double margin=Math.Max(.6,Personality.CrossingMargin-.04*Car.StoppedTime);
             var refusal=world.Arbiter.Evaluate(Car,connector,margin,Personality.Acceleration*.7,slowest,out int blocker);
-            if(refusal==WaitReason.None){Car.Claim=connector;clearing=world.Arbiter.Color(connector)==SignalColor.Yellow;return double.PositiveInfinity;}
+            if(refusal==WaitReason.None){Car.Claim=connector;atRed=world.Arbiter.Color(connector)==SignalColor.Red;clearing=world.Arbiter.Color(connector)==SignalColor.Yellow;return double.PositiveInfinity;}
             Car.Wait=refusal;Car.WaitFor=blocker;
             // The road ahead stays full: go round it.
             // So do those for whom there was no gap in two greens.
-            if((refusal==WaitReason.ExitFull&&Car.StoppedTime>20||(refusal==WaitReason.Occupied||refusal==WaitReason.Priority)&&Car.StoppedTime>75)&&world.Time>nextDetour){nextDetour=world.Time+10;TryOtherExit();}
+            if((refusal==WaitReason.ExitFull&&Car.StoppedTime>(jam>4?6:20)||jam>9&&refusal==WaitReason.Occupied||(refusal==WaitReason.Occupied||refusal==WaitReason.Priority)&&Car.StoppedTime>75)&&world.Time>nextDetour){nextDetour=world.Time+10;TryOtherExit();}
             return stop;
         }
         // Everybody ahead in this lane already has the right to go.
@@ -462,7 +477,7 @@ namespace VectorLab.Game.Traffic
         {
             double result=Personality.Acceleration;need=0;urgent=null;
             bool granted=Car.GrantUntil>world.Time;double margin=granted?.05:changing?SideMargin+.4:Errand!=null&&Errand.Now==TrafficErrand.Phase.In&&Errand.Purpose=="Kerb"?SideMargin+.3:SideMargin,closest=double.PositiveInfinity;
-            double wanted=CurrentLane.SpeedLimit*Personality.SpeedFactor*world.Caution,line=stop+StopBeforeLine+Car.Length*.5;
+            double wanted=Limit(CurrentLane)*world.Caution,line=stop+StopBeforeLine+Car.Length*.5;
             foreach(int id in near)
             {
                 // Who waits at the kerb lets the cars by, unless they stand where this one is about to turn.
@@ -475,7 +490,7 @@ namespace VectorLab.Game.Traffic
                     other.HalfExtents(direction,out double along,out double across);
                     gap=s-along-Car.Length*.5;speed=TrafficVector.Dot(other.Velocity,direction);
                     // Nobody squeezes past somebody on foot while changing lanes: a good metre, or they wait.
-                    bool overlaps=Math.Abs(lateral)-across<Car.Width*.5+(waits?.08:other.Walker&&other.Works?Math.Max(margin,.85):changing&&other.Walker&&!granted?Math.Max(margin,1.15):margin);if(waits&&!overlaps)continue;
+                    bool overlaps=Math.Abs(lateral)-across<Car.Width*.5+(waits?.08:other.Walker&&other.Works?Math.Max(margin,.85):changing&&other.Walker&&!granted?Math.Max(margin,Rooted(other)?.7:1.15):margin);if(waits&&!overlaps)continue;
                     // A car that signals into my lane is my leader before it arrives.
                     bool merging=other.Driver!=null&&other.Driver.Changing&&other.Lane==Car.Lane&&gap>-1;
                     // The one ahead in the lane this car is moving into is its leader from the start.

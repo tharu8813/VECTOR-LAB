@@ -4,22 +4,20 @@ using VectorLab.Game.Traffic;
 
 namespace VectorLab.Research
 {
-    // Police, ambulance, fire engine and tow truck. Each has its place at the kerb before its house and stands there until
-    // somebody calls. Then it drives through the town like everybody else, only with siren and blue light, stops near the
-    // place, its crew gets out and sees to what they find there (CityLifeScenes), and it drives home again.
+    // The tow trucks. Each has its place at the kerb before the garage and stands there until somebody calls. Then it drives
+    // through the town like everybody else, only that it may pass a red light when nobody comes, goes for the car it was
+    // called for (CityLifeTowing), and drives home again. Here is also how somebody who is called finds a place to stop at.
     public sealed partial class CityLife
     {
-        public enum Service { Police, Ambulance, Fire, Tow }
         // Something they were called for. What it is they find out there.
         public sealed class Case
         {
             public int Id;public TrafficVector At;public double Since;
-            // The player wants their own car fetched, or is hurt themselves.
-            public bool OwnCar,OwnHurt;
-            public readonly List<Unit> Units=new List<Unit>();internal readonly List<Service> Wanted=new List<Service>();internal readonly HashSet<Service> Asked=new HashSet<Service>();
-            internal bool Directed,Reached;
-            public int Helped,Towed,Taken,Secured;
-            public bool Open=>Units.Count>0||Wanted.Count>0;
+            // The player wants their own car fetched.
+            public bool OwnCar;
+            // Those who are on their way or at work, and how many more are to come.
+            public readonly List<Unit> Units=new List<Unit>();internal int Wanted;internal bool Reached;internal double Looked;public int Towed;
+            public bool Open=>Units.Count>0||Wanted>0;
         }
         // Somebody on the way to a place at the kerb.
         public class Bound
@@ -30,23 +28,22 @@ namespace VectorLab.Research
         public sealed class Unit:Bound
         {
             public enum Part { Base, Out, Works, Back, Unloads }
-            public Service Service;public int Number;public Part Now;public Case Case;public Person Crew;
-            // Whom they take along; the back doors, 0 to 1; the stretcher; the car on the truck and how far the crane has it up.
-            public Person Rider;public double Rear,RearBefore;public readonly Cot Cot=new Cot();public Car Load;public double Lift,LiftBefore;
-            // The one they are after, whether it hangs on the truck, and how much of the cable is still out.
-            internal Car Hook;public bool Hitched;public double Pulled=1;
-            // Whoever directs the traffic: past what, which way is free, and whether the others have to wait.
-            internal TrafficVector FlagAt,FlagWay;internal bool Directs,Holds,Past;internal Halt Base;internal Harm Chase;public bool Hunts=>Chase!=null;internal double ChaseUntil;
-            internal TrafficVector Home;internal SpatialCityVenues.Site House;public double Away=>(Home-new TrafficVector(House.Door.x,House.Door.z)).Length;internal IEnumerator<int> Job;internal double Pace,Haste,Bend;internal bool Eases;
-            public bool Lights=>Now==Part.Out||Now==Part.Works||Now==Part.Back&&Rider!=null&&Service==Service.Ambulance;
-            public bool Free=>(Now==Part.Base||Now==Part.Back)&&Rider==null&&Load==null&&Case==null&&!Car.Loose&&Crew.Doing==Doing.Aboard;
+            public int Number;public Part Now;public Case Case;public Person Crew;
+            // The car behind the truck, by which end it hangs there, and how far it is up. The hook: 0 up at the boom, 1 at the car.
+            public Car Load;public bool ByRear,Hitched;public double Lift,LiftBefore,Hook_,Hook_Before;
+            // The one they are after, how the truck gets at it, and where on its way there it is.
+            internal Car Hook;internal bool Own;internal double Asks_;internal Approach Plan;internal double Along;internal Halt Base;internal bool Past;
+            internal TrafficVector Home;internal SpatialCityVenues.Site House;public double Away=>(Home-new TrafficVector(House.Door.x,House.Door.z)).Length;internal IEnumerator<int> Job;internal double Pace;internal bool Eases;
+            // The winch or the lift runs.
+            public bool Winds=>Load!=null&&Now!=Part.Back&&(Hook_>0&&Hook_<1||Lift>0&&Lift<1||Load.Body.Position.X!=Load.Before.X);
+            public bool Lights=>Now==Part.Out||Now==Part.Works||Load!=null;
+            public bool Free=>(Now==Part.Base||Now==Part.Back)&&Load==null&&Case==null&&!Car.Loose&&Crew.Doing==Doing.Aboard;
         }
-        public sealed class Cot{public bool Out;public TrafficVector At,Before;public double Heading,HeadingBefore;}
         // What the control room hears from them, for whoever called.
-        public enum Word { Sent, Busy, Arrived, Nothing, Arrested, Fled, HoldsPlayer, StepOut, Doctor, Truck, Directs, Treated, TreatsPlayer, Carries, Secured, TakesOwn, Loaded, TooFar, OwnReady, Delivered, Over, Chases, Calling, Witness, Protests, Settled }
-        public readonly struct Report{public readonly Service From;public readonly Word Word;public readonly Case Case;public readonly Unit Unit;public readonly Person Who;public Report(Service from,Word word,Case about,Unit unit,Person who=null){Who=who;From=from;Word=word;Case=about;Unit=unit;}}
+        public enum Word { Sent, Busy, Arrived, Nothing, TakesOwn, Loaded, TooFar, OwnReady, Over, Calling, Protests, Settled, Refused, StepBack }
+        public readonly struct Report{public readonly Word Word;public readonly Case Case;public readonly Unit Unit;public readonly Person Who;public Report(Word word,Case about,Unit unit,Person who=null){Who=who;Word=word;Case=about;Unit=unit;}}
         public readonly Queue<Report> Notes=new Queue<Report>();
-        private void Say(Unit u,Word word){if(Notes.Count<64)Notes.Enqueue(new Report(u.Service,word,u.Case,u));}
+        private void Say(Unit u,Word word){if(Notes.Count<64)Notes.Enqueue(new Report(word,u.Case,u));}
         public sealed partial class Car
         {
             public Unit Unit;
@@ -54,32 +51,27 @@ namespace VectorLab.Research
             public Unit On;
             // Called by the player, or driven for them.
             internal bool Called;
-            // Not in the town now; towed since it was wrecked; made safe by the fire brigade.
-            public bool Hidden,Shifted,Secured;
+            // Not in the town now; towed since it was wrecked.
+            public bool Hidden,Shifted;
+            // So many trucks could not get at it.
+            internal int Refused;
         }
-        public sealed partial class Person{public double Raised;}
         public readonly List<Unit> Units=new List<Unit>();
         public readonly List<Case> Cases=new List<Case>();
         private TrafficRandom duty;private int caseNumber;
+        // A wreck that far from where somebody called belongs to it.
         public const double Near_=45;
-        // So far they walk where no street leads any nearer, as into the grounds of a palace.
-        public const double Onfoot=175;
 
         private void LayServices(int seed)
         {
-            if(!SpatialCity.Seoul||SpatialCityVenues.All==null)return;duty=new TrafficRandom(seed+1300);if(corners==null)Corners();
-            foreach(var (service,sort,count) in new[]{(Service.Police,SpatialCityVenues.Sort.Police,2),(Service.Ambulance,SpatialCityVenues.Sort.Hospital,2),(Service.Fire,SpatialCityVenues.Sort.Fire,1),(Service.Tow,SpatialCityVenues.Sort.Garage,2)})
-            {
-                SpatialCityVenues.Site house=null;foreach(var s in SpatialCityVenues.All)if(s.Sort==sort){house=s;break;}if(house==null)continue;
-                for(int k=0;k<count;k++)Stage(service,house);
-            }
+            duty=new TrafficRandom(seed+1300);if(!SpatialCity.Seoul||SpatialCityVenues.All==null)return;if(corners==null)Corners();
+            SpatialCityVenues.Site house=null;foreach(var s in SpatialCityVenues.All)if(s.Sort==SpatialCityVenues.Sort.Garage){house=s;break;}if(house!=null)for(int k=0;k<2;k++)Stage(house);
             LayOwn();nextRow=duty.Range(240,420);
         }
-        private static int ModelOf(Service s)=>s==Service.Police?TownFleet.Sedan:s==Service.Tow?TownFleet.Pickup:TownFleet.Van;
-        private void Stage(Service service,SpatialCityVenues.Site house)
+        private void Stage(SpatialCityVenues.Site house)
         {
-            int model=ModelOf(service);var kind=TownFleet.Models[model];var car=new Car{Kind=service==Service.Police?Kind.Sedan:Kind.Van,Model=model,Colour=0};
-            var u=new Unit{Service=service,Number=Units.Count,Car=car,House=house,Home=new TrafficVector(house.Door.x,house.Door.z)};car.Unit=u;var trial=new TrafficVehicle{Length=kind.Length,Width=kind.Width};car.Body=trial;
+            int model=TownFleet.Pickup;var kind=TownFleet.Models[model];var car=new Car{Kind=Kind.Van,Model=model,Colour=0};
+            var u=new Unit{Number=Units.Count,Car=car,House=house,Home=new TrafficVector(house.Door.x,house.Door.z)};car.Unit=u;var trial=new TrafficVehicle{Length=kind.Length,Width=kind.Width};car.Body=trial;
             
             // The kerb before the door is theirs: nobody else parks there.
             // It has to be on the way: where one gets to only by a long way round, they would come home late.
@@ -96,13 +88,13 @@ namespace VectorLab.Research
                 var h=OwnKerb(at,u.S,trial.Width);if(spotsOf.TryGetValue(at.Id,out var list))foreach(var q in list)if(Math.Abs(q.S-u.S)<15)q.Owned=true;Cars.RemoveAll(o=>o.Owned&&o.Parked&&(o.Home-h.Stop).Length<13.5);
                 // Whoever happens to drive or stand there begins somewhere else.
                 foreach(var o in Cars)if(!o.Parked&&!o.Loose&&!o.Hired&&(o.Body.Position-h.Stop).Length<15&&FarPlace(o.Body,30)){o.Before=o.Body.Position;o.HeadingBefore=o.Body.Heading;}
-                var v_=World.AddCar(at.Id,Math.Max(4,u.S-8),0,new DriverPersonality{SpeedFactor=1.02,TimeGap=1.2,Reaction=.25,Acceleration=1.9,Braking=2.3,CrossingMargin=1.9});v_.Length=kind.Length;v_.Width=kind.Width;v_.Eye=service==Service.Police?1.2:1.9;if(service!=Service.Police)v_.Wheelbase=3.1;
+                var v_=World.AddCar(at.Id,Math.Max(4,u.S-8),0,new DriverPersonality{SpeedFactor=1.02,TimeGap=1.2,Reaction=.25,Acceleration=1.9,Braking=2.3,CrossingMargin=1.9});v_.Length=kind.Length;v_.Width=kind.Width;v_.Eye=1.9;v_.Wheelbase=TruckBase;
                 car.Body=v_;var stop=WayTo(h);stop.Asked=true;v_.Driver.Stands(stop);u.Base=h;u.Lane=at.Id;u.Home=h.Stop;
             }
             if(car.Body==trial)return;
-            // Two in a patrol car; nobody at the wheel of the others wears a suit.
-            car.Who=service==Service.Police?35+Units.Count*5:22+Units.Count*37;while(service!=Service.Police&&CityLooks.Suit(car.Who))car.Who++;
-            car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;Suit(car);var who=car.Body.Driver.Personality;u.Pace=who.SpeedFactor;u.Haste=who.Acceleration;u.Bend=who.LateralAcceleration;Cars.Add(car);
+            // Nobody at the wheel of one wears a suit.
+            car.Who=133+Units.Count*37;while(CityLooks.Suit(car.Who))car.Who++;
+            car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;Suit(car);u.Pace=car.Body.Driver.Personality.SpeedFactor;Cars.Add(car);
             var p=new Person{Side=.5,Pace=1.5,Look=car.Who,Stride=0,Margin=1.5,Doing=Doing.Aboard,Even=true,Crew=u};p.Position=p.Before=Away(150+Units.Count);u.Crew=p;People.Add(p);Units.Add(u);
         }
 
@@ -132,28 +124,24 @@ namespace VectorLab.Research
         // ---- calls ----
 
         // The nearest one that is free comes; when all are out the first that has done its work. Gives back what it belongs to.
-        public Case Call(Service service,TrafficVector at,bool ownCar=false,bool ownHurt=false)
+        public Case Call(TrafficVector at,bool ownCar=false)
         {
             if(Units.Count==0)return null;Case c=null;foreach(var o in Cases)if(o.Open&&(o.At-at).Length<60){c=o;break;}
             if(c==null){c=new Case{Id=++caseNumber,At=at,Since=World.Time};Cases.Add(c);if(Cases.Count>40)Cases.RemoveAll(o=>!o.Open&&o!=c);}
-            c.OwnCar|=ownCar;c.OwnHurt|=ownHurt;Keeps_(c);Wants(c,service);
-            // Several hurt: a second ambulance at once.
-            if(service==Service.Ambulance){int lie=0;foreach(var p in People)if(Injured(p,c.At))lie++;if(lie>1)Wants(c,service);}
-            Assigns();return c;
+            c.OwnCar|=ownCar;Wants(c);Assigns();return c;
         }
         private int Wrecks(Case c){int n=0;foreach(var car in Cars)if(Wrecked(car,c.At,Near_))n++;return n;}
-        private void Wants(Case c,Service s){int n=0;foreach(var u in c.Units)if(u.Service==s&&u.Now==Unit.Part.Out)n++;foreach(var w in c.Wanted)if(w==s)n++;if(n>=(s==Service.Ambulance?2:s==Service.Tow?Math.Max(1,Math.Min(2,Wrecks(c))):1))return;c.Asked.Add(s);c.Wanted.Add(s);}
-        // Whoever called has walked on: they come to where that is, as long as nobody is there yet.
-        public void Follows(Case c,TrafficVector at){if(c==null||c.Reached||!c.Open)return;c.At=at;}
+        // One truck for every wreck, as far as there are any.
+        private void Wants(Case c,int least=1){int n=c.Wanted;foreach(var u in c.Units)if(u.Load==null)n++;for(int all=Math.Max(least,Math.Min(Units.Count,Wrecks(c)+(c.OwnCar?1:0)));n<all;n++)c.Wanted++;}
         // Nobody is needed any more.
-        public void CallOff(Case c,Service s){if(c==null)return;c.Wanted.RemoveAll(w=>w==s);foreach(var u in new List<Unit>(c.Units))if(u.Service==s&&u.Now==Unit.Part.Out)TurnsHome(u);}
+        public void CallOff(Case c){if(c==null)return;c.Wanted=0;foreach(var u in new List<Unit>(c.Units))if(u.Now==Unit.Part.Out)TurnsHome(u);}
         private void Assigns()
         {
-            foreach(var c in Cases)for(int i=0;i<c.Wanted.Count;i++)
+            foreach(var c in Cases)while(c.Wanted>0)
             {
-                Unit best=null;double least=double.MaxValue;foreach(var u in Units){if(u.Service!=c.Wanted[i]||!u.Free)continue;double d=(u.Car.Body.Position-c.At).Length;if(d<least){least=d;best=u;}}
-                if(best==null)continue;c.Wanted.RemoveAt(i--);best.Case=c;c.Units.Add(best);best.Now=Unit.Part.Out;best.Since=World.Time;best.Lane=-1;best.Shut.Clear();best.Misses=0;Hastes(best,true);
-                if(Nearer_(best.Car,c.At))Hastes(best,true);var e=best.Car.Body.Driver.Errand;if(e!=null)e.Until=World.Time+1.4;Say(best,Word.Sent);
+                Unit best=null;double least=double.MaxValue;foreach(var u in Units){if(!u.Free)continue;double d=(u.Car.Body.Position-c.At).Length;if(d<least){least=d;best=u;}}
+                if(best==null)break;c.Wanted--;best.Case=c;c.Units.Add(best);best.Now=Unit.Part.Out;best.Since=World.Time;best.Lane=-1;best.Plan=null;best.Hook=null;best.Shut.Clear();best.Misses=0;
+                Nearer_(best.Car,c.At);best.Car.Body.Hurries=true;var e=best.Car.Body.Driver.Errand;if(e!=null)e.Until=World.Time+1.4;Say(best,Word.Sent);
             }
         }
         // Nobody watches: whoever is called is on patrol in the streets just beyond what the player sees. False when there is no such place, or the car is seen.
@@ -172,16 +160,8 @@ namespace VectorLab.Research
         // Straight into its own place, while the picture is dark or nobody can see either place.
         private void Bases(Unit u){if(u.Car.Loose)return;Retire(u.Car);var way=WayTo(u.Base);way.Asked=true;way.Purpose="Base";u.Car.Body.Driver.Stands(way);u.Car.Before=u.Car.Body.Position;u.Car.HeadingBefore=u.Car.Body.Heading;if(u.Load!=null)u.Load.Body.Position=Hitch(u)-u.Car.Body.Forward*(u.Load.Body.Length*.5);}
         private bool Vacant_(Unit u){foreach(var o in World.Vehicles)if(o!=u.Car.Body&&!o.Walker&&o!=u.Load?.Body&&(o.Position-u.Base.Stop).Length<7)return false;return true;}
-        // The player would rather not sit through all of the way to the station.
-        public void Hurry(Unit u){if(u!=null&&u.Now==Unit.Part.Back&&Vacant_(u))Bases(u);}
-        private const double Rush=1.45;
-        private static void Hastes(Unit u,bool on)
-        {
-            var who=u.Car.Body.Driver?.Personality;u.Car.Body.Siren=on&&u.Service!=Service.Tow;if(who==null)return;bool fast=u.Car.Body.Siren;
-            who.SpeedFactor=u.Pace*(fast?Rush:1);who.Acceleration=u.Haste*(fast?1.35:1);who.LateralAcceleration=u.Bend*(fast?1.15:1);
-        }
         // Seconds until it is there, by the way it has to drive; 0 once it is.
-        public double Arrives(Unit u)=>u.Now!=Unit.Part.Out?0:Arrives(u,u.Case.At);
+        public double Arrives(Unit u)=>u.Now!=Unit.Part.Out||u.Case==null?0:Arrives(u,u.Case.At);
         public double Arrives(Trip_ t)=>t.Now==Ride.Waits||t.Now==Ride.There?0:Arrives(t,t.Now==Ride.Rides?t.Goal:t.At);
         private double Arrives(Bound u,TrafficVector at)
         {
@@ -228,10 +208,10 @@ namespace VectorLab.Research
         }
         private void Sets_(Car car,double delay){var d=car.Body.Driver;if(d==null)return;d.GiveUp();if(d.Errand!=null&&!(!car.Loose&&d.SetsOff()))d.Errand.Until=World.Time+delay;}
         // Where it stands right now, because it gets no nearer.
-        private bool StopsHere(Bound b)
+        private bool StopsHere(Bound b,double room=15)
         {
-            var body=b.Car.Body;var d=body.Driver;if(d==null||body.Lane<0||body.Speed>.4||d.Changing||d.Passing)return false;var l=World.Network.Lanes[body.Lane];if(l.IsConnector||l.Length-body.LaneDistance<15)return false;d.GiveUp();if(d.Errand!=null&&d.Errand.Now!=TrafficErrand.Phase.In)return false;
-            var at=body.Position;var from=new List<TrafficVector>{at};from.AddRange(Over(l,body.LaneDistance+2,body.LaneDistance+11,body.LaneOffset,0));d.Stands(new TrafficErrand{Lane=l.Id,LeaveAt=body.LaneDistance-1,BackAt=body.LaneDistance+11,Stay=double.PositiveInfinity,Limit=4,In=new[]{at-body.Forward*.5,at},Out=from.ToArray(),Purpose="Stop",Asked=true});return true;
+            var body=b.Car.Body;var d=body.Driver;if(d==null||body.Lane<0||body.Speed>.4||d.Changing||d.Passing)return false;var l=World.Network.Lanes[body.Lane];if(l.IsConnector||l.Length-body.LaneDistance<room)return false;d.GiveUp();if(d.Errand!=null&&d.Errand.Now!=TrafficErrand.Phase.In)return false;
+            var at=body.Position;var from=new List<TrafficVector>{at};from.AddRange(Over(l,body.LaneDistance+2,body.LaneDistance+11,body.LaneOffset,0));d.Stands(new TrafficErrand{Lane=l.Id,LeaveAt=body.LaneDistance-1,BackAt=Math.Min(body.LaneDistance+11,l.Length-1),Stay=double.PositiveInfinity,Limit=4,In=new[]{at-body.Forward*.5,at},Out=from.ToArray(),Purpose="Stop",Asked=true});return true;
         }
         // A quarter of a second of somebody bound for a kerb. True once it stands; missed: another place has to be found.
         private bool PullsIn(Bound b,bool kerb,out bool missed)
@@ -252,76 +232,36 @@ namespace VectorLab.Research
 
         private void Services()
         {
-            if(Units.Count==0)return;Trips__();if(Now(20)){foreach(var car in Cars)car.Body.Bound=car.Unit!=null||car.Called||car==Own;Assigns();foreach(var c in Cases)if(c.Open)Keeps_(c);Harmed.RemoveAll(h=>World.Time>h.When+900);}
+            Trips__();if(Units.Count==0)return;if(Now(20)){foreach(var car in Cars)car.Body.Bound=car.Unit!=null||car.Called||car==Own;
+                // One that was not to be seen before, or that the first truck had to leave.
+                if(Now(200))foreach(var c in Cases)if(c.Reached&&World.Time<c.Since+1500)Wants(c,0);Assigns();}
             foreach(var u in Units)
             {
-                u.RearBefore=u.Rear;u.LiftBefore=u.Lift;u.Cot.Before=u.Cot.At;u.Cot.HeadingBefore=u.Cot.Heading;if(u.Load!=null)u.Load.Rest=0;
-                if(u.Car.Loose&&(u.Job==null||u.Crew.Doing==Doing.Aboard&&u.Crew.Boarding<0)){Recovers(u);if(u.Car.Loose||u.Job==null)continue;}if(u.Now!=Unit.Part.Out&&u.Now!=Unit.Part.Back)u.Car.Body.Works=!u.Car.Body.Aside;if(u.Job!=null){if(!u.Job.MoveNext()){u.Job=null;Finished(u);}continue;}
-                if(!Now(10))continue;var body=u.Car.Body;switch(u.Now)
+                u.LiftBefore=u.Lift;u.Hook_Before=u.Hook_;if(u.Load!=null){u.Load.Rest=0;u.Load.Velocity=default;if(u.Hitched)Trails(u);}var body=u.Car.Body;
+                if(u.Car.Loose&&(u.Job==null||u.Crew.Doing==Doing.Aboard&&u.Crew.Boarding<0)){Recovers(u);if(u.Car.Loose||u.Job==null)continue;}if(u.Now!=Unit.Part.Out&&u.Now!=Unit.Part.Back)body.Works=!body.Aside;
+                if(u.Job!=null){if(!u.Job.MoveNext()){u.Job=null;if(u.Now==Unit.Part.Works)TurnsHome(u);else{u.Now=Unit.Part.Base;u.Case=null;}}continue;}
+                if(!Now(10))continue;if(u.Now==Unit.Part.Out)Comes_(u);else if(u.Now==Unit.Part.Back)
                 {
-                    case Unit.Part.Out:
-                    {
-                        // The caller is somewhere else by now.
-                        var c=u.Case;if(u.Lane>=0&&body.Driver.Errand==null&&(!c.Reached||u.Chase!=null)&&u.Service!=Service.Tow&&(World.Network.Lanes[u.Lane].PointAt(u.S)-Scene(u)).Length>75&&Now(80)){u.Lane=-1;u.Shut.Clear();}
-                        if(u.Lane<0){Aims(u);if(u.Lane>=0)body.Driver.Head(u.Lane);}
-                        if(Now(20)&&u.Chase==null)Beside(u);
-                        if(u.Chase!=null&&(World.Time>u.ChaseUntil||u.Chase.Done)&&body.Driver.Errand==null){if(!u.Chase.Done){u.Chase.Done=true;if(u.Chase.By==null)foreach(var h in Harmed)if(h.By==null)h.Done=true;Say(u,Word.Fled);}TurnsHome(u);break;}double far=(body.Position-Scene(u)).Length;
-                        // Slowly over the last bit, so that nobody shoots past.
-                        if(u.Chase==null)body.Driver.Personality.SpeedFactor=u.Pace*(Slows(u)?.5:far<95?.62:body.Siren?Rush:1);
-                        body.Room=u.Service==Service.Tow&&far<80?6.5:0;
-                        // Near enough, and not on the way to a better place: here.
-                        if(far<38&&body.Driver.Free&&(body.Lane!=u.Lane||body.LaneDistance>u.S-14)){var here=World.Network.Lanes[body.Lane];double s=body.LaneDistance+body.Speed*body.Speed/5+15.5;if(s<here.Length-13&&(u.Service!=Service.Tow||(here.PointAt(s)-Scene(u)).Length<Crane-3))body.Driver.Send(InLane(here,s));}
-                        bool there=PullsIn(u,u.Service!=Service.Tow,out bool missed);if(missed)u.Lane=-1;
-                        if(!there&&far<(u.Service==Service.Tow?Crane:Near_)&&body.Speed<.2&&(body.StoppedTime>9||World.Time>u.Since+200))there=StopsHere(u);
-                        // Behind one of their own, who got there before them and stands in the lane: no nearer than that either.
-                        if(!there&&u.Service!=Service.Tow&&body.Speed<.2&&body.StoppedTime>9&&body.WaitFor>=0&&World.Vehicles[body.WaitFor].Works&&u.Lane>=0&&far<Math.Min(Onfoot-10,(World.Network.Lanes[u.Lane].PointAt(u.S)-Scene(u)).Length+30))there=StopsHere(u);
-                        if(!there)break;u.Now=Unit.Part.Works;c.Reached=true;body.Works=!body.Aside;Hastes(u,false);Say(u,Word.Arrived);u.Job=(u.Service==Service.Police?Police(u):u.Service==Service.Ambulance?Medic(u):u.Service==Service.Fire?FireCrew(u):Tows(u)).GetEnumerator();break;
-                    }
-                    case Unit.Part.Back:
-                    {
-                        if((body.Position-u.Home).Length<120)body.Driver.Personality.SpeedFactor=u.Pace*(body.Lane==u.Base.Lane.Id?.6:.75);else if(body.Driver!=null)body.Driver.Personality.SpeedFactor=u.Pace*(Slows(u)?.5:body.Siren?Rush:1);
-                        if(Now(40)&&PlayerHeld!=u&&World.Time>u.Since+25&&body.Driver.Errand==null&&Unseen(body.Position,190)&&Unseen(u.Home,190)&&OutOfSight(body.Position)&&OutOfSight(u.Home)&&Vacant_(u))Bases(u);
-                        if(GoesHome(u)){u.Lane=u.Base.Lane.Id;u.S=u.Base.S;body.Works=!body.Aside;Hastes(u,false);if(u.Rider!=null||u.Load!=null||PlayerHeld==u){u.Now=Unit.Part.Unloads;u.Job=(u.Load!=null?SetsDownLoad(u):Delivers(u)).GetEnumerator();}else u.Now=Unit.Part.Base;}
-                        break;
-                    }
+                    body.Driver.Personality.SpeedFactor=u.Pace*((body.Position-u.Home).Length<120?body.Lane==u.Base.Lane.Id?.6:.75:Slows(u)?.5:u.Load!=null?.85:1);
+                    if(Now(40)&&World.Time>u.Since+25&&body.Driver.Errand==null&&Unseen(body.Position,190)&&Unseen(u.Home,190)&&OutOfSight(body.Position)&&OutOfSight(u.Home)&&Vacant_(u))Bases(u);
+                    if(GoesHome(u)){u.Lane=u.Base.Lane.Id;u.S=u.Base.S;body.Works=!body.Aside;body.Hurries=false;body.Drags=0;if(u.Load!=null){u.Now=Unit.Part.Unloads;u.Job=SetsDownLoad(u).GetEnumerator();}else u.Now=Unit.Part.Base;}
                 }
             }
-            Flags_();
-        }
-        // They would come into the street in one lane and have to be in another at once: they would miss it and drive round the block for
-        // ever. The same place in the lane they come in by does as well, as long as it is near enough.
-        private void Beside(Unit u)
-        {
-            var b=u.Car.Body;if(u.Lane<0||b.Lane<0||b.Lane==u.Lane||double.IsInfinity(World.Router.Find(b.Lane,u.Lane,way_,true)))return;var lanes=World.Network.Lanes;int i=way_.Count-1;while(i>0&&(lanes[way_[i-1]].Left==way_[i]||lanes[way_[i-1]].Right==way_[i]))i--;
-            int over=way_.Count-1-i;if(i==0||over==0||u.S>45*over+20)return;var into=lanes[way_[i]];var at=lanes[u.Lane].PointAt(u.S);double s=into.Project(at,out _);if(s>into.Length-13||(into.PointAt(s)-Scene(u)).Length>(u.Service==Service.Tow?Crane-1:36)||!FreeOf(u,into.Id,s,10))return;
-            u.Lane=into.Id;u.S=s;b.Driver.Head(u.Lane);
         }
         // Looked at twice a second: slowly before a lane they have to leave.
         private bool Slows(Unit u){if(u.Car.Body.Driver.Changing)return u.Eases;return u.Eases=u.Car.Body.Driver.GetsOver(170);}
-        private void Aims(Unit u)
-        {
-            u.Lane=-1;var at=Scene(u);if(u.Service==Service.Tow){if(!FindsRoad(u,at,Crane,9)){u.Shut.Clear();if(!FindsRoad(u,at,34,0))FindsRoad(u,at,200,0);}}
-            else if(!Finds(u,at,Near_)&&!FindsRoad(u,at,40,4)&&!Finds(u,at,150)){u.Shut.Clear();FindsRoad(u,at,400,0);}
-        }
-        private TrafficVector Scene(Unit u)=>u.Chase!=null?(u.Chase.By==null?You:u.Chase.By.Position):u.Service==Service.Tow&&u.Case!=null&&!u.Case.OwnCar&&Wreck_(u) is Car w?w.Body.Position:u.Case?.At??u.Home;
-        private void Finished(Unit u)
-        {
-            // Not here any more, but not far: after them.
-            if(u.Now==Unit.Part.Works&&u.Service==Service.Police&&u.Rider==null&&PlayerHeld!=u&&u.Chase==null&&Runaway(u.Case) is Harm h){u.Chase=h;u.ChaseUntil=World.Time+240;u.Now=Unit.Part.Out;u.Since=World.Time;u.Lane=-1;u.Shut.Clear();u.Misses=0;u.Car.Body.Works=false;Hastes(u,true);Sets_(u.Car,1);Say(u,Word.Chases);return;}
-            if(u.Now==Unit.Part.Works){TurnsHome(u);return;}u.Now=Unit.Part.Base;u.Case=null;
-        }
         // Done here, or not needed: home.
         private void TurnsHome(Unit u)
         {
-            var c=u.Case;if(c!=null&&u.Now==Unit.Part.Works&&u.Rider==null&&u.Load==null&&PlayerHeld!=u&&c.Units.Count==1&&c.Wanted.Count==0)Say(u,Word.Over);c?.Units.Remove(u);if(u.Rider==null&&u.Load==null)u.Case=null;
-            u.Now=Unit.Part.Back;u.Car.Body.Room=0;u.Lane=-1;u.Shut.Clear();u.Misses=0;u.Since=World.Time;u.Chase=null;u.Car.Body.Works=false;Hastes(u,u.Rider!=null&&u.Service==Service.Ambulance);u.Car.Body.Driver.Head(u.Base.Lane.Id);Sets_(u.Car,1.2);
+            var c=u.Case;if(c!=null&&u.Now==Unit.Part.Works&&u.Load==null&&c.Units.Count==1&&c.Wanted==0)Say(u,Word.Over);c?.Units.Remove(u);if(u.Load==null){u.Case=null;u.Hook=null;}
+            u.Now=Unit.Part.Back;u.Lane=-1;u.Plan=null;u.Shut.Clear();u.Misses=0;u.Since=World.Time;var b=u.Car.Body;b.Room=0;b.Halts=false;b.Works=false;b.Hurries=u.Load!=null;b.Drags=u.Load!=null?u.Load.Body.Length+.5:0;b.Driver.Head(u.Base.Lane.Id);Sets_(u.Car,1.2);
         }
         // Run into on the way: on as soon as it stands, or home by another way when it cannot.
         private void Recovers(Unit u)
         {
             var car=u.Car;if(car.Rest<4||!Now(20))return;bool on=(Player.Position-car.Body.Position).Length>4+car.Body.Length*.5&&World.Resume(car.Body);
             if(!on&&!(car.Rest>30&&Unseen(car.Body.Position,90)&&OutOfSight(car.Body.Position)&&FarPlace(car.Body,110)))return;Mend(car);car.Loose=false;car.Rest=car.Spin=0;car.Velocity=default;car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;
-            var who=car.Body.Driver.Personality;who.SpeedFactor=u.Pace;who.Acceleration=u.Haste;who.LateralAcceleration=u.Bend;Hastes(u,u.Now==Unit.Part.Out||u.Rider!=null&&u.Service==Service.Ambulance);u.Lane=-1;
+            car.Body.Bodied=false;car.Body.Driver.Personality.SpeedFactor=u.Pace;car.Body.Hurries=u.Now==Unit.Part.Out||u.Load!=null;u.Lane=-1;u.Plan=null;
         }
     }
 }

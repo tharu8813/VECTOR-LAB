@@ -10,6 +10,7 @@
   C   카메라                       L       전조등
   Y   시간대                       P / Esc 일시정지
   M   소리                         H       계기판
+  Caps Lock  자동운전(도시)        E / Q   자동운전 속도
   마우스   화면 돌리기              휠      가까이·멀리
   게임패드도 쓸 수 있고, 오른쪽 스틱으로 화면을 돌립니다.
 
@@ -33,7 +34,7 @@ VECTOR LAB 0.0.1 alpha (Windows 64-bit)
 
 Unpack everything, then start VectorLab.exe. It is not signed, so Windows may warn you.
 WASD or arrows drive, Space brakes, K parking brake, R resets the car, C camera, L lights,
-Y time of day, P or Esc pauses. The mouse or the right stick looks around, the wheel zooms. Keys can be changed under Settings.
+Y time of day, Caps Lock autopilot in the cities (E and Q set its speed), P or Esc pauses. The mouse or the right stick looks around, the wheel zooms. Keys can be changed under Settings.
 If it runs slowly, lower the graphics quality under Settings > Graphics.
 If DirectX 12 causes trouble, start it with: VectorLab.exe -force-d3d11
 

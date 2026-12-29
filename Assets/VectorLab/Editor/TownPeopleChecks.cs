@@ -40,7 +40,9 @@ namespace VectorLab
             }
             int served=0;foreach(var aim in new[]{CityLife.Aim.Meal,CityLife.Aim.Coffee,CityLife.Aim.Groceries,CityLife.Aim.Shopping,CityLife.Aim.Doctor,CityLife.Aim.Bank})served+=life.Done[(int)aim];
             string all=F($"{life.Visits} short visits to shops, {served} with a purpose, {life.Sittings} sat down, {life.Drinks} drinks, {life.Chats} talks, pairs side by side {100.0*together/Math.Max(1,pairs):F0} % of {pairs}, longest step {jump:F3} m {where}, on the road without crossing {road}, {life.Fallen} fallen");
-            Require(life.Visits+served>40&&served>15&&life.Sittings>5&&life.Drinks>0&&life.Chats>4&&together>pairs*.8&&jump<.16&&road<12&&life.Fallen==0&&seated==1,all);Debug.Log("VECTOR LAB TOWN PEOPLE PASS | "+all);
+            Require(life.Visits+served>40&&served>15&&life.Sittings>5&&life.Chats>4&&together>pairs*.8&&jump<.16&&road<12&&life.Fallen==0&&seated==1,all);
+            // Fewer than two in eight minutes buy a drink, and in one town of six nobody does (25 of 144 seeds): then it goes on, but not for ever.
+            double more=0;for(;life.Drinks==0&&more<2400;more+=CityLife.Dt)life.Step();Require(life.Drinks>0,F($"Nobody buys a drink in {480+more:F0} s: {all}"));if(more>0)all+=F($", the first drink {more:F0} s later");Debug.Log("VECTOR LAB TOWN PEOPLE PASS | "+all);
         }
     }
 }

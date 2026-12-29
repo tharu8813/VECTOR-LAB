@@ -173,7 +173,7 @@ namespace VectorLab.Research
         {
             string left=null,right=null;var tone=Color.white;PhoneApp of=PhoneApp.Phone;var cab=cityLife?.Cab;var c=phone.Call;
             if(c!=null&&call>.4f){}else if(cab!=null&&cab.Now<=CityLife.Ride.Waits){of=PhoneApp.Taxi;left=Say("택시","Taxi");right=cab.Now==CityLife.Ride.Waits?Say("도착","Here"):CabMinutes(cab);tone=new Color(1,.80f,.2f);}
-            else if(phoneCase!=null&&NextUnit(out var unit,out double eta)){of=PhoneApp.Phone;left=ServiceName(unit.Service);right=eta<=0?Say("도착","Here"):eta<60?Say("곧","soon"):Math.Ceiling(eta/60)+Say("분"," min");tone=unit.Service==CityLife.Service.Police?new Color(.45f,.70f,1):new Color(1,.42f,.36f);}
+            else if(phoneCase!=null&&NextUnit(out var unit,out double eta)){of=PhoneApp.Phone;left=Say("견인","Tow");right=eta<=0?Say("도착","Here"):eta<60?Say("곧","soon"):Math.Ceiling(eta/60)+Say("분"," min");tone=new Color(1,.70f,.22f);}
             else if(phone.Watch.Counts){of=PhoneApp.Clock;left=Clock(phone.Watch.Left);tone=PhoneOrange;right=" ";}
             else if(musicOn&&phoneMusic&&Music.Now?.Playing==true||phoneRadio&&radio.Speaking){of=phoneRadio&&radio.Speaking?PhoneApp.Radio:PhoneApp.Music;left="";right="~";tone=new Color(1,.45f,.55f);}
             if(phone.Now==PhoneOs.Screen.App&&phone.App==of)left=right=null;float grown=motion.To("phoneIsland",0,left!=null?1:0,9),w=Mathf.Lerp(126,left==""?172:190,grown);PB(PhoneWide*.5f-w*.5f,11,w,37,Color.black,18.5f);
@@ -265,10 +265,10 @@ namespace VectorLab.Research
 
         // ---- A call ----
 
-        private static readonly Color[] PhoneFaces={new Color(.16f,.36f,.78f),new Color(.90f,.27f,.22f),new Color(.92f,.62f,.08f),new Color(.24f,.55f,.42f),new Color(.88f,.66f,.05f),new Color(.14f,.34f,.88f),new Color(.45f,.48f,.55f),new Color(.55f,.40f,.72f)};
+        private static readonly Color[] PhoneFaces={new Color(.92f,.62f,.08f),new Color(.24f,.55f,.42f),new Color(.88f,.66f,.05f),new Color(.14f,.34f,.88f),new Color(.45f,.48f,.55f),new Color(.55f,.40f,.72f)};
         private void PhoneFace(PhoneContact who,float cx,float cy,float r)
         {
-            PB(cx-r,cy-r,2*r,2*r,PhoneFaces[(int)who%PhoneFaces.Length],r);string sign=who==PhoneContact.Police?"112":who==PhoneContact.Rescue?"119":null;if(sign!=null){PT(cx-r,cy-r,2*r,2*r,sign,r*.74f,Color.white,PMid,true,true);return;}
+            PB(cx-r,cy-r,2*r,2*r,PhoneFaces[(int)who%PhoneFaces.Length],r);
             if(who==PhoneContact.Bank){PT(cx-r,cy-r,2*r,2*r,"₩",r*1.0f,Color.white,PMid,true);return;}
             if(who==PhoneContact.Witness||who==PhoneContact.Driver){PB(cx-r*.30f,cy-r*.52f,r*.60f,r*.60f,Color.white,r*.3f);PB(cx-r*.54f,cy+r*.14f,r*1.08f,r*.50f,Color.white,r*.26f);return;}
             // A car, with a hook behind it, or a key over it.

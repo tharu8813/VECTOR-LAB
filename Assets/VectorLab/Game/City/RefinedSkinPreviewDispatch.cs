@@ -7,13 +7,13 @@ using VectorLab.Game.Traffic;
 
 namespace VectorLab.Research
 {
-    // What the crews in the town mean for the player: the messages of those they called, the way to the police station, a
-    // taxi, their own car on a truck or with somebody else at the wheel, the driver who wants money, and the sirens.
+    // What those who come when they are called mean for the player: the messages of the tow truck, a ride in a taxi to wherever
+    // the map says, their own car on the hook or with somebody else at the wheel, and the driver who wants money.
     public sealed partial class RefinedSkinPreview
     {
-        private bool cabAboard,arrestedRide,ownCarAway;private CityLife.Incident shownClaim;private bool claimAsked;
+        private bool cabAboard,ownCarAway;private CityLife.Incident shownClaim;private bool claimAsked;
         private CityLife.Car rideCar_;private double rideTurned;
-        private bool RidingCar=>cabAboard||arrestedRide;
+        private bool RidingCar=>cabAboard;
         // Where the car of the player is, also while somebody else has it.
         private TrafficVector OwnAt=>ownCarAway&&cityLife?.Own!=null?cityLife.Own.Body.Position:footWorld!=null?footWorld.Car.At:new TrafficVector(DrivingCenter.x,DrivingCenter.z);
         private double OwnFar=>OnFoot?(FootMap-OwnAt).Length:0;
@@ -27,47 +27,35 @@ namespace VectorLab.Research
             {
                 cityLife.OwnThere=false;TakeOwnBack();phone.Message(PhoneContact.Valet,ContactName(PhoneContact.Valet),Say("차를 가까운 길가에 세워 두었습니다. 이용해 주셔서 감사합니다.","Your car stands at the kerb nearby. Thank you."));Toast(UiIcon.Wheel,Say("차가 도착했습니다","Your car is here"));
             }
-            StepArrest();StepCabRide();StepClaim();DispatchSounds();
+            StepCabGoal();StepCabRide();StepClaim();DispatchSounds();
         }
 
         // ---- What one is told ----
 
         private void HandleDispatchReport(CityLife.Report r)
         {
-            var from=r.From==CityLife.Service.Police?PhoneContact.Police:r.From==CityLife.Service.Tow?PhoneContact.Tow:PhoneContact.Rescue;string text=null;
+            const PhoneContact from=PhoneContact.Tow;string text=null;
             // Matters of the player, whoever called.
             switch(r.Word)
             {
-                case CityLife.Word.StepOut:Toast(UiIcon.Warning,Say("경찰: 차에서 내려 주세요","Police: step out of the car"));return;
-                case CityLife.Word.TreatsPlayer:
-                    wounds.Treat(100);phonePaidAt=Say("응급 처치","First aid");bool paid=wallet.Pay(15000);if(paid)spent+=15000;else phonePaidAt=null;Toast(UiIcon.Mark,Say("구급대원이 치료해 주었습니다","The paramedic has treated you")+(paid?"  "+Won(15000):""));return;
                 case CityLife.Word.TakesOwn:
-                    if(r.Unit==null||footWorld==null||ownCarAway||OnFoot&&foot.State!=FootPlayer.Doing.Upright&&CarDistance<3||!OnFoot)return;
-                    if(cityLife.Hands(r.Unit,cityLife.PlayerModel,footWorld.Car.At,footWorld.Car.Heading)){SendOwnAway();phonePaidAt=ContactName(PhoneContact.Tow);if(wallet.Pay(TowWon))spent+=TowWon;else phonePaidAt=null;phone.Message(from,ContactName(from),Say("차를 견인차에 싣고 정비소로 갑니다.","We are taking your car to the garage."));}return;
+                    if(r.Unit==null||footWorld==null||ownCarAway)return;if(!OnFoot){Toast(UiIcon.Warning,Say("견인 기사: 차에서 내려 주세요","Tow driver: please step out of the car"));return;}if(foot.State!=FootPlayer.Doing.Upright&&CarDistance<3)return;
+                    if(cityLife.Hands(r.Unit,cityLife.PlayerModel,footWorld.Car.At,footWorld.Car.Heading)){SendOwnAway();phonePaidAt=ContactName(PhoneContact.Tow);if(wallet.Pay(TowWon))spent+=TowWon;else phonePaidAt=null;phone.Message(from,ContactName(from),Say("차에 갈고리를 걸었습니다. 들어 올려서 정비소로 끌고 가겠습니다.","Your car is on the hook. We lift it and tow it to the garage."));}return;
                 case CityLife.Word.OwnReady:
                     if(!ownCarAway)return;bool there=(cityLife.Own.Body.Position-FootMap).Length<1e9&&r.Unit!=null&&r.Unit.Hitched==false&&r.Unit.Lift<=0;TakeOwnBack();phoneTow=false;Damage(out bool shop);
                     phone.Message(from,ContactName(from),shop?Say("차를 정비소 앞에 내려놓았습니다. 수리는 '내 차' 앱에서 맡기실 수 있습니다.","Your car stands in front of the garage. You can order the repair in the My Car app."):there?Say("차를 정비소 가까이에 내려놓았습니다.","Your car stands near the garage."):Say("차까지 들어갈 수 없어 견인하지 못했습니다.","We could not get at the car."));return;
-                case CityLife.Word.Protests:if(phone.Threads.Count<0)return;return;
+                case CityLife.Word.Protests:return;
+                case CityLife.Word.StepBack:if(OnFoot)Toast(UiIcon.Warning,Say("견인 기사: 차에서 떨어져 인도로 비켜 주세요","Tow driver: please step away from the car, onto the pavement"));return;
             }
             if(r.Case==null||!phoneCases.Contains(r.Case))return;
             switch(r.Word)
             {
-                case CityLife.Word.Sent:text=ServiceName(r.From)+Say("가 출발했습니다. 도착까지 "," is on the way: ")+(r.Unit!=null?PhoneDue(Math.Max(1,cityLife.Arrives(r.Unit))):"")+".";break;
+                case CityLife.Word.Sent:text=Say("견인차가 출발했습니다. 도착까지 ","The tow truck is on the way: ")+(r.Unit!=null?PhoneDue(Math.Max(1,cityLife.Arrives(r.Unit))):"")+".";break;
                 case CityLife.Word.Busy:text=Say("모두 출동 중입니다. 자리가 나는 대로 보내 드리겠습니다.","Everybody is out. We will send somebody as soon as we can.");break;
-                case CityLife.Word.Arrived:text=ServiceName(r.From)+Say("가 현장에 도착했습니다."," has arrived.");break;
+                case CityLife.Word.Arrived:text=Say("견인차가 현장에 도착했습니다.","The tow truck has arrived.");break;
                 case CityLife.Word.Nothing:text=Say("현장을 확인했으나 이상이 없어 돌아갑니다.","There is nothing to be found here. We are going back.");break;
-                case CityLife.Word.Arrested:text=Say("가해자를 체포해 경찰서로 데려갑니다.","We have arrested the attacker and take them to the station.");break;
-                case CityLife.Word.Fled:text=Say("가해자를 놓쳤습니다. 계속 찾겠습니다.","The attacker got away. We go on looking.");break;
-                case CityLife.Word.Chases:text=Say("달아나는 가해자를 쫓고 있습니다.","We are after the attacker.");break;
-                case CityLife.Word.Doctor:text=Say("다친 사람이 있어 구급차를 불렀습니다.","Somebody is hurt. We have called an ambulance.");break;
-                case CityLife.Word.Truck:text=Say("사고 차를 치울 견인차를 불렀습니다.","We have called a truck for the wrecks.");break;
-                case CityLife.Word.Directs:text=Say("현장에서 교통을 정리하고 있습니다.","We are directing the traffic.");break;
-                case CityLife.Word.Treated:text=Say("현장에서 치료를 마쳤습니다.","We have treated them on the spot.");break;
-                case CityLife.Word.Carries:text=Say("다친 분을 병원으로 모시고 갑니다.","We are taking them to hospital.");break;
-                case CityLife.Word.Secured:text=Say("불이 날 위험을 막았습니다.","There is no danger of fire any more.");break;
-                case CityLife.Word.Loaded:text=Say("사고 차를 싣고 정비소로 갑니다.","We are taking the wreck to the garage.");break;
+                case CityLife.Word.Loaded:text=Say("사고 차를 매달아 정비소로 끌고 갑니다.","The wreck is on the hook. We tow it to the garage.");break;
                 case CityLife.Word.TooFar:text=Say("길에서 차까지 닿지 않습니다.","We cannot reach the car from the street.");break;
-                case CityLife.Word.Delivered:text=r.From==CityLife.Service.Police?Say("체포한 사람을 경찰서에 인계했습니다.","The person we arrested is at the station."):Say("환자가 병원에 도착했습니다.","The patient is in hospital.");break;
                 case CityLife.Word.Over:text=Say("현장을 모두 정리했습니다.","All is cleared.");break;
             }
             if(text!=null)phone.Message(from,ContactName(from),text);
@@ -91,59 +79,61 @@ namespace VectorLab.Research
             spatialSession.Put(new Vector3((float)to.X,up,(float)to.Z),heading,0);driveHeading=spatialSession.Heading;controls.SwitchOff();spatialParkingBrake=true;if(powertrain.Lever.HasValue)powertrain.Select(RefinedDrivingPowertrain.GearLever.Park,0);spatialSnapshots?.Invalidate();if(foot!=null)footWorld?.Gather(foot.Position,FootWorld.Of(spatialSession));
         }
         // With a new town or a new car all of that is over.
-        private void ForgetServices(){cabAboard=arrestedRide=ownCarAway=phoneTow=claimAsked=false;rideCar_=null;shownClaim=null;phoneCases.Clear();unitNext=null;cabGoal=null;cabName=null;cabTold=false;if(carView!=null)carView.Visible=true;foreach(var v in sirens)if(v!=null)v.Stop();}
+        private void ForgetServices(){cabAboard=ownCarAway=phoneTow=claimAsked=false;rideCar_=null;shownClaim=null;phoneCases.Clear();unitNext=null;cabGoal=null;cabName=null;cabWay=null;cabTold=cabPicks=false;if(carView!=null)carView.Visible=true;foreach(var v in signals)if(v!=null)v.Stop();}
 
         // ---- Somebody wants money for the damage ----
 
         private void StepClaim()
         {
             var claim=cityLife.Claim;
-            if(claimAsked&&(shownClaim==null||!shownClaim.Waiting)){claimAsked=false;if(InShop)ClosePanel();if(shownClaim!=null&&!shownClaim.Settled&&!shownClaim.Ignored)Toast(UiIcon.Warning,Say("상대가 경찰에 신고합니다","They are calling the police"));}
+            if(claimAsked&&(shownClaim==null||!shownClaim.Waiting)){claimAsked=false;if(InShop)ClosePanel();}
             if(claim==null||shownClaim==claim||InShop||ShopUiOpen||mending||RidingCar)return;shownClaim=claim;claimAsked=true;if(PhoneOut)PutPhone();int won=claim.Won;
             // Face to face with whoever it is.
             if(OnFoot&&claim.Claims!=null&&foot!=null){double to=(claim.Claims.Position-foot.Position).Angle;foot.Heading=foot.HeadingBefore=to;footCamera.Behind(to);}
             Ask(claim.Struck.Count>0?Say("상대 운전자: 제 차를 어떻게 하실 겁니까?","The other driver: look at my car! What now?"):Say("부딪힌 사람: 사람을 치고 그냥 가려고요?","The person you hit: you cannot just run into people!"),k=>
             {
-                claimAsked=false;if(k==0){phonePaidAt=Say("사고 합의금","Accident settlement");if(wallet.Pay(won)){spent+=won;cityLife.Answers(claim,true);FootNoise(FootSound.Kind.Paid,.3f);Toast(UiIcon.Mark,Say("합의했습니다  ","Settled  ")+Won(won));}else{phonePaidAt=null;cityLife.Answers(claim,false);Toast(UiIcon.Warning,Say("잔액이 부족합니다 · 상대가 경찰에 신고합니다","Not enough money · they are calling the police"));}}
-                else{cityLife.Answers(claim,false);if(k==1){Calls(CityLife.Service.Police);Toast(UiIcon.Mark,Say("경찰을 불렀습니다","The police are on their way"));}else Toast(UiIcon.Warning,Say("상대가 경찰에 신고합니다","They are calling the police"));}
+                claimAsked=false;if(k==0){phonePaidAt=Say("사고 합의금","Accident settlement");if(wallet.Pay(won)){spent+=won;cityLife.Answers(claim,true);FootNoise(FootSound.Kind.Paid,.3f);Toast(UiIcon.Mark,Say("합의했습니다  ","Settled  ")+Won(won));}else{phonePaidAt=null;cityLife.Answers(claim,false);Toast(UiIcon.Warning,Say("잔액이 부족합니다 · 상대가 화를 내며 돌아섭니다","Not enough money · they turn away angrily"));}}
+                else{cityLife.Answers(claim,false);Toast(UiIcon.Warning,Say("상대가 화를 내며 돌아섭니다","They turn away angrily"));}
                 ClosePanel();
             },()=>{if(claimAsked){claimAsked=false;if(claim.Waiting)cityLife.Answers(claim,false);}});
-            choices.Add((Say("합의금 내기","Pay them"),Won(won),false));choices.Add((Say("경찰 부르기","Call the police"),"",false));choices.Add((Say("무시하기","Ignore them"),"",false));
+            choices.Add((Say("합의금 내기","Pay them"),Won(won),false));choices.Add((Say("무시하기","Ignore them"),"",false));
         }
 
-        // ---- To the station ----
-
-        private void StepArrest()
-        {
-            var held=cityLife.PlayerHeld;if(arrestedRide){if(mending)return;if(held==null||held.Now==CityLife.Unit.Part.Base)FinishArrest();else rideCar_=held.Car;return;}
-            if(held==null||!OnFoot||mending||Below||Riding||(FootMap-held.Crew.Position).Length>3.2)return;if(PhoneOut)PutPhone();if(InShop||ShopUiOpen||BagOpen)ClosePanel();
-            Toast(UiIcon.Warning,Say("경찰: 당신을 현행범으로 체포합니다","Police: you are under arrest"));StartCoroutine(Fade("",.35f,()=>
-            {
-                if(cityLife?.PlayerHeld==null||foot==null)return;if(BusAboard)LeaveBus();if(cabAboard){cabAboard=false;DropCab();}arrestedRide=true;cityLife.PlayerSeated=true;BeginsRide(cityLife.PlayerHeld.Car);
-            },FootSound.Kind.Door));
-        }
         private void BeginsRide(CityLife.Car car){rideCar_=car;rideTurned=car.Body.Heading;footCamera.Behind(car.Body.Heading);StepRidingCar();}
-        private const int Fine=200000;
-        private void FinishArrest()=>StartCoroutine(Fade(Say("경찰서에서 조사를 받았습니다","Questioned at the station"),1.6f,()=>
-        {
-            arrestedRide=false;rideCar_=null;cityLife?.PlayerFrees();if(foot==null)return;var at=foot.Position;var way=Vector3.forward;double best=1e9;foreach(var s in SpatialCityVenues.All)if(s.Sort==SpatialCityVenues.Sort.Police){var p=new TrafficVector(s.Door.x+s.Out.x*2.4,s.Door.z+s.Out.z*2.4);double d=(p-foot.Position).Length;if(d<best){best=d;at=p;way=s.Out;}}
-            Appear(new Vector3((float)at.X,(float)OpenLevel(at.X,at.Z),(float)at.Z),way);phonePaidAt=Say("벌금","Fine");bool paid=wallet.Pay(Fine);if(paid)spent+=Fine;else phonePaidAt=null;
-            phone.Message(PhoneContact.Police,ContactName(PhoneContact.Police),paid?Say("조사를 마치고 석방되었습니다. 벌금 ","You have been released. The fine of ")+Won(Fine)+Say("이 결제되었습니다."," has been paid."):Say("조사를 마치고 훈방되었습니다.","You have been released with a warning."));
-        },FootSound.Kind.Door));
-
         // ---- A ride in a taxi ----
 
-        private bool CanBoardCab(){var cab=cityLife?.Cab;return OnFoot&&!RidingCar&&!BusAboard&&!Riding&&!Below&&!mending&&cab!=null&&cab.Now==CityLife.Ride.Waits&&(cab.Car.Body.Position-foot.Position).Length<4.8;}
+        // Where the guide leads to the taxi itself, what it led to last, and whether they are choosing on the map for the driver.
+        private TrafficVector? cabWay,cabSeen;private bool cabPicks;
+        // Within an arm's length of the taxi that waits, on whichever side. While they are asked where to, the list has the keys.
+        private bool CanBoardCab(){var cab=cityLife?.Cab;return OnFoot&&!RidingCar&&!BusAboard&&!Riding&&!Below&&!PlacesHold&&foot!=null&&foot.State==FootPlayer.Doing.Upright&&cab!=null&&cab.Now==CityLife.Ride.Waits&&FromBody(cab.Car.Body,foot.Position)<2.4;}
+        private static double FromBody(TrafficVehicle b,TrafficVector at){var to=at-b.Position;var f=b.Forward;double x=Math.Max(0,Math.Abs(TrafficVector.Dot(to,f))-b.Length*.5),y=Math.Max(0,Math.Abs(TrafficVector.Dot(to,f.Left))-b.Width*.5);return Math.Sqrt(x*x+y*y);}
+        private bool GuidesToCab=>cabWay.HasValue&&Guiding&&(guide.Goal-cabWay.Value).Length<1;
         private void BoardCab()
         {
-            if(cabGoal.HasValue){Boards(cabName,cabGoal.Value);return;}if(Guiding){Boards(Say("지도에서 고른 곳","The place on the map"),guide.Goal);return;}
-            var goals=CabGoals();goals.Sort((a,b)=>(a.At-FootMap).SquareLength.CompareTo((b.At-FootMap).SquareLength));Ask(Say("택시 기사: 어디로 모실까요?","The driver: where to?"),k=>{ClosePanel();if(k<goals.Count)Boards(goals[k].Name,goals[k].At);},()=>{});
-            foreach(var g in goals)choices.Add((g.Name,"≈ "+Won(CabFare((g.At-FootMap).Length*1.35)),false));choices.Add((Say("그만두기","Never mind"),"",false));
+            if(PhoneOut)PutPhone();if(cabGoal.HasValue){Boards(cabName,cabGoal.Value);return;}if(Guiding&&!GuidesToCab){Boards(Say("지도에서 고른 곳","The place on the map"),guide.Goal);return;}
+            var goals=CabGoals();goals.Sort((a,b)=>(a.At-FootMap).SquareLength.CompareTo((b.At-FootMap).SquareLength));Ask(Say("택시 기사: 어디로 모실까요?","The driver: where to?"),k=>{ClosePanel();if(k==0){cabPicks=true;OpenTownMap();}else if(k<=goals.Count)Boards(goals[k-1].Name,goals[k-1].At);},()=>{});
+            choices.Add((Say("지도에서 고르기","Choose on the map"),"",false));foreach(var g in goals)choices.Add((g.Name,"≈ "+Won(CabFare((g.At-FootMap).Length*1.35)),false));choices.Add((Say("그만두기","Never mind"),"",false));
         }
         private void Boards(string name,TrafficVector goal)
         {
-            if(PhoneOut)PutPhone();StartCoroutine(Fade("",.3f,()=>{if(foot==null||cityLife==null||!cityLife.BoardCab(goal))return;cabName=name;cabGoal=goal;cabAboard=true;BeginsRide(cityLife.Cab.Car);Toast(UiIcon.Mark,name+Say("(으)로 출발합니다"," it is"));},FootSound.Kind.Door));
+            if(PhoneOut)PutPhone();StartCoroutine(Fade("",.3f,()=>
+            {
+                if(foot==null||cityLife==null||!cityLife.BoardCab(goal))return;cabName=name;cabGoal=goal;cabAboard=true;cabPicks=false;cabWay=null;BeginsRide(cityLife.Cab.Car);Toast(UiIcon.Mark,name+Say("(으)로 출발합니다"," it is"));
+                // The map shows the way the car takes.
+                if(GuideTo(goal))cabSeen=guide.Goal;
+            },FootSound.Kind.Door));
         }
+        // Whatever is chosen on the map, in the telephone or in a car while a taxi is called or under way is where it goes.
+        private void StepCabGoal()
+        {
+            var goal=Guiding?(TrafficVector?)guide.Goal:null;var cab=cityLife.Cab;if(cab==null){cabSeen=goal;cabWay=null;cabPicks=false;return;}
+            if(goal.HasValue&&(!cabSeen.HasValue||(goal.Value-cabSeen.Value).Length>.5)&&!GuidesToCab&&cab.Now!=CityLife.Ride.There)
+            {
+                string name=CabPlace(goal.Value);bool other=!cabGoal.HasValue||(cabGoal.Value-goal.Value).Length>5;if(other&&(!cabAboard||cityLife.RedirectCab(goal.Value))){cabGoal=goal;cabName=name;if(!cabPicks)Toast(UiIcon.Mark,Say("택시 목적지: ","The taxi goes to: ")+name);if(cabAboard)GuideTo(goal.Value);}
+            }
+            cabSeen=goal;if(!cabPicks||BigOpenNow)return;cabPicks=false;if(cabGoal.HasValue&&CanBoardCab())Boards(cabName,cabGoal.Value);
+        }
+        private string CabPlace(TrafficVector at){foreach(var g in TownGoals)if(g.Id!="Stop"&&g.Id!="Car"&&TownGoal(g.Id,out var p)&&(p-at).Length<12)return g.Name;string there=GoalName;return there==Say("목적지","Destination")?Say("지도에서 고른 곳","The place on the map"):there;}
         private void StepCabRide()
         {
             var cab=cityLife.Cab;
@@ -158,8 +148,10 @@ namespace VectorLab.Research
         {
             double metres=cityLife.Cab?.Metres??0;if(PhoneOut)PutPhone();StartCoroutine(Fade("",.3f,()=>
             {
-                var car=rideCar_;string name=cabName;cabAboard=false;rideCar_=null;DropCab();if(foot==null||car==null)return;double h=car.Body.Heading;var side=CityLife.At(car,-(car.Body.Width*.5+1.0),0);if(SpatialCity.Curb(side.X,side.Z,out _,out _)>SpatialCity.Curb(CityLife.At(car,car.Body.Width*.5+1.0,0).X,CityLife.At(car,car.Body.Width*.5+1.0,0).Z,out _,out _))side=CityLife.At(car,car.Body.Width*.5+1.0,0);
-                Appear(new Vector3((float)side.X,(float)OpenLevel(side.X,side.Z),(float)side.Z),new Vector3((float)Math.Cos(h),0,(float)Math.Sin(h)));if(!there&&metres<20)return;int fare=CabFare(metres);phonePaidAt=Say("택시","Taxi")+(name!=null?"  "+name:"");if(wallet.Pay(fare)){spent+=fare;Toast(UiIcon.Mark,Say("택시 요금 ","Taxi fare ")+Won(fare));}else{phonePaidAt=null;Toast(UiIcon.Warning,Say("잔액이 부족해 요금을 내지 못했습니다","You could not pay the fare"));}
+                var car=rideCar_;string name=cabName;cabAboard=false;rideCar_=null;var goal=cabGoal;DropCab();if(foot==null||car==null)return;double h=car.Body.Heading;var side=CityLife.At(car,-(car.Body.Width*.5+1.0),0);if(SpatialCity.Curb(side.X,side.Z,out _,out _)>SpatialCity.Curb(CityLife.At(car,car.Body.Width*.5+1.0,0).X,CityLife.At(car,car.Body.Width*.5+1.0,0).Z,out _,out _))side=CityLife.At(car,car.Body.Width*.5+1.0,0);
+                Appear(new Vector3((float)side.X,(float)OpenLevel(side.X,side.Z),(float)side.Z),new Vector3((float)Math.Cos(h),0,(float)Math.Sin(h)));
+                // The last steps on foot.
+                if(Guiding){if(goal.HasValue&&(goal.Value-foot.Position).Length<25)guide.Stop();else GuideTo(guide.Goal);}if(!there&&metres<20)return;int fare=CabFare(metres);phonePaidAt=Say("택시","Taxi")+(name!=null?"  "+name:"");if(wallet.Pay(fare)){spent+=fare;Toast(UiIcon.Mark,Say("택시 요금 ","Taxi fare ")+Won(fare));}else{phonePaidAt=null;Toast(UiIcon.Warning,Say("잔액이 부족해 요금을 내지 못했습니다","You could not pay the fare"));}
             },FootSound.Kind.Door));
         }
 
@@ -169,7 +161,6 @@ namespace VectorLab.Research
             if(RidingCar)
             {
                 footWish=default;footRun=false;if(mending)return true;bool hurry=KeyPressed(DriveKey.Brake)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.ParkingBrake);
-                if(arrestedRide){if(hurry||pressed){var held=cityLife.PlayerHeld;StartCoroutine(Fade(Say("경찰서로 가는 중","On the way to the station"),.7f,()=>cityLife?.Hurry(held)));}return true;}
                 if(pressed){cityLife.StopCab();Toast(UiIcon.Mark,Say("기사: 세울 수 있는 곳에서 세워 드릴게요","The driver: I will stop where I can"));}else if(hurry)StartCoroutine(Fade(Say("목적지로 가는 중","On the way"),.7f,()=>cityLife?.HurryCab()));return true;
             }
             if(pressed&&CanBoardCab()){BoardCab();return true;}return false;
@@ -190,29 +181,28 @@ namespace VectorLab.Research
         private string KeyFor(DriveKey key,PadAction pad)=>menuPadUsed?MenuText.PadButton(gameSettings.PadButton(pad),PlayerKorean):MenuText.KeyLabel(gameSettings.Key(key),PlayerKorean);
         private bool DrawDispatchPrompt(float w,float h)
         {
-            if(cabAboard){var cab=cityLife?.Cab;Prompt(w,h,Say("내려 달라고 하기","Ask to stop")+"   ·   "+KeyFor(DriveKey.Brake,PadAction.ParkingBrake)+Say(" 건너뛰기"," skip")+"   ·   "+Won(CabFare(cab?.Metres??0)));return true;}
-            if(arrestedRide){Prompt(w,h,Say("경찰서까지 건너뛰기","Skip the way to the station"));return true;}if(CanBoardCab()){Prompt(w,h,Say("택시 타기","Get into the taxi")+(cabName!=null?"  ·  "+cabName:""));return true;}return false;
+            if(cabAboard){var cab=cityLife?.Cab;Prompt(w,h,Say("내려 달라고 하기","Ask to stop")+"   ·   "+KeyFor(DriveKey.Brake,PadAction.ParkingBrake)+Say(" 건너뛰기"," skip")+"   ·   "+Won(CabFare(cab?.Metres??0))+(cabName!=null?"   ·   "+cabName:""));return true;}
+            if(CanBoardCab()){Prompt(w,h,Say("택시 타기","Get into the taxi")+(cabName!=null?"  ·  "+cabName:""));return true;}return false;
         }
 
-        // ---- Sirens ----
+        // ---- The trucks are heard ----
 
-        private readonly AudioSource[] sirens=new AudioSource[3];private readonly AudioClip[] sirenClips=new AudioClip[4];private readonly CityLife.Unit[] sirenOf=new CityLife.Unit[3];private readonly List<(double D,CityLife.Unit Unit)> sirenNear=new List<(double,CityLife.Unit)>();
-        // Those of the nearest three, from where they are.
+        // The tone of a truck that backs up, and the winch at work; from where the nearest two are.
+        private readonly AudioSource[] signals=new AudioSource[2];private readonly AudioClip[] signalClips=new AudioClip[2];
         private void DispatchSounds()
         {
-            if(Application.isBatchMode||cityLife==null||drivingCamera==null)return;bool silent=soundMuted||!running||Time.timeScale<=0;var ear=transform.InverseTransformPoint(drivingCamera.transform.position);sirenNear.Clear();
-            if(!silent)foreach(var u in cityLife.Units){if(!u.Lights||u.Car.Hidden||u.Now==CityLife.Unit.Part.Works||u.Service==CityLife.Service.Tow&&u.Now!=CityLife.Unit.Part.Out)continue;var at=u.Car.Body.Position;double d=(at.X-ear.x)*(at.X-ear.x)+(at.Z-ear.z)*(at.Z-ear.z);if(d<170*170)sirenNear.Add((d,u));}sirenNear.Sort((a,b)=>a.D.CompareTo(b.D));
-            for(int i=0;i<sirens.Length;i++)
+            if(Application.isBatchMode||cityLife==null||drivingCamera==null)return;bool silent=soundMuted||!running||Time.timeScale<=0;var ear=transform.InverseTransformPoint(drivingCamera.transform.position);
+            for(int i=0;i<signals.Length;i++)
             {
-                CityLife.Unit u=null;for(int k=0;k<sirenNear.Count&&k<sirens.Length;k++)if(sirenOf[i]==sirenNear[k].Unit)u=sirenOf[i];if(u==null){sirenOf[i]=null;for(int k=0;k<sirenNear.Count&&k<sirens.Length&&u==null;k++)if(Array.IndexOf(sirenOf,sirenNear[k].Unit)<0)u=sirenNear[k].Unit;}
-                if(u==null){if(sirens[i]!=null&&sirens[i].isPlaying)sirens[i].Stop();continue;}int kind=(int)u.Service;
-                if(sirens[i]==null){var item=new GameObject("Siren "+i);item.transform.SetParent(transform,false);var v=sirens[i]=item.AddComponent<AudioSource>();v.playOnAwake=false;v.loop=true;v.spatialBlend=1;v.dopplerLevel=.3f;v.rolloffMode=AudioRolloffMode.Logarithmic;v.minDistance=7;v.maxDistance=170;}
-                if(sirenClips[kind]==null)sirenClips[kind]=kind==0?MakeSiren("Siren police",1.2,t=>t<.6?720:960,.16f):kind==1?MakeSiren("Siren ambulance",1.4,t=>640+340*Math.Sin(t/1.4*2*Math.PI),.18f):kind==2?MakeSiren("Siren fire",3.2,t=>520+300*Math.Sin(t/3.2*2*Math.PI),.18f):MakeSiren("Signal tow",1.0,t=>t<.18?520:0,.05f);
-                sirenOf[i]=u;var pos=u.Car.Body.Position;sirens[i].transform.localPosition=new Vector3((float)pos.X,2.2f,(float)pos.Z);sirens[i].volume=.24f;if(sirens[i].clip!=sirenClips[kind]){sirens[i].clip=sirenClips[kind];sirens[i].Play();}else if(!sirens[i].isPlaying)sirens[i].Play();
+                var u=i<cityLife.Units.Count?cityLife.Units[i]:null;var pos=u?.Car.Body.Position??default;double far=u==null?1e9:(pos-new TrafficVector(ear.x,ear.z)).Length;int kind=u==null||silent||far>90||u.Car.Hidden?-1:u.Car.Body.Backs&&u.Car.Body.Speed>.05?0:u.Winds?1:-1;
+                if(kind<0){if(signals[i]!=null&&signals[i].isPlaying)signals[i].Stop();continue;}
+                if(signals[i]==null){var item=new GameObject("Truck signal "+i);item.transform.SetParent(transform,false);var v=signals[i]=item.AddComponent<AudioSource>();v.playOnAwake=false;v.loop=true;v.spatialBlend=1;v.dopplerLevel=.3f;v.rolloffMode=AudioRolloffMode.Logarithmic;v.minDistance=4;v.maxDistance=90;}
+                if(signalClips[kind]==null)signalClips[kind]=kind==0?MakeSignal("Truck backs up",1.0,t=>t<.5?1050:0,.10f):MakeSignal("Winch",.5,t=>118+14*Math.Sin(t*2*Math.PI*12),.09f);
+                signals[i].transform.localPosition=new Vector3((float)pos.X,(float)SpatialCity.Height(pos.X,pos.Z,out _,out _)+1,(float)pos.Z);signals[i].volume=.22f;if(signals[i].clip!=signalClips[kind]){signals[i].clip=signalClips[kind];signals[i].Play();}else if(!signals[i].isPlaying)signals[i].Play();
             }
         }
 
-        private static AudioClip MakeSiren(string name,double seconds,Func<double,double> freq,float gain)
+        private static AudioClip MakeSignal(string name,double seconds,Func<double,double> freq,float gain)
         {
             int n=(int)(FootSound.Rate*seconds);var data=new float[n];double phase=0;
             for(int i=0;i<n;i++)
@@ -228,7 +218,7 @@ namespace VectorLab.Research
 
         private void ReleaseDispatch()
         {
-            ForgetServices();for(int i=0;i<sirens.Length;i++)if(sirens[i]!=null){Destroy(sirens[i].gameObject);sirens[i]=null;}for(int i=0;i<sirenClips.Length;i++)if(sirenClips[i]!=null){Destroy(sirenClips[i]);sirenClips[i]=null;}
+            ForgetServices();for(int i=0;i<signals.Length;i++)if(signals[i]!=null){Destroy(signals[i].gameObject);signals[i]=null;}for(int i=0;i<signalClips.Length;i++)if(signalClips[i]!=null){Destroy(signalClips[i]);signalClips[i]=null;}
         }
     }
 }

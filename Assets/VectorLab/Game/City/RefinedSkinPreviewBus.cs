@@ -8,7 +8,8 @@ using VectorLab.Game.Traffic;
 namespace VectorLab.Research
 {
     // The player in the bus: in at the front door, a seat or a place at a pole, the button for the next stop, out at the rear
-    // door. While they are in it they are told in the numbers of the bus: x to its right, z ahead, as in the trains.
+    // door. One sees it from outside, from behind and above the bus, and turns round it as one likes; the view key leads through
+    // three distances to their own eyes at the window, as on foot. While they are in it they are told in the numbers of the bus: x to its right, z ahead, as in the trains.
     public sealed partial class RefinedSkinPreview
     {
         private enum BusPart { In, There, Out }
@@ -16,6 +17,8 @@ namespace VectorLab.Research
         private readonly List<Vector2> busWay=new List<Vector2>();
         private double busSeat,busPace;private float busPress=-1;private Vector2 busPlace;private bool busSits,busSaid;private int busNext=-1;
         private bool BusAboard=>busRide!=null;
+        // How they looked before they got in, and how far the picture is from the bus just now, a share of what it could be.
+        private bool busEyes;private float busFree=1,busLeaf=1;
         // The bus whose front door stands open before them.
         private CityLife.BusRun BusDoor()
         {
@@ -51,14 +54,14 @@ namespace VectorLab.Research
             foot.Position=foot.Before=at;foot.Velocity=default;foot.Heading=foot.HeadingBefore=Math.IEEERemainder(foot.Heading+by,2*Math.PI);footCamera.Yaw-=(float)(by*180/Math.PI);
             // The free seat nearest to the front, else a place to stand.
             run.PlayerSeat=-1;for(int i=0;i<run.Seats.Length&&run.PlayerSeat<0;i++)if(run.Seats[i]==null&&BusModel.Seats[i].X>0)run.PlayerSeat=i;for(int i=0;i<run.Seats.Length&&run.PlayerSeat<0;i++)if(run.Seats[i]==null)run.PlayerSeat=i;busSits=run.PlayerSeat>=0;
-            busWay.Clear();busWay.Add(new Vector2(1,(float)BusStops.Front));busWay.Add(new Vector2(.12f,4.24f));
-            if(busSits){var s=BusModel.Seats[run.PlayerSeat];float front=s.Z+.38f;busPlace=new Vector2(s.X,s.Z);busWay.Add(new Vector2(-.02f,Mathf.Clamp(front,-2.75f,3.55f)));if(front<-2.75f)busWay.Add(new Vector2(-.02f,front));busWay.Add(new Vector2(s.X,front));}
-            else{busPlace=new Vector2(.10f,3.30f);busWay.Add(busPlace);}
-            FootNoise(FootSound.Kind.Paid,.22f);KeepView(.35f);PlaceBus();footView?.Settle();
+            busWay.Clear();busWay.Add(new Vector2(1,(float)BusStops.Front));busWay.Add(new Vector2(.14f,BusModel.Entry));
+            if(busSits){var s=BusModel.Seats[run.PlayerSeat];float front=s.Z+.38f;busPlace=new Vector2(s.X,s.Z);busWay.Add(new Vector2(BusModel.Aisle,Mathf.Clamp(front,BusModel.AisleBack,BusModel.AisleFront)));if(front<BusModel.AisleBack)busWay.Add(new Vector2(BusModel.Aisle,front));busWay.Add(new Vector2(s.X,front));}
+            else{busPlace=new Vector2(.12f,3.40f);busWay.Add(busPlace);}
+            FootNoise(FootSound.Kind.Paid,.22f);KeepView(.6f);busEyes=footCamera.First;footCamera.Put(false);footCamera.Yaw=-28;footCamera.Pitch=15;busFree=busLeaf=1;PlaceBus();footView?.Settle();
         }
         private void GetOff()
         {
-            busPart=BusPart.Out;cityLife.PlayerLeaves=true;busWay.Clear();busPress=-1;footView.Hand(null);float z=(float)BusStops.Rear;if(busPlace.y<-2.75f)busWay.Add(new Vector2(-.02f,busPlace.y+.38f));busWay.Add(new Vector2(-.02f,(busSits?busPlace.y+.38f:busPlace.y)+(busPlace.y<z?.1f:-.1f)));busWay.Add(new Vector2(.05f,z));busWay.Add(new Vector2(.55f,z));busWay.Add(new Vector2(BusModel.Half+.85f,z));
+            busPart=BusPart.Out;cityLife.PlayerLeaves=true;busWay.Clear();busPress=-1;footView.Hand(null);float z=(float)BusStops.Rear;if(busPlace.y<BusModel.AisleBack)busWay.Add(new Vector2(BusModel.Aisle,busPlace.y+.38f));busWay.Add(new Vector2(BusModel.Aisle,(busSits?busPlace.y+.38f:busPlace.y)+(busPlace.y<z?.1f:-.1f)));busWay.Add(new Vector2(.05f,z));busWay.Add(new Vector2(.55f,z));busWay.Add(new Vector2(BusModel.Half+.85f,z));
         }
         // With every tick of the drive.
         private void StepBus()
@@ -87,7 +90,7 @@ namespace VectorLab.Research
         private static float InBus(Vector3 from,Vector3 to)
         {
             float share=1;void Wall(float a,float b,float low,float high){if(a<=low||a>=high)return;float d=b-a;if(d>1e-4f)share=Math.Min(share,(high-a)/d);else if(d<-1e-4f)share=Math.Min(share,(low-a)/d);}
-            Wall(from.x,to.x,-BusModel.Inside+.12f,BusModel.Inside-.12f);Wall(from.y,to.y,BusModel.Floor+.3f,BusModel.Ceiling-.14f);Wall(from.z,to.z,-3.6f,4.1f);return Mathf.Clamp01(share);
+            Wall(from.x,to.x,-BusModel.Inside+.12f,BusModel.Inside-.12f);Wall(from.y,to.y,BusModel.Floor+.3f,BusModel.Ceiling-.14f);Wall(from.z,to.z,-4.7f,4.9f);return Mathf.Clamp01(share);
         }
         // From outside not through its wall, as right after getting out.
         private float OffBus(Vector3 from,Vector3 to)
@@ -108,7 +111,7 @@ namespace VectorLab.Research
         private void LeaveBus()
         {
             var run=busRide;if(run==null)return;PlaceBus();var at=FootMap;double heading=HeadingMap,by=TurnIn(run);busRide=null;run.Player=false;run.PlayerSeat=-1;if(cityLife!=null)cityLife.PlayerLeaves=false;busWay.Clear();
-            if(foot!=null){foot.Steps?.Release();foot.Steps=null;foot.Position=foot.Before=at;foot.Heading=foot.HeadingBefore=heading;foot.Speed=foot.SpeedBefore=0;foot.Velocity=default;footY=OpenLevel(at.X,at.Z);footCamera.Yaw+=(float)(by*180/Math.PI);}
+            if(foot!=null){foot.Steps?.Release();foot.Steps=null;foot.Position=foot.Before=at;foot.Heading=foot.HeadingBefore=heading;foot.Speed=foot.SpeedBefore=0;foot.Velocity=default;footY=OpenLevel(at.X,at.Z);footCamera.Yaw+=(float)(by*180/Math.PI);footCamera.Put(busEyes);KeepView(.6f);}
             if(footView!=null){footView.Seat=0;footView.Hand(null);footView.Ride(transform);footView.Settle();}if(carrier!=null){carrier.localPosition=Vector3.zero;carrier.localRotation=Quaternion.identity;}
         }
         // Where the bus is drawn in this picture; and what the player sees and hears of the ride.
@@ -132,6 +135,36 @@ namespace VectorLab.Research
             // The guide knows where to get off.
             if(Guiding&&!busRide.Bell&&!busRide.Standing&&!busTold&&guide.Leg is FootWays.Leg l&&l.Kind==FootWays.Kind.Bus&&l.Line==busRide.Line.Id&&l.Off==busRide.Next){busTold=true;Toast(UiIcon.Mark,Say("이번에 내리세요 · 하차벨을 누르세요","Get off here · press the bell"));}else if(guide==null||guide.Leg==null||guide.Leg.Off!=busRide.Next)busTold=false;
         }
+        // From behind and above the bus. It turns with it; how far one looks round, and up and down, is theirs. Neither walls nor the ground come between, nor another bus.
+        private bool PlaceBusCamera()
+        {
+            if(footCamera.First||phoneShoots||carrier==null||drivingCamera==null)return false;if(outsideNear<0)outsideNear=drivingCamera.nearClipPlane;var place=carrier.localPosition;var target=place+Vector3.up*(BusModel.High*.62f);
+            var forward=carrier.localRotation*Vector3.forward;float yaw=footCamera.Yaw+Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg,far=Mathf.Lerp(9.5f,19,Mathf.InverseLerp(.6f,1.7f,footCamera.Zoom));if(footCamera.Zoom>=.99f&&footCamera.Zoom<=1.01f)far=13;
+            var way=Quaternion.Euler(Mathf.Clamp(footCamera.Pitch+3,-3,70),yaw,0)*Vector3.back;float free=Mathf.Min(footWorld!=null?footWorld.Sight(target,target+way*far):1,Mathf.Min(OffBus(target,target+way*far),SpatialCityParking.Sight(target,target+way*far,.12f)));
+            float wanted=Mathf.Max(0,far*free-.35f)/far,dt=running?Mathf.Min(Time.unscaledDeltaTime,.1f):0;busFree=wanted<busFree?wanted:Mathf.MoveTowards(busFree,wanted,dt*.55f);
+            // Before the crowns of the trees at the kerb rather than in their leaves, and gently: one goes past after the other.
+            busLeaf=Mathf.MoveTowards(busLeaf,LeafSight(target,target+way*far),dt*(busLeaf>.5f?1.6f:.5f));var eye=target+way*(far*Mathf.Min(busFree,busLeaf));
+            // Never into the bus itself: when a wall is close by, it is looked at from over its roof.
+            float flat=new Vector2(eye.x-target.x,eye.z-target.z).magnitude,edge=BusEdge(footCamera.Yaw)+.45f;if(flat<edge)eye.y=Mathf.Max(eye.y,place.y+BusModel.High+.5f+1.6f*(1-flat/edge));
+            float ground=(float)SpatialCity.Height(eye.x,eye.z,out _,out _)+.35f;if(eye.y<ground)eye.y=ground;drivingCamera.nearClipPlane=.15f;drivingCamera.transform.position=transform.TransformPoint(eye);drivingCamera.transform.LookAt(transform.TransformPoint(target),transform.up);drivingCamera.fieldOfView=56;cameraSnap=true;BlendView();return true;
+        }
+        // How far one sees from there to there before the first crown of leaves, 1: all the way.
+        private static float LeafSight(Vector3 from,Vector3 to)
+        {
+            float free=1;var way=to-from;float reach=way.magnitude+8;foreach(var grove in SpatialCityScenery.Groves())
+            {
+                float gx=grove.Center.x-from.x,gz=grove.Center.z-from.z;if(gx*gx+gz*gz>(reach+17)*(reach+17))continue;
+                foreach(var t in grove.Trees)
+                {
+                    // A ball once its height and its width are taken out.
+                    var by=new Vector3(1/(t.Wide*.36f),1/(t.High*.36f),1/(t.Wide*.36f));var o=Vector3.Scale(from-t.Foot-Vector3.up*(t.High*.66f),by);var d=Vector3.Scale(way,by);
+                    float a=d.sqrMagnitude,b=Vector3.Dot(o,d),c=o.sqrMagnitude-1,root=b*b-a*c;if(root<=0||c<=0||b>=0)continue;float at=(-b-Mathf.Sqrt(root))/a;if(at<free)free=Mathf.Max(0,at-.02f);
+                }
+            }
+            return free;
+        }
+        // From its middle to its edge in that direction, in degrees about it.
+        private static float BusEdge(float yaw){float s=Mathf.Abs(Mathf.Sin(yaw*Mathf.Deg2Rad)),c=Mathf.Abs(Mathf.Cos(yaw*Mathf.Deg2Rad));return Mathf.Min(BusModel.Half/Mathf.Max(s,.001f),BusModel.Length*.5f/Mathf.Max(c,.001f));}
         private bool busTold;
         private bool DrawBusPrompt(float w,float h)
         {

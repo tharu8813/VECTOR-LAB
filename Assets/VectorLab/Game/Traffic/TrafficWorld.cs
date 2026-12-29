@@ -61,12 +61,13 @@ namespace VectorLab.Game.Traffic
         public ITrafficSight Sight;
         // Lanes that many want to go to, such as those of a busy centre; none by default.
         public int[] Draws;
+        // Metres to the kerb at a place: positive on the road. Null where nobody knows, and then nobody turns round or leaves the lanes to the right.
+        public Func<TrafficVector,double> Edge;
+        // Would that car touch something that stands beside the traffic, such as a parked one?
+        public Func<TrafficVehicle,bool> Standing;
         public readonly StreetRecord Record=new StreetRecord();
         // Share of their usual speed that drivers dare; below one in the rain.
         public double Caution=1;
-        // Somebody who directs the traffic past a place: those who come against that way wait before it for now.
-        public sealed class Flag{public TrafficVector At,Way;public double Room=13;}
-        public readonly List<Flag> Flags=new List<Flag>();
         // A car that stood outside the traffic so far.
         public void Join(TrafficVehicle car){car.Id=Vehicles.Count;car.External=true;Vehicles.Add(car);}
         // Puts a car that had left the traffic back on a lane, with a fresh driver.
@@ -74,14 +75,14 @@ namespace VectorLab.Game.Traffic
         {
             RoadLane l=Network.Lanes[lane];
             car.External=false;car.Position=l.PointAt(distance);car.Heading=l.DirectionAt(distance).Angle;car.Lane=lane;car.LaneDistance=distance;
-            car.Speed=car.Acceleration=car.YawRate=car.SteerAngle=car.LaneOffset=0;car.Claim=car.NextConnector=car.WaitFor=-1;car.StoppedTime=0;car.Indicator=0;car.GrantUntil=-1;car.Aside=false;
+            car.Speed=car.Acceleration=car.YawRate=car.SteerAngle=car.LaneOffset=0;car.Backs=false;car.Claim=car.NextConnector=car.WaitFor=-1;car.StoppedTime=0;car.Indicator=0;car.GrantUntil=-1;car.Aside=false;
             car.Driver=new TrafficDriver(this,car,DriverPersonality.Random(random),unchecked((int)random.NextBits()));car.Driver.Plan(true);
         }
         // Back into the traffic where it stands, with the same driver. False when it is on no lane.
         public bool Resume(TrafficVehicle car)
         {
             LocateExternal(car);if(car.Lane<0||Network.Lanes[car.Lane].IsConnector||Network.Lanes[car.Lane].Length-car.LaneDistance<9)return false;
-            car.External=car.Aside=false;car.Claim=car.NextConnector=car.WaitFor=-1;car.StoppedTime=0;car.Indicator=0;car.GrantUntil=-1;car.Driver.Restart();return true;
+            car.External=car.Aside=car.Backs=false;car.Claim=car.NextConnector=car.WaitFor=-1;car.StoppedTime=0;car.Indicator=0;car.GrantUntil=-1;car.Driver.Restart();return true;
         }
         // Out of the traffic: from now on somebody else moves it.
         public void Release(TrafficVehicle car){car.Aside=false;car.External=true;car.Claim=car.NextConnector=-1;car.Indicator=0;}
@@ -104,7 +105,7 @@ namespace VectorLab.Game.Traffic
 
         // Position after t seconds at the present speed and turn rate.
         public static TrafficVector Predict(TrafficVehicle car,double t)
-            =>car.Position+TrafficVector.FromAngle(car.Heading+car.YawRate*t*.5)*(car.Speed*t);
+            =>car.Position+TrafficVector.FromAngle(car.Heading+car.YawRate*t*.5)*((car.Backs?-car.Speed:car.Speed)*t);
 
         public void Step()
         {
@@ -158,7 +159,7 @@ namespace VectorLab.Game.Traffic
             }
         }
 
-        private static string About(TrafficVehicle v)=>FormattableString.Invariant($"{v.Position.X:F1} {v.Position.Z:F1} heading {v.Heading*57.3:F0}{(v.Driver==null?"":v.Driver.Passing?" passing":v.Driver.Errand!=null?" errand "+v.Driver.Errand.Now:"")}");
+        private static string About(TrafficVehicle v)=>FormattableString.Invariant($"{v.Length:F1} m long at {v.Position.X:F1} {v.Position.Z:F1} heading {v.Heading*57.3:F0}{(v.Driver==null?"":v.Driver.Passing?" passing":v.Driver.Errand!=null?" errand "+v.Driver.Errand.Now:"")}");
         private void FindCollisions()
         {
             hash.Clear();foreach(var car in Vehicles)hash.Add(car.Position);
@@ -169,7 +170,8 @@ namespace VectorLab.Game.Traffic
                 {
                     if(id<=a.Id)continue;
                     // Neither somebody at the door of their own car nor a wreck on the cable beside a car that stands is an accident.
-                    var b=Vehicles[id];if((a.Towed||b.Towed)&&a.Speed<.1&&b.Speed<.1||a.External&&b.External||a.Own==b&&b.Speed<.1||b.Own==a&&a.Speed<.1)continue;long key=((long)a.Id<<32)|(uint)id;
+                    // Somebody on foot who brushes against a car that stands has not been hit by it.
+                    var b=Vehicles[id];if((a.Towed||b.Towed)&&a.Speed<.1&&b.Speed<.1||a.External&&b.External||a.Walker&&b.Speed<.05||b.Walker&&a.Speed<.05||a.Behind==b||b.Behind==a||a.Own==b&&b.Speed<.1||b.Own==a&&a.Speed<.1)continue;long key=((long)a.Id<<32)|(uint)id;
                     if(!TrafficVehicle.Overlap(a,b)){touching.Remove(key);continue;}
                     if(!touching.Add(key))continue;
                     Collisions++;

@@ -44,6 +44,8 @@ namespace VectorLab.Research
             Zoom=Math.Max(.6f,Math.Min(2,Zoom*(float)Math.Pow(.9,steps)));
         }
         private void Enter(){First=true;inside=false;}
+        // Out of the head, or into it, whatever it was before.
+        public void Put(bool first){if(Scope.HasValue||first==First)return;if(first)Enter();else Leave(1);}
         private void Leave(float zoom){First=false;Zoom=zoom;Pitch=Math.Max(Lowest,Math.Min(Highest,Pitch));rest=0;placed=false;}
         public void Step(float dt,Vector3 at,double heading,double speed,Func<Vector3,Vector3,float> sight,Func<double,double,double> ground,Vector3? eyes=null)
         {

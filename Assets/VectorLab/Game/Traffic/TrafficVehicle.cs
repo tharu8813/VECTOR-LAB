@@ -7,7 +7,9 @@ namespace VectorLab.Game.Traffic
     public struct TrafficControl
     {
         public double Steer,Throttle,Brake;
-        public TrafficControl(double steer,double throttle,double brake){Steer=steer;Throttle=throttle;Brake=brake;}
+        // In reverse gear: the throttle takes the car backwards.
+        public bool Back;
+        public TrafficControl(double steer,double throttle,double brake){Steer=steer;Throttle=throttle;Brake=brake;Back=false;}
     }
 
     public enum WaitReason { None, Leader, Occupied, Priority, ExitFull, Signal }
@@ -35,6 +37,8 @@ namespace VectorLab.Game.Traffic
         public VehicleLimits Limits=VehicleLimits.Plain;
         public TrafficVector Position; // body centre
         public double Heading,Speed,Acceleration,YawRate,SteerAngle;
+        // Rolls backwards; Speed stays the amount.
+        public bool Backs;
         public TrafficControl Control;
         // External cars (the player) move by themselves and have no route.
         public bool External;
@@ -44,12 +48,18 @@ namespace VectorLab.Game.Traffic
         public bool Walker;
         // On foot at the kerb of a crossing, not on the road yet.
         public bool Waiting;
-        // Under way with siren and blue light: the others make room, and it may pass a red light when nobody comes.
-        public bool Siren;
+        // Has somewhere to be, such as a tow truck that was called: it stops at a red light, looks, and goes when nobody comes.
+        public bool Hurries;
+        // Comes to a stand where it is.
+        public bool Halts;
+        // Metres of what hangs behind it.
+        public double Drags;
         // Stands in the road because it has work there: one may drive round it.
         public bool Works;
         // Hangs behind another one and goes where that goes.
         public bool Towed;
+        // The one it hangs behind.
+        public TrafficVehicle Behind;
         // On duty or called: takes no lane from which the way to where they are expected is much longer.
         public bool Bound;
         // What others leave free behind it on top of the usual gap: a tow truck needs a place for what it takes along.
@@ -67,7 +77,7 @@ namespace VectorLab.Game.Traffic
             }
         }
         private double facingFor=double.NaN;private TrafficVector facing;
-        public TrafficVector Velocity=>Forward*Speed;
+        public TrafficVector Velocity=>Forward*(Backs?-Speed:Speed);
 
         // Lane the car is on or is moving into, and the distance of its centre along it.
         public int Lane=-1;
@@ -126,12 +136,14 @@ namespace VectorLab.Game.Traffic
             var u=car.Control;var can=car.Limits;
             double steer=TrafficMath.Clamp(u.Steer,-1,1)*car.MaxSteer;
             car.SteerAngle+=TrafficMath.Clamp(steer-car.SteerAngle,-SteerRate*dt,SteerRate*dt);
+            // Into the other gear only while it stands; until then the pedal is the brake.
+            bool shift=u.Back!=car.Backs;if(shift&&car.Speed<.06){car.Backs=u.Back;shift=false;car.Acceleration=0;}double way=car.Backs?-1:1;
             double v=car.Speed,curvature=Math.Tan(car.SteerAngle)/car.Wheelbase;
             // The body centre is midway between the axles.
             double slip=Math.Atan(.5*car.Wheelbase*curvature);
             double lateral=TrafficMath.Clamp(v*v*curvature,-can.Grip,can.Grip);
-            double yaw=v>.01?lateral/v:0;
-            double wanted=TrafficMath.Clamp(u.Throttle,0,1)*can.DriveLimit(v)-TrafficMath.Clamp(u.Brake,0,1)*can.Brake-can.Resistance(v);
+            double yaw=v>.01?lateral/v*way:0;
+            double wanted=TrafficMath.Clamp(u.Throttle,0,1)*can.DriveLimit(v)-TrafficMath.Clamp(shift?1:u.Brake,0,1)*can.Brake-can.Resistance(v);if(shift)wanted=-can.Brake*.5;
             double limit=Math.Sqrt(Math.Max(0,can.Grip*can.Grip-lateral*lateral));
             wanted=TrafficMath.Clamp(wanted,-limit,limit);
             car.Acceleration+=(wanted-car.Acceleration)*Math.Min(1,dt/can.Lag);
@@ -140,7 +152,7 @@ namespace VectorLab.Game.Traffic
             double mean=(v+next)*.5;
             // Heading is the body's; the centre travels at heading + slip.
             double middle=car.Heading+yaw*dt*.5+(v>.01?slip:0);
-            car.Position+=TrafficVector.FromAngle(middle)*(mean*dt);
+            car.Position+=TrafficVector.FromAngle(middle)*(mean*dt*way);
             car.Heading=Math.IEEERemainder(car.Heading+yaw*dt,2*Math.PI);
             car.YawRate=yaw;car.Speed=next;
         }

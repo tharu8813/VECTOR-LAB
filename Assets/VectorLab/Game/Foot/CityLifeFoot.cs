@@ -9,13 +9,16 @@ namespace VectorLab.Research
     {
         private TrafficVehicle foot;
         private bool footOut;
-        private TrafficVector footAt;
+        private TrafficVector footAt,footStood;
+        private double footSince;
         public void OnFoot(TrafficVector at,TrafficVector velocity)
         {
             if(foot==null){foot=new TrafficVehicle{Walker=true,Length=.6,Width=.6};World.Join(foot);}
             footOut=true;footAt=at;
             // Like the others, they concern drivers only on the road.
-            if(SpatialCity.Curb(at.X,at.Z,out _,out _)<-.3){foot.Position=Away(80);foot.Speed=0;return;}
+            if(SpatialCity.Curb(at.X,at.Z,out _,out _)<-.3){foot.Position=Away(80);foot.Speed=0;footStood=foot.Position;return;}
+            // For how long they have been standing there.
+            if((at-footStood).Length>.4||velocity.Length>.3){footStood=at;footSince=World.Time;}foot.StoppedTime=World.Time-footSince;
             foot.Position=at;foot.Speed=velocity.Length;if(foot.Speed>.1)foot.Heading=velocity.Angle;
         }
         // Carried by a bus: there for the city, but in nobody's way.

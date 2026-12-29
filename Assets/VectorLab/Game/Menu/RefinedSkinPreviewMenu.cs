@@ -85,7 +85,7 @@ namespace VectorLab.Research
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
                 SetWeather((Weather)Enum.Parse(typeof(Weather),gameSettings.LastWeather));
                 OpenMenu(MenuPage.Main);menuPadUsed=!menuCheck&&xinputPads.Connected;
-                if(menuCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-menu-pictures")>=0?MenuPictures():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-bus-check")>=0?BusVisit():Array.IndexOf(Environment.GetCommandLineArgs(),CityCheckFlag)>=0?CityVisit():uiFilm?UiFilm():MenuCheck());
+                if(menuCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-menu-pictures")>=0?MenuPictures():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-bus-check")>=0?BusVisit():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-autopilot-check")>=0?PilotVisit():Array.IndexOf(Environment.GetCommandLineArgs(),CityCheckFlag)>=0?CityVisit():uiFilm?UiFilm():MenuCheck());
             }
             if(menuDirty&&(menuSaveIn-=Time.unscaledDeltaTime)<=0)SaveMenuSettings();
             if(padDraft!=null){HoldMouse(false);Cursor.visible=true;return false;}
@@ -267,7 +267,8 @@ namespace VectorLab.Research
             if(Mathf.Abs(side)>.5f&&Mathf.Abs(padSideBefore)<=.5f)SwitchSignal(side<0?CarControls.Signal.Left:CarControls.Signal.Right);
             if(Mathf.Abs(up)>.5f&&Mathf.Abs(padUpBefore)<=.5f)
             {
-                if(up>0)SwitchHeadlamps();
+                if(Piloted)PilotFaster(up>0?1:-1);
+                else if(up>0)SwitchHeadlamps();
                 else{controls.ToggleHazards();Toast(UiIcon.Hazards,PlayerText("Key.Hazards")+"  "+PlayerText(controls.Hazards?"On":"Off"));}
             }
             KeepDPad();

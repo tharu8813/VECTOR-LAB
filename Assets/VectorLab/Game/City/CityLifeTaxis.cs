@@ -163,6 +163,12 @@ namespace VectorLab.Research
             Halt best=default;double off=9;bool any=false;foreach(var h in Halts(car,World.Network.Lanes[f.Lane])){double d=Math.Abs(h.Middle-f.At);if(d<off&&Waits_(car,h.Stop,h.Along,out _)){off=d;best=h;any=true;}}
             if(!any||!Goes(car,best))return;f.Sent=true;Waits_(car,best.Stop,best.Along,out var wait);var p=f.Who;if((wait-p.Position).Length>.8){if(p.Act==Act.Hail)End(p);Hail_(p,wait,best.Stop,best.Along);}
         }
+        // Carried off by the traffic and far away again: another taxi that is nearer by now takes the call.
+        private bool HandsOver(Car car)
+        {
+            var f=car.Fare;var body=car.Body;if(!Now(200)||World.Time<f.Since+40||body.Lane<0||body.Lane==f.Lane||World.Router.Find(body.Lane,f.Lane,way_,true)<32)return false;var at=World.Network.Lanes[f.Lane].PointAt(f.At);
+            var other=Nearest(f.Lane,f.At,at);if(other==null||other==car)return false;car.Fare=null;body.Driver.Head(-1);other.Fare=f;f.Who.Cab=other;f.Missed=0;other.Body.Driver.Head(f.Lane);return true;
+        }
         // Somebody near such a place who would rather ride.
         private bool Hailed(Car car,int above)
         {
@@ -203,7 +209,7 @@ namespace VectorLab.Research
         private void Drives(Car car)
         {
             var f=car.Fare;var driver=car.Body.Driver;if(driver==null)return;
-            if(f!=null&&f.Now==Ride_.Part.Comes&&driver.Errand==null){if(f.Lane<0||f.Sent)Release(car);else Fetches(car);return;}
+            if(f!=null&&f.Now==Ride_.Part.Comes&&driver.Errand==null){if(f.Lane<0||f.Sent)Release(car);else if(!HandsOver(car))Fetches(car);return;}
             bool top=f!=null?f.Top&&f.Now==Ride_.Part.Rides:car.Up;if(f!=null&&f.Now!=Ride_.Part.Rides)return;
             if(f!=null&&Stands(car)&&World.Time>f.Since+1&&driver.Errand.Until>World.Time+60)
             {f.Now=Ride_.Part.Alights;f.Who.Leaving=true;f.Who.Boarding=f.Who.BoardingBefore=0;f.Since=World.Time;return;}

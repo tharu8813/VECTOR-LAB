@@ -56,6 +56,7 @@ namespace VectorLab.Research
         // The simplest automatic needs neither. A steering wheel keeps its lever on them.
         private void PadGears(int step,bool wheel)
         {
+            if(menu!=null&&!wheel&&step>0&&!OnFoot&&(Piloted||gameSettings.Gears==GearMode.Automatic)){ToggleAutopilot();return;}if(Piloted)return;
             if(menu==null||wheel){if(powertrain.Lever.HasValue)MoveLever(step);return;}
             if(gameSettings.Gears!=GearMode.Lever)return;
             if(Mathf.Abs(DrivingForwardSpeed)<1.5f)MoveLever(step);else ShiftGear(step);
@@ -123,8 +124,10 @@ namespace VectorLab.Research
             if(spatialSession==null||!running||OnFoot){controls.LetGo();shoulder=0;return;}
             // The menu check works the switches itself.
             if(HandsOff)return;
-            if(KeyPressed(DriveKey.GearUp))ShiftGear(1);
-            if(KeyPressed(DriveKey.GearDown))ShiftGear(-1);
+            if(KeyPressed(DriveKey.Autopilot))ToggleAutopilot();
+            // While the car drives itself the gears are its own; the keys for them set how fast it goes.
+            if(KeyPressed(DriveKey.GearUp)){if(Piloted)PilotFaster(1);else ShiftGear(1);}
+            if(KeyPressed(DriveKey.GearDown)){if(Piloted)PilotFaster(-1);else ShiftGear(-1);}
             if(KeyPressed(DriveKey.LeverOn))MoveLever(1);
             if(KeyPressed(DriveKey.LeverBack))MoveLever(-1);
             bool pad=gamepadEnabled&&gamepadArmed&&menu!=null;

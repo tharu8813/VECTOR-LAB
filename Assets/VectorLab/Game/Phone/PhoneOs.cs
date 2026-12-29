@@ -7,7 +7,7 @@ namespace VectorLab.Research
     // came in, whom one is speaking with. Nothing of it draws, and it knows nothing of the town; the game fills its pages.
     public enum PhoneApp { Phone, Messages, Maps, Music, Camera, Photos, Bank, Transit, Taxi, Radio, Car, Weather, Clock, Calculator, Blocks, Health, Settings }
     public enum PhoneKey { Up, Down, Left, Right, Select, Back, Other }
-    public enum PhoneContact { Police, Rescue, Tow, Valet, Taxi, Bank, Witness, Driver }
+    public enum PhoneContact { Tow, Valet, Taxi, Bank, Witness, Driver }
 
     // A value that follows its goal like something on a spring: quick at first, a trace beyond, then still.
     public struct PhoneSpring

@@ -8,6 +8,36 @@ namespace VectorLab.Research
     // The body of a car of the traffic: the same soft body, tyres, engine and brakes as the
     // player's car, driven with the same pedals and wheel. Only what the driver wants comes
     // from the traffic. Steps on a worker thread; everything here is read between two ticks.
+    // The feet and hands of a driver: from what the traffic wants to the pedals and the wheel of a real car.
+    public sealed class DriverFeet
+    {
+        private double sum,before;
+        public double Measured{get;private set;}
+        // A new car, going that fast.
+        public void Begin(double speed){sum=Measured=0;before=speed;}
+        public void Rest()=>sum=0;
+        // Once a tick after the car has moved.
+        public void Feel(double speed,double dt){Measured+=((speed-before)/dt-Measured)*.12;before=speed;}
+        public (float Gas,float Brake,float Steer) Press(TrafficControl u,double speed,VehicleLimits limits,CarSpec spec,double dt,bool handbrake=false)
+        {
+            double v=Math.Max(0,speed),wanted=TrafficMath.Clamp(u.Throttle,0,1)*limits.DriveLimit(v)-TrafficMath.Clamp(u.Brake,0,1)*limits.Brake-(u.Throttle>0?limits.Resistance(v):0);
+            float gas=0,brake=0;
+            if(handbrake){sum=0;brake=v<.4?0:.5f;}
+            else if(u.Brake>0&&v<.35){sum=0;brake=.35f;}
+            else
+            {
+                // Feels what the car does with it and corrects the foot.
+                sum=TrafficMath.Clamp(sum+(wanted-Measured)*dt*.25,-.25,.35);
+                double can=TrafficMath.Clamp(spec.PowerPerMass*.8/Math.Max(v,1),1.2,spec.PullForce*1.1);
+                if(wanted>-.45)gas=(float)TrafficMath.Clamp((wanted+.25)/can+sum,0,1);
+                else brake=(float)TrafficMath.Clamp((-wanted-.3)/spec.BrakeForce-sum,0,1);
+            }
+            double degrees=-TrafficMath.Clamp(u.Steer,-1,1)*BicycleModel.MaxSteer*180/Math.PI,most=Math.Max(1,RefinedDrivingHandling.RoadSteeringLimit((float)v,spec.TireGrip,spec.SteeringLock));
+            return (gas,brake,(float)TrafficMath.Clamp(degrees/most,-1,1));
+        }
+        // As far as the wheel goes for that share of the lock of a plain car, at walking pace.
+        public static float WheelFor(double steer,CarSpec spec)=>(float)TrafficMath.Clamp(-TrafficMath.Clamp(steer,-1,1)*BicycleModel.MaxSteer*180/Math.PI/Math.Max(1,spec.SteeringLock),-1,1);
+    }
     public sealed class TownRig
     {
         public const float Dt=RefinedSpatialDrivingSession.Dt;
@@ -41,7 +71,7 @@ namespace VectorLab.Research
         public CityLife.Car Car;
         private volatile bool ready;
         public bool Ready=>ready&&Car==null&&Failure==null;
-        private double wanted,sum,measured,speedBefore,yawBefore;
+        private readonly DriverFeet feet=new DriverFeet();private double yawBefore;
         public double YawRate { get; private set; }
         // Work of the last tick, ms.
         public double StepMs { get; private set; }
@@ -49,7 +79,7 @@ namespace VectorLab.Research
         public Vector3 Velocity { get; private set; }
         public Vector3 Center { get; private set; }
         public double Heading { get; private set; }
-        public double Acceleration=>measured;
+        public double Acceleration=>feet.Measured;
         public bool EngineDead=>Session.Harm!=null&&Session.Harm.Stopped;
         public float Up=>Now.Frame.Y.y;
         // Whether somebody could still drive it away.
@@ -71,7 +101,7 @@ namespace VectorLab.Research
             try
             {
                 Session.Become(CarSpec.Gourami);Session.EaseSprings(CarSpec.Gourami,1);Session.Reset();for(int t=0;t<150;t++)Session.Step(new RefinedSpatialDrivingSession.Input(0f,0f,1f,0f));
-                Bent=false;Array.Clear(Pushed,0,4);wanted=sum=measured=speedBefore=0;Read();for(int i=0;i<4;i++)RestHubs[i]=keys.Frame.Back(Now[i].Place-Now.Origin);Before=Now;ready=true;
+                Bent=false;Array.Clear(Pushed,0,4);feet.Begin(0);Read();for(int i=0;i<4;i++)RestHubs[i]=keys.Frame.Back(Now[i].Place-Now.Origin);Before=Now;ready=true;
             }
             catch(Exception e){Failure=e;}
         }
@@ -80,7 +110,7 @@ namespace VectorLab.Research
         public void Put(CityLife.Car car,double x,double y,double z,double heading,double speed)
         {
             Wake();Car=car;ready=false;Session.Become(CarCatalog.All[car.Model].Spec);Session.Put(new Vector3((float)x,(float)y,(float)z),heading,(float)speed);
-            wanted=sum=measured=0;speedBefore=speed;Array.Clear(Pushed,0,4);Read();Before=Now;YawRate=0;yawBefore=Heading;input=default;
+            feet.Begin(speed);Array.Clear(Pushed,0,4);Read();Before=Now;YawRate=0;yawBefore=Heading;input=default;
         }
         // A wreck that only trembles on the spot is not worth the work of a moving car. With the handbrake on and no more than a centimetre
         // of way in a second it lies still as it is, until something pushes it or drives up to it or somebody wants to drive it.
@@ -91,26 +121,15 @@ namespace VectorLab.Research
         // What the driver does with the pedals and the wheel to get what they want, m/s2 and share of the full lock to the left.
         public void Drive(TrafficControl u,bool handbrake=false)
         {
-            if(!handbrake)Wake();double v=Math.Max(0,Speed);var limits=Car!=null?Car.Body.Limits:VehicleLimits.Plain;var spec=Session.Car;
-            wanted=TrafficMath.Clamp(u.Throttle,0,1)*limits.DriveLimit(v)-TrafficMath.Clamp(u.Brake,0,1)*limits.Brake-(u.Throttle>0?limits.Resistance(v):0);
-            float gas=0,brake=0;
-            if(handbrake){sum=0;brake=v<.4?0:.5f;}
-            else if(u.Brake>0&&v<.35){sum=0;brake=.35f;}
-            else
-            {
-                // Feels what the car does with it and corrects the foot.
-                sum=TrafficMath.Clamp(sum+(wanted-measured)*Dt*.25,-.25,.35);
-                double can=TrafficMath.Clamp(spec.PowerPerMass*.8/Math.Max(v,1),1.2,spec.PullForce*1.1);
-                if(wanted>-.45)gas=(float)TrafficMath.Clamp((wanted+.25)/can+sum,0,1);
-                else brake=(float)TrafficMath.Clamp((-wanted-.3)/spec.BrakeForce-sum,0,1);
-            }
-            double degrees=-TrafficMath.Clamp(u.Steer,-1,1)*BicycleModel.MaxSteer*180/Math.PI,most=Math.Max(1,RefinedDrivingHandling.RoadSteeringLimit((float)v,Session.Car.TireGrip,Session.Car.SteeringLock));
-            input=new RefinedSpatialDrivingSession.Input(gas,0f,brake,(float)TrafficMath.Clamp(degrees/most,-1,1),parkingBrake:handbrake);
+            if(!handbrake)Wake();var f=feet.Press(u,Speed,Car!=null?Car.Body.Limits:VehicleLimits.Plain,Session.Car,Dt,handbrake);
+            input=new RefinedSpatialDrivingSession.Input(f.Gas,0f,f.Brake,f.Steer,parkingBrake:handbrake);
         }
         // Hands on the wheel but the feet in panic: what a driver does who was just hit.
-        public void Brake(float pedal){Wake();sum=0;input=new RefinedSpatialDrivingSession.Input(0f,0f,pedal,input.Steer*.9f);}
+        public void Brake(float pedal){Wake();feet.Rest();input=new RefinedSpatialDrivingSession.Input(0f,0f,pedal,input.Steer*.9f);}
+        // As far as the wheel goes for that share of the lock of a plain car, at walking pace.
+        public float WheelFor(double steer)=>DriverFeet.WheelFor(steer,Session.Car);
         // The other way, to get free of something.
-        public void Back(float pedal,float steer){Wake();sum=0;input=new RefinedSpatialDrivingSession.Input(0f,pedal,0f,steer);}
+        public void Back(float pedal,float steer){Wake();feet.Rest();input=new RefinedSpatialDrivingSession.Input(0f,pedal,0f,steer);}
         public void Off(){Session.Powertrain.EngineOn=false;}
         public void On(){Session.Powertrain.EngineOn=!EngineDead;}
         // On a worker thread.
@@ -120,13 +139,13 @@ namespace VectorLab.Research
             try
             {
                 Session.EaseSprings(Session.Car,.02f);Session.Step(input);Before=Now;Read();
-                double now=Session.ForwardSpeed;measured+=((now-speedBefore)/Dt-measured)*.12;speedBefore=now;
+                feet.Feel(Session.ForwardSpeed,Dt);
                 YawRate+=(Math.IEEERemainder(Heading-yawBefore,2*Math.PI)/Dt-YawRate)*.35;yawBefore=Heading;
                 if(!input.ParkingBrake||(Center-stillAt).sqrMagnitude>StillWay*StillWay){stillAt=Center;still=0;}
                 else if(++still>StillTicks)
                 {
                     var solver=Session.Rig.Solver;var pace=Velocity;for(int i=0;i<Model.NodeCount;i++)solver.ApplyImpulse(i,pace*-Model.Node(i).Mass);
-                    Asleep=true;Before=Now;Velocity=default;Speed=YawRate=measured=speedBefore=0;
+                    Asleep=true;Before=Now;Velocity=default;Speed=YawRate=0;feet.Begin(0);
                 }
             }
             catch(Exception e){Failure=e;}

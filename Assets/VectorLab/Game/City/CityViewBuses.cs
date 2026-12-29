@@ -13,13 +13,13 @@ namespace VectorLab.Research
         private const float FarBusInside=60,FarBusRider=46,DropBusRider=62;
         private sealed class DrawnBus
         {
-            public CityLife.BusRun Run;public GameObject Inside;public readonly Transform[] Leaves=new Transform[4];public MeshRenderer Buttons;public GameObject Stopping;
+            public CityLife.BusRun Run;public GameObject Inside;public readonly Transform[] Leaves=new Transform[4];public MeshRenderer Buttons;public GameObject Stopping;public Transform Mark;
             public int Changes=-1;public bool Lit;public DrawnPerson Driver;public readonly Dictionary<CityLife.Person,DrawnPerson> Riders=new Dictionary<CityLife.Person,DrawnPerson>();
         }
         private readonly Dictionary<DrawnCar,DrawnBus> buses=new Dictionary<DrawnCar,DrawnBus>();
         private readonly Dictionary<int,Body> busBodies=new Dictionary<int,Body>();
         private readonly List<CityLife.Person> leftBus=new List<CityLife.Person>();
-        private BusModel busModel;private TownFleet busFile;
+        private BusModel busModel;private TownCar busWheel;private TownFleet busFile;
         private Mesh[] busRoom;private Mesh[] busLeaves;private int[][] busLeafLooks;private Material[] busStuff;private Material busAmber,busButton,busRing;private Material[] busSigns;
         private int newBusRiders;
         private static readonly string[] BusPictures={"Fleet/Bus_blue","Fleet/Bus_green","Fleet/Bus_yellow"};
@@ -29,8 +29,8 @@ namespace VectorLab.Research
         {
             colour%=BusPictures.Length;if(busBodies.TryGetValue(colour,out var known))return known;
             if(busFile==null){var file=Resources.Load<TextAsset>("Fleet/Bus");if(file==null){Debug.LogError("Fleet file missing: Bus");return null;}busFile=TownFleet.Parse(file.bytes);Resources.UnloadAsset(file);}
-            var e=busFile.Find("Bus");if(e==null)return null;busModel??=BusModel.Of(e.Body);Body body;
-            if(busBodies.Count==0)body=Prepare(busModel.Whole.Hubs,e.Wheel,busModel.Shell,TownCar.Join(busModel.Whole,e.Wheel,0),TownCar.Join(busModel.Whole,e.Wheel,0),TownCar.Join(busModel.Whole,e.Wheel,.16f));
+            var e=busFile.Find("Bus");if(e==null)return null;busModel??=BusModel.Of(e.Body);busWheel??=BusModel.Wheel(e.Wheel);Body body;
+            if(busBodies.Count==0)body=Prepare(busModel.Whole.Hubs,busWheel,busModel.Shell,TownCar.Join(busModel.Whole,busWheel,0),TownCar.Join(busModel.Whole,busWheel,0),TownCar.Join(busModel.Whole,busWheel,.16f));
             else{Body first=null;foreach(var b in busBodies.Values){first=b;break;}body=new Body{Hubs=first.Hubs,Shapes=first.Shapes,Meshes=first.Meshes,Looks=first.Looks,Wheel=first.Wheel,WheelLooks=first.WheelLooks};}
             body.Skin=body.WheelSkin=Resources.Load<Texture2D>(BusPictures[colour]);body.Trim=CarLacquer.Make("Bus body "+colour,Color.white,0,.25f,body.Skin,true);if(body.Trim!=null)materials.Add(body.Trim);else body.Trim=Pictured("Bus body "+colour,Color.white,body.Skin,.6f);
             body.Rubber=Pictured("Bus wheel "+colour,Color.white,body.Skin,.34f);busBodies.Add(colour,body);return body;
@@ -39,7 +39,8 @@ namespace VectorLab.Research
         {
             if(busRoom!=null)return;busRoom=Array.ConvertAll(busModel.Room,Wide);busLeaves=new Mesh[4];busLeafLooks=new int[4][];for(int i=0;i<4;i++)busLeaves[i]=Build(busModel.Leaves[i],out busLeafLooks[i]);
             busStuff=new Material[busRoom.Length];void Stuff(BusModel.Stuff s,Color c,float metal_,float smooth)=>busStuff[(int)s]=Make("Bus "+s,c,metal_,smooth);
-            Stuff(BusModel.Stuff.Floor,new Color(.20f,.21f,.22f),0,.35f);Stuff(BusModel.Stuff.Panel,new Color(.74f,.75f,.74f),0,.45f);Stuff(BusModel.Stuff.Seat,new Color(.13f,.27f,.50f),0,.3f);Stuff(BusModel.Stuff.Pole,new Color(.93f,.70f,.10f),0,.6f);Stuff(BusModel.Stuff.Dark,new Color(.07f,.07f,.08f),0,.4f);
+            Stuff(BusModel.Stuff.Floor,new Color(.15f,.17f,.20f),0,.38f);Stuff(BusModel.Stuff.Panel,new Color(.80f,.81f,.79f),0,.45f);Stuff(BusModel.Stuff.Seat,new Color(.08f,.22f,.46f),0,.12f);Stuff(BusModel.Stuff.Pole,new Color(.95f,.66f,.06f),0,.62f);Stuff(BusModel.Stuff.Dark,new Color(.07f,.07f,.08f),0,.4f);
+            Stuff(BusModel.Stuff.Shell,new Color(.36f,.39f,.43f),0,.5f);Stuff(BusModel.Stuff.Kept,new Color(.92f,.42f,.06f),0,.12f);Stuff(BusModel.Stuff.Edge,new Color(.95f,.72f,.05f),0,.4f);Stuff(BusModel.Stuff.Steel,new Color(.66f,.68f,.70f),.85f,.6f);Stuff(BusModel.Stuff.Paper,new Color(.90f,.89f,.84f),0,.3f);Stuff(BusModel.Stuff.Print,new Color(.10f,.36f,.62f),0,.35f);busStuff[(int)BusModel.Stuff.Pane]=clearGlass??glass;
             busStuff[(int)BusModel.Stuff.Lamp]=Lit("Bus lamp",new Color(1.5f,1.5f,1.4f));busButton=Make("Bus button",new Color(.55f,.05f,.04f),0,.6f);busRing=Lit("Bus button pressed",new Color(3.2f,.22f,.12f));busStuff[(int)BusModel.Stuff.Button]=busButton;busAmber=Lit("Bus number",new Color(3,1.45f,.16f));
         }
         // Figures of seven strokes, as made of lights; the middle of the number at the place given.
@@ -59,10 +60,14 @@ namespace VectorLab.Research
             for(int i=0;i<busRoom.Length;i++){if(busRoom[i].vertexCount==0)continue;var r=Item(((BusModel.Stuff)i).ToString(),b.Inside.transform,busRoom[i],new[]{busStuff[i]});r.shadowCastingMode=ShadowCastingMode.Off;r.motionVectorGenerationMode=MotionVectorGenerationMode.Object;if(i==(int)BusModel.Stuff.Button)b.Buttons=r;}
             for(int i=0;i<4;i++){var r=Item("Bus door",b.Inside.transform,busLeaves[i],Array.Empty<Material>());r.motionVectorGenerationMode=MotionVectorGenerationMode.Object;b.Leaves[i]=r.transform;r.transform.localPosition=busModel.Hinges[i];}
             // "Stop" over the driver, once somebody has rung.
-            var sign=new MapBuilder();sign.Box(-.34f,-.10f,2.20f,2.30f,3.66f,3.70f,true);b.Stopping=Item("Bus stop lamp",b.Inside.transform,Build(sign.ToMesh()),new[]{busRing}).gameObject;b.Stopping.SetActive(false);
-            var number=new MapBuilder();Figures7(number,run.Line.Number,new Vector3(0,2.58f,4.70f),Vector3.left,.24f,.05f);Figures7(number,run.Line.Number,new Vector3(0,2.55f,-5.06f),Vector3.right,.22f,.05f);
+            var sign=new MapBuilder();sign.Box(-.58f,-.40f,BusModel.BoardLow+.03f,BusModel.BoardLow+.09f,BusModel.BoardZ-.012f,BusModel.BoardZ+.002f,true);b.Stopping=Item("Bus stop lamp",b.Inside.transform,Build(sign.ToMesh()),new[]{busRing}).gameObject;b.Stopping.SetActive(false);
+            // The line on the board, a dot for every stop, and the number of the bus; the lit dot is where it stops next.
+            var line=new MapBuilder();int stops=run.Line.Stops.Count;Figures7(line,run.Line.Number,new Vector3(-.49f,BusModel.BoardLow+.165f,BusModel.BoardZ),Vector3.right,.085f,.006f);line.Box(BoardAt(0,stops),BoardAt(stops-1,stops),BusModel.BoardLow+.112f,BusModel.BoardLow+.120f,BusModel.BoardZ-.006f,BusModel.BoardZ+.002f,true);for(int i=0;i<stops;i++)line.Box(BoardAt(i,stops)-.010f,BoardAt(i,stops)+.010f,BusModel.BoardLow+.106f,BusModel.BoardLow+.126f,BusModel.BoardZ-.010f,BusModel.BoardZ+.002f,true);Item("Bus board",b.Inside.transform,Build(line.ToMesh()),new[]{busAmber}).shadowCastingMode=ShadowCastingMode.Off;
+            var mark=new MapBuilder();mark.Box(-.022f,.022f,-.022f,.022f,-.014f,.002f,true);b.Mark=Item("Bus next stop",b.Inside.transform,Build(mark.ToMesh()),new[]{busRing}).transform;
+            var number=new MapBuilder();Figures7(number,run.Line.Number,new Vector3(0,2.826f,5.13f),Vector3.left,.27f,.05f);Figures7(number,run.Line.Number,new Vector3(0,2.795f,-5.52f),Vector3.right,.24f,.05f);
             var amber=Item("Bus number",d.Root.transform,Build(number.ToMesh()),new[]{busAmber});amber.shadowCastingMode=ShadowCastingMode.Off;buses.Add(d,b);return b;
         }
+        private static float BoardAt(int i,int n)=>-.34f+.90f*i/Math.Max(1,n-1);
         // Once a picture for every bus, after its body.
         private void DrawBus(DrawnCar d,double alpha,Vector3 eye)
         {
@@ -73,11 +78,11 @@ namespace VectorLab.Research
                 b.Changes=d.Changes;d.Renderer.sharedMaterials=BusPanes(d.Body.Looks[0],d);for(int i=0;i<4;i++)b.Leaves[i].GetComponent<MeshRenderer>().sharedMaterials=BusPanes(busLeafLooks[i],d);
             }
             for(int i=0;i<4;i++){double was=i<2?run.FrontBefore:run.RearBefore,now=i<2?run.Front:run.Rear;b.Leaves[i].localRotation=Quaternion.Euler(0,BusModel.Swing(i,(float)(was+(now-was)*alpha)),0);}
-            if(b.Lit!=run.Bell){b.Lit=run.Bell;b.Buttons.sharedMaterial=run.Bell?busRing:busButton;b.Stopping.SetActive(run.Bell);}
+            b.Mark.localPosition=new Vector3(BoardAt(run.Next,run.Line.Stops.Count),BusModel.BoardLow+.116f,BusModel.BoardZ);if(b.Lit!=run.Bell){b.Lit=run.Bell;b.Buttons.sharedMaterial=run.Bell?busRing:busButton;b.Stopping.SetActive(run.Bell);}
             if(figures==null||away>FarBusRider){DropRiders(b,away>DropBusRider);return;}
             if(!d.Car.Empty)
             {
-                b.Driver??=Show(new CityLife.Person{Look=d.Car.Who,Even=true});See(b.Driver,true);Dressed(b.Driver,away);PutIn(b.Driver,d,new Vector3(-.68f,BusModel.Floor+.03f,3.94f),Math.PI/2,0,0,1,null,0,true);
+                b.Driver??=Show(new CityLife.Person{Look=d.Car.Who,Even=true});See(b.Driver,true);Dressed(b.Driver,away);PutIn(b.Driver,d,new Vector3(-.70f,BusModel.Floor+.03f,4.32f),Math.PI/2,0,0,1,null,0,true);
             }
             else See(b.Driver,false);
             var t=d.Root.transform;var from=Quaternion.Inverse(t.localRotation)*(eye-place);
@@ -101,7 +106,7 @@ namespace VectorLab.Research
         {
             if(d.Root.transform.parent!=bus.Root.transform)d.Root.transform.SetParent(bus.Root.transform,false);var facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             figures.Pose(d.Look,stride,pace/d.Scale,clock+look*2.9,0,turns,out var pelvis,drives||hand.HasValue?TownPeople.Kind.Idle:look%4==0?TownPeople.Kind.Text:TownPeople.Kind.Idle,false,seated);ArmRoom.Of(d.Look).Keep(turns,pelvis);var back=Quaternion.Inverse(facing);
-            if(drives)foreach(bool l in new[]{true,false})PoseOf(d).Hand(turns,pelvis,back*(new Vector3(-.68f+(l?-.20f:.20f),1.30f,4.36f)-at)/d.Scale,1,l);
+            if(drives)foreach(bool l in new[]{true,false})PoseOf(d).Hand(turns,pelvis,back*(new Vector3(-.70f+(l?-.20f:.20f),1.27f,4.72f)-at)/d.Scale,1,l);
             else if(hand.HasValue&&share>0){float s=share*share*(3-2*share);var to=back*(hand.Value-at);PoseOf(d).Hand(turns,pelvis,to/d.Scale,s,to.x<-.05f);}
             d.Moving=false;d.Root.transform.localPosition=at;d.Root.transform.localRotation=facing;d.Bones[0].localPosition=pelvis;for(int i=0;i<d.Bones.Length;i++){var t=turns[i];d.Bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
         }

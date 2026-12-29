@@ -197,7 +197,7 @@ namespace VectorLab.Research
         }
         // What a drive needs; the rest is in the settings.
         private static readonly DriveKey[] ShownKeys={DriveKey.Forward,DriveKey.Reverse,DriveKey.Left,DriveKey.Right,DriveKey.Brake,DriveKey.ParkingBrake,
-            DriveKey.Starter,DriveKey.Lights,DriveKey.SignalLeft,DriveKey.SignalRight,DriveKey.Wipers,DriveKey.Horn,DriveKey.Navigation,DriveKey.Radio,DriveKey.Foot,DriveKey.Camera,DriveKey.Reset,DriveKey.Hud};
+            DriveKey.Starter,DriveKey.Lights,DriveKey.SignalLeft,DriveKey.SignalRight,DriveKey.Wipers,DriveKey.Horn,DriveKey.Autopilot,DriveKey.Navigation,DriveKey.Radio,DriveKey.Foot,DriveKey.Camera,DriveKey.Reset,DriveKey.Hud};
         private void DrawPauseSide(float x,float y,float width)
         {
             float a=Entered(3);var mark=new Color(UiMuted.r,UiMuted.g,UiMuted.b,a);float keep=uiAlpha;uiAlpha*=a;x-=Aside(a);
@@ -220,6 +220,7 @@ namespace VectorLab.Research
                 for(int i=0;i<3;i++)Left(PadIconForAxis(GameSettings.AxisOf(padProfile,i)),"Axis."+i);
                 Left(PadIcon.RS,"LookAround");Left(PadIcon.DLR,"Pad.Signals");Left(PadIcon.DUp,"Key.Lights");Left(PadIcon.DDown,"Key.Hazards");
                 foreach(var action in new[]{PadAction.CarMenu,PadAction.LifeMenu,PadAction.Foot,PadAction.ParkingBrake,PadAction.Camera,PadAction.Horn,PadAction.LookAhead})Right(gameSettings.PadButton(action),action==PadAction.ParkingBrake?"Pad.Brake":"Key."+action);
+                if(gameSettings.Gears==GearMode.Automatic)Right(padProfile.UpButton,"Key.Autopilot");
                 if(gameSettings.Gears!=GearMode.Automatic){Right(padProfile.UpButton,"Profile.GearUp");Right(padProfile.DownButton,"Profile.GearDown");}
                 y+=Mathf.Max(left,right)*tall;
             }
