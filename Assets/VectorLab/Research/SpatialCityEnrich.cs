@@ -14,9 +14,12 @@ namespace VectorLab.Research
         // Where one comes out of a house of an estate: the door, and the way that leads from it.
         public static IReadOnlyList<(float X,float Z,float Out,float Long)> Doorways{get{Lay();return doorways;}}
         private static readonly List<(float X,float Z,float Out,float Long)> doorways=new List<(float,float,float,float)>();
+        // Posters on bare walls: the middle of each and the way it looks.
+        public static IReadOnlyList<(Vector3 At,Vector3 Way)> Bills{get{Lay();return bills;}}
+        private static readonly List<(Vector3 At,Vector3 Way)> bills=new List<(Vector3,Vector3)>();
         private static void Enrich()
         {
-            yard.Clear();doorways.Clear();if(!SpatialCity.Seoul)return;var kept=dice;
+            yard.Clear();doorways.Clear();bills.Clear();if(!SpatialCity.Seoul)return;var kept=dice;
             try
             {
                 foreach(var b in SpatialCity.Blocks)
@@ -120,8 +123,10 @@ namespace VectorLab.Research
                 f.Box(Part.Lamp,-.6f,.6f,2.835f,2.862f,1.5f,1.75f);f.Box(Part.Metal,-1.95f,-1.65f,1.15f,1.55f,.95f,.99f);f.Box(Part.Dark,-1.92f,-1.68f,1.38f,1.52f,.99f,1.0f);
                 // A mat, two pots and the number over the door.
                 f.Box(Part.Dark,-1,1,.0f,.03f,.75f,1.75f);foreach(int e in new[]{-1,1}){f.Rod(Part.Curb,f.P(e*1.75f,0,1.35f),f.P(e*1.75f,.42f,1.35f),.20f,.26f,10,true);on(Part.Leaves).Bush(f.P(e*1.75f,.72f,1.35f),.34f,.36f,new Dice(number*7+e).Next);}
-                Figures(number.ToString(),.42f,.9f,(u,v,g,t)=>f.Box(Part.Dark,u-g*.5f,u+g*.5f,2.78f+v-t*.5f,2.78f+v+t*.5f,.952f,.968f));
+                Figures(number.ToString(),.62f,.9f,(u,v,g,t)=>f.Box(Part.Dark,u-g*.5f,u+g*.5f,3.72f+v-t*.5f,3.72f+v+t*.5f,.722f,.745f));
             });
+            // A lamp where the way to the door begins.
+            {float lx=x+2.4f,lz=z+to*Math.Min(6.4f,Math.Abs(far-z));if(Open(b,lx-.25f,lx+.25f,lz-.25f,lz+.25f))Light(lx,lz,Vector3.left);}
             foreach(int e in new[]{-1,1}){float px=x+e*2.3f,pz=z+to*2.55f;Stood("porch",px-.06f,px+.06f,pz-.06f,pz+.06f,2.8f);}
         }
 
@@ -131,7 +136,7 @@ namespace VectorLab.Research
         // Two towers with roofs, a bridge, a slide, a net to climb and steps, on a soft floor.
         private static void Playset(float x,float z,Part tone,bool floor=true)
         {
-            if(floor)sheets.Add((x-3.2f,x+3.2f,z-2.7f,z+2.7f,Base+.022f,Part.Court));const float deck=1.35f;
+            if(floor)sheets.Add((x-3.2f,x+3.2f,z-2.7f,z+2.7f,Base+.022f,Part.Sand));const float deck=1.35f;
             foreach(float t in new[]{-1.3f,1.3f})
             {
                 foreach(float i in new[]{-.6f,.6f})foreach(float j in new[]{-.6f,.6f})Beam(x+t+i,0,z+j,x+t+i,2.75f,z+j,.05f,Part.LineYellow,8);
@@ -167,7 +172,7 @@ namespace VectorLab.Research
         // The machines to train on that stand in every park: to turn, to stride, to pull up.
         private static void Trainers(float x,float z)
         {
-            sheets.Add((x-3.1f,x+3.1f,z-1.9f,z+1.9f,Base+.022f,Part.Court));
+            sheets.Add((x-3.1f,x+3.1f,z-1.9f,z+1.9f,Base+.022f,Part.Plaza));
             // Striding.
             {float a=x-2.1f;foreach(float e in new[]{-.55f,.55f})Beam(a+e,0,z,a+e,1.45f,z,.055f,Part.LineYellow,8);Beam(a-.6f,1.4f,z,a+.6f,1.4f,z,.05f,Part.LineYellow,8);foreach(float e in new[]{-.25f,.25f}){float s=e<0?-.22f:.22f;Beam(a+e,1.35f,z,a+e,.25f,z+s,.03f,Part.RoofGreen);Box(a+e-.10f,a+e+.10f,.19f,.25f,z+s-.2f,z+s+.2f,Part.Dark);}Stood("trainer",a-.6f,a+.6f,z-.1f,z+.1f,1.45f);}
             // Turning at the waist, three around one post.
@@ -198,7 +203,7 @@ namespace VectorLab.Research
         // Animals on springs and a seesaw.
         private static void Riders(float x,float z)
         {
-            sheets.Add((x-3,x+3,z-1.8f,z+1.8f,Base+.022f,Part.Court));
+            sheets.Add((x-3,x+3,z-1.8f,z+1.8f,Base+.022f,Part.Sand));
             for(int k=0;k<2;k++)
             {
                 float a=x-2.2f+k*1.7f;var skin=k==0?Part.LineYellow:Part.Panel;for(int s=0;s<5;s++)Beam(a-(s%2==0?.08f:-.08f),.05f+s*.08f,z,a+(s%2==0?.08f:-.08f),.13f+s*.08f,z,.025f,Part.Metal);
@@ -238,18 +243,22 @@ namespace VectorLab.Research
         private static void Doorstep(Building h)
         {
             int side=h.Door;float plane=side==0?h.X0:side==1?h.X1:side==2?h.Z0:h.Z1,at=DoorAt(h);var o=side<2?new Vector3(plane,Base,at):new Vector3(at,Base,plane);int seed=h.Seed&0xffff;
-            var probe=new Face(null,o,side);float sign=side<2?probe.R.z:probe.R.x,e0=((side<2?h.Z0:h.X0)-at)*sign,e1=((side<2?h.Z1:h.X1)-at)*sign,left=Math.Min(e0,e1),right=Math.Max(e0,e1);var leaf=new[]{Part.Metal,Part.Panel,Part.Wood,Part.RoofGreen}[seed%4];
+            var probe=new Face(null,o,side);float sign=side<2?probe.R.z:probe.R.x,e0=((side<2?h.Z0:h.X0)-at)*sign,e1=((side<2?h.Z1:h.X1)-at)*sign,left=Math.Min(e0,e1),right=Math.Max(e0,e1);var leaf=new[]{Part.Metal,Part.Dark,Part.Wood,Part.Wood}[seed%4];
+            // Only on the wall itself, never over a window.
+            var gap=OpeningOf(h.Style);float a0=side<2?h.Z0:h.X0,a1=side<2?h.Z1:h.X1;int bays=Math.Max(2,(int)Math.Round((a1-a0)/BayWidth));float scale=(a1-a0)/bays/BayWidth;
+            bool Wall(float p,float q){float u=at+Math.Min(p*sign,q*sign),v=at+Math.Max(p*sign,q*sign);if(u<a0+.05f||v>a1-.05f)return false;for(int k=0;k<bays;k++)if(v>a0+(k*BayWidth+gap.X0)*scale-.16f&&u<a0+(k*BayWidth+gap.X1)*scale+.16f)return false;return true;}
+            float boxes=float.NaN;int columns=0;foreach(int n in new[]{3,2,1})for(float t=.98f;t<3.4f&&columns==0;t+=.1f)foreach(int e in new[]{-1,1}){float l=e<0?-t-n*.27f:t;if(columns==0&&Wall(l,l+n*.27f)){boxes=l;columns=n;}}
             Work(o.x,o.z,true,on=>
             {
                 var f=new Face(on,o,side);f.Picture(Part.Rooms,LitRoom,-.44f,.44f,.75f,2.10f,.136f);f.Box(leaf,-.70f,-.44f,.06f,2.24f,.13f,.165f);f.Box(leaf,.44f,.70f,.06f,2.24f,.13f,.165f);f.Box(leaf,-.44f,.44f,.06f,.75f,.13f,.165f);f.Box(leaf,-.44f,.44f,2.10f,2.24f,.13f,.165f);f.Box(leaf,-.02f,.02f,.75f,2.10f,.137f,.16f);
                 f.Rod(Part.Metal,f.P(.52f,.95f,.21f),f.P(.52f,1.35f,.21f),.016f,.016f,6);f.Box(Part.Dark,.46f,.58f,1.42f,1.60f,.165f,.185f);
                 // One step, the bells, the post boxes: three by however many flats there are.
-                f.Box(Part.Ashlar,-.95f,.95f,.0f,.055f,.1f,.55f);f.Box(Part.Metal,.98f,1.16f,1.25f,1.65f,.0f,.045f);f.Box(Part.Dark,1.01f,1.13f,1.50f,1.62f,.045f,.05f);
-                int rows=Math.Min(3,Math.Max(2,h.Floors-1));for(int r=0;r<rows;r++)for(int c=0;c<3;c++){float a=-1.02f-(c+1)*.27f,y=1.02f+r*.22f;f.Box(seed%2==0?Part.Metal:Part.Trim,a+.01f,a+.26f,y,y+.20f,0,.12f);f.Box(Part.Dark,a+.05f,a+.22f,y+.13f,y+.155f,.12f,.123f);}
-                f.Box(Part.Panel,1.24f,1.62f,1.88f,2.14f,0,.02f);Figures((3+seed%88).ToString(),.15f,.9f,(u,v,g,t)=>f.Box(Part.Trim,1.43f+u-g*.5f,1.43f+u+g*.5f,2.01f+v-t*.5f,2.01f+v+t*.5f,.02f,.024f));
-                // Gas: a pipe up the wall near the corner, a branch and a meter for each floor.
-                float edge=seed%2==0?left+.42f:right-.42f,into=seed%2==0?1:-1;float top=Math.Min(h.Top-Base-.5f,16.5f);f.Rod(Part.LineYellow,f.P(edge,.35f,.09f),f.P(edge,top,.09f),.022f,.022f,6);f.Rod(Part.LineYellow,f.P(edge,.36f,.09f),f.P(edge,.36f,0),.022f,.022f,6);
-                for(int s=0;s<h.Floors&&1.35f+s*FloorHeight<top;s++){float y=1.35f+s*FloorHeight;f.Rod(Part.LineYellow,f.P(edge,y,.09f),f.P(edge+into*.42f,y,.09f),.016f,.016f,6);f.Box(Part.Trim,Math.Min(edge+into*.22f,edge+into*.52f),Math.Max(edge+into*.22f,edge+into*.52f),y-.30f,y-.02f,.02f,.17f);f.Box(Part.Dark,Math.Min(edge+into*.28f,edge+into*.46f),Math.Max(edge+into*.28f,edge+into*.46f),y-.14f,y-.06f,.17f,.174f);}
+                f.Box(Part.Ashlar,-.95f,.95f,.0f,.055f,.1f,.55f);f.Box(Part.Metal,.74f,.90f,1.25f,1.62f,.10f,.13f);f.Box(Part.Dark,.765f,.875f,1.48f,1.59f,.13f,.134f);
+                int rows=columns==1?4:Math.Min(3,Math.Max(2,h.Floors-1));for(int r=0;r<rows;r++)for(int c=0;c<columns;c++){float a=boxes+c*.27f,y=1.02f+r*.22f;f.Box(seed%2==0?Part.Metal:Part.Trim,a+.01f,a+.26f,y,y+.20f,0,.12f);f.Box(Part.Dark,a+.05f,a+.22f,y+.13f,y+.155f,.12f,.123f);}
+                f.Box(Part.RoofTile,-.20f,.20f,2.28f,2.48f,.10f,.115f);Figures((3+seed%88).ToString(),.15f,.9f,(u,v,g,t)=>f.Box(Part.Trim,u-g*.5f,u+g*.5f,2.38f+v-t*.5f,2.38f+v+t*.5f,.115f,.119f));
+                // Gas: a pipe up the wall near the corner, with a meter for each floor.
+                float edge=seed%2==0?left+.24f:right-.24f;float top=Math.Min(h.Top-Base-.5f,16.5f);f.Rod(Part.LineYellow,f.P(edge,.35f,.09f),f.P(edge,top,.09f),.022f,.022f,6);f.Rod(Part.LineYellow,f.P(edge,.36f,.09f),f.P(edge,.36f,0),.022f,.022f,6);
+                for(int s=0;s<h.Floors&&1.35f+s*FloorHeight<top;s++){float y=1.35f+s*FloorHeight;f.Box(Part.Trim,edge-.12f,edge+.12f,y-.30f,y,.05f,.20f);f.Box(Part.Dark,edge-.07f,edge+.07f,y-.12f,y-.04f,.20f,.204f);}
                 // Cables that somebody once led along the wall.
                 float y0=2.86f+(seed%5)*.03f;f.Rod(Part.Cable,f.P(left+.1f,y0,.03f),f.P(right-.1f,y0+.06f,.03f),.011f,.011f,4);f.Rod(Part.Cable,f.P(left+.1f,y0+.05f,.03f),f.P(right-.1f,y0+.03f,.03f),.009f,.009f,4);
             });
@@ -260,7 +269,8 @@ namespace VectorLab.Research
         // The narrow side of a house that looks over its lower neighbour: joints, small windows of the bathrooms, a down pipe, here and there a poster.
         private static void Gables(Building h)
         {
-            for(int side=0;side<4;side++)
+            // A side of its own for each turn: it is drawn later.
+            foreach(int side in new[]{0,1,2,3})
             {
                 if((h.Blind>>side&1)==0)continue;float plane=side==0?h.X0:side==1?h.X1:side==2?h.Z0:h.Z1,a0=side<2?h.Z0:h.X0,a1=side<2?h.Z1:h.X1,low=0;
                 foreach(var o in houses)
@@ -268,7 +278,7 @@ namespace VectorLab.Research
                     if(o==h||!o.Solid)continue;float near=side==0?o.X1-h.X0:side==1?h.X1-o.X0:side==2?o.Z1-h.Z0:h.Z1-o.Z0,b0=side<2?o.Z0:o.X0,b1=side<2?o.Z1:o.X1;if(Math.Abs(near)>1.1f||b1<a0+.4f||b0>a1-.4f)continue;low=Math.Max(low,o.Top-Base+1);
                 }
                 float top=h.Top-Base-.3f,wide=a1-a0;if(top-low<3.4f||wide<5)continue;var at=side<2?new Vector3(plane,Base,(a0+a1)*.5f):new Vector3((a0+a1)*.5f,Base,plane);int seed=h.Seed*5+side;float half=wide*.5f;
-                bool poster=low>3&&top-low>9&&wide>8&&Math.Abs(seed)%4==0;float bill=poster?(seed%8<4?half*.35f:-half*.35f):0;
+                bool poster=low>3&&top-low>9&&wide>8&&Math.Abs(seed)%4==0;float bill=poster?(seed%8<4?half*.35f:-half*.35f):0;if(poster)bills.Add((at+Vector3.up*(low+(top-low)*.5f),MapBuilder.Normal(side)));
                 Work(at.x,at.z,false,on=>
                 {
                     var f=new Face(on,at,side);float first=(float)Math.Ceiling((low-ShopHeight)/FloorHeight)*FloorHeight+ShopHeight;

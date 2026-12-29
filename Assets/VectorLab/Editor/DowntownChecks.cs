@@ -68,7 +68,7 @@ namespace VectorLab
                     Require(yard.Any(o=>Math.Abs(o.X0-c.Min.x)<.02&&Math.Abs(o.X1-c.Max.x)<.02&&Math.Abs(o.Z0-c.Min.z)<.02&&Math.Abs(o.Z1-c.Max.z)<.02),F($"{y.What} at {y.X0:F1}/{y.Z0:F1} stands in {c.Min}..{c.Max}"));
                 }
             }
-            Debug.Log(F($"VECTOR LAB YARDS | {SpatialCityScenery.Doorways.Count} doors; ")+string.Join(", ",yard.GroupBy(y=>y.What).Select(g=>g.Key+" "+g.Count())));Require(SpatialCityScenery.Doorways.Count>40,"Doors of the estates");
+            Debug.Log(F($"VECTOR LAB YARDS | {SpatialCityScenery.Doorways.Count} doors; ")+string.Join(", ",yard.GroupBy(y=>y.What).Select(g=>g.Key+" "+g.Count()+F($" (first {g.First().X0:F0}/{g.First().Z0:F0}, last {g.Last().X0:F0}/{g.Last().Z0:F0})"))));Debug.Log(F($"VECTOR LAB YARDS | {SpatialCityScenery.Bills.Count} posters: ")+string.Join(" ",SpatialCityScenery.Bills.Take(14).Select(b=>F($"{b.At.x:F0}/{b.At.y:F0}/{b.At.z:F0} to {b.Way.x:F0}/{b.Way.z:F0};"))));Require(SpatialCityScenery.Doorways.Count>40,"Doors of the estates");
             foreach(var d in SpatialCityScenery.Doorways)for(double way=1.1;way<Math.Min(d.Long,8);way+=.2)
             {
                 Near(field,d.X,d.Z+d.Out*way);foreach(var c in near)Require(!(c.Max.x>d.X-.35&&c.Min.x<d.X+.35&&c.Max.z>d.Z+d.Out*way-.3&&c.Min.z<d.Z+d.Out*way+.3&&c.Max.y>ground+.32&&c.Min.y<ground+1.75),F($"The door at {d.X:F1}/{d.Z:F1} is blocked by {c.Min}..{c.Max}"));
