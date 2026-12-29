@@ -24,12 +24,14 @@
 
 - 앞에 선 차나 장애물이 신호, 양보, 정체 같은 이유 없이 서 있으면 지나갈 틈을 보고 돌아서 갑니다. 옆 차로가 없으면 맞은편이 빌 때 중앙선을 넘어갑니다.
 - 플레이어 차가 막으면 먼저 경적을 울리고, 그래도 비키지 않으면 돌아가거나 차를 돌립니다. 뒤차가 붙어 있으면 뒤차가 조금 물러나 자리를 만듭니다.
+- 사람이 길 위에 6초 넘게 가만히 서 있으면 경적을 울린 뒤 간격을 두고 천천히 돌아갑니다. 방금 멈췄거나 걷는 사람은 기다립니다.
+- 버스처럼 긴 차와 나란히 회전하지 않습니다.
 - 빨간불에서는 멈춘 뒤 비어 있으면 우회전합니다.
 
 ## 확인
 
 ```
-dotnet run --project tools/ResearchHarness -c Release -- --check traffic-flow traffic-player-blocks autopilot-road autopilot-road-others autopilot-places autopilot-places-others autopilot-changes autopilot-speeds autopilot-kerb
+dotnet run --project tools/ResearchHarness -c Release -- --check traffic-flow traffic-player-blocks traffic-person-stands autopilot-road autopilot-road-others autopilot-places autopilot-places-others autopilot-changes autopilot-speeds autopilot-kerb
 ```
 
 빌드한 게임에서는 `-vector-menu-check <폴더> -vector-autopilot-check`가 켜기, 속도, 목적지, 도착, 직접 운전을 차례로 해 보고 사진을 남깁니다.

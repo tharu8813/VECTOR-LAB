@@ -71,7 +71,8 @@
 1. 차 앞을 지나 멈춘 뒤 후진해서 바짝 붙습니다. 앞이 막혔거나 차가 비뚤게, 벽에 붙어, 반대 방향으로 서 있으면 닿을 수 있는 쪽을 골라 다시 자리를 잡습니다.
 2. 기사가 내려 갈고리를 겁니다. 갈고리와 줄은 눈에 보이고, 줄로 당기는 거리는 마지막 2m 남짓입니다.
 3. 차의 한쪽을 들어 올린 다음에야 출발하고, 끌리는 차는 뒷바퀴로 구르며 따라옵니다.
-4. 빨간불에서는 일단 멈춰 살핀 뒤 횡단보도에 사람이 없고 다가오는 차가 없을 때만 지나갑니다. 사이렌은 없습니다.
+4. 차 옆에 서 있어 지나가거나 끌고 나갈 수 없으면 비켜 달라고 합니다.
+5. 빨간불에서는 일단 멈춰 살핀 뒤 횡단보도에 사람이 없고 다가오는 차가 없을 때만 지나갑니다. 사이렌은 없습니다.
 
 내 차에 타고 있으면 내려야 견인을 시작합니다.
 
@@ -99,7 +100,7 @@
 dotnet run --project tools/ResearchHarness -c Release -- --check phone-os
 ```
 
-출동은 `dispatch-gather`, `dispatch-settles`, `dispatch-refuses`, `dispatch-nothing`, `dispatch-assault`, `dispatch-crash`, `dispatch-taxi`, `dispatch-valet`, `dispatch-tow`, `dispatch-skips`로 봅니다. 견인차가 길가, 비뚤게, 가로로, 반대로, 벽에 붙어 선 차를 어떻게 가져가는지는 `dispatch-tow-parked`, `-parked-wrong`, `-askew`, `-across`, `-wrong-way`, `-wall`이, 신호는 `dispatch-lights`가 봅니다. 가는 길에 목적지를 바꾸는 택시는 `dispatch-taxi-turns`, 작은 도시의 택시는 `dispatch-taxi-town`입니다. 여러 곳에서 택시와 내 차를 부르고 기다리는 시간은 `dispatch-waits`, `dispatch-waits-too`, `dispatch-brought`, `dispatch-brought-too`가 잽니다. 대개 30초에서 2분 사이에 옵니다. `dispatch-east`와 `dispatch-east-rides`는 도시 동쪽(서울역, 광화문광장, 대학교, 동쪽 끝, 경복궁 옆)으로 견인차와 택시, 대리 기사가 찾아오는지 봅니다. 환경 변수 `VECTOR_LAB_SEED`에 수를 주면 다른 도시로 같은 검사를 합니다.
+출동은 `dispatch-gather`, `dispatch-settles`, `dispatch-refuses`, `dispatch-nothing`, `dispatch-assault`, `dispatch-crash`, `dispatch-taxi`, `dispatch-valet`, `dispatch-tow`, `dispatch-skips`로 봅니다. 견인차가 길가, 비뚤게, 가로로, 반대로, 벽에 붙어 선 차를 어떻게 가져가는지는 `dispatch-tow-parked`, `-parked-wrong`, `-askew`, `-across`, `-wrong-way`, `-wall`, `-beside`가, 신호는 `dispatch-lights`가 봅니다. 가는 길에 목적지를 바꾸는 택시는 `dispatch-taxi-turns`, 작은 도시의 택시는 `dispatch-taxi-town`입니다. 여러 곳에서 택시와 내 차를 부르고 기다리는 시간은 `dispatch-waits`, `dispatch-waits-too`, `dispatch-brought`, `dispatch-brought-too`가 잽니다. 대개 30초에서 2분 사이에 옵니다. `dispatch-east`와 `dispatch-east-rides`는 도시 동쪽(서울역, 광화문광장, 대학교, 동쪽 끝, 경복궁 옆)으로 견인차와 택시, 대리 기사가 찾아오는지 봅니다. 환경 변수 `VECTOR_LAB_SEED`에 수를 주면 다른 도시로 같은 검사를 합니다.
 
 빌드한 게임에서는 가상 게임패드로 휴대폰을 조작하며 사진을 남깁니다. 마지막 값은 `apps`, `rides`, `claim` 중 하나이고 셋을 동시에 실행할 수 있습니다.
 
