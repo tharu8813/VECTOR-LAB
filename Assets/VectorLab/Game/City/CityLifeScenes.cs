@@ -191,7 +191,7 @@ namespace VectorLab.Research
         private IEnumerator<int> hands;
         private void Trips__()
         {
-            Regret();if(Units.Count>0){Rows();Aftermath();}if(hands!=null&&!hands.MoveNext())hands=null;
+            Guests_();Regret();if(Units.Count>0){Rows();Aftermath();}if(hands!=null&&!hands.MoveNext())hands=null;
             if(valet!=null&&!valet.Hired&&Now(40)&&Valet==null&&hands==null&&valet.Doing==Doing.Walk&&Unseen(valet.Position,110)&&OutOfSight(valet.Position)){Unplan(valet);valet.Hired=true;valet.Ride=Own;valet.Doing=Doing.Aboard;valet.Boarding=valet.BoardingBefore=-1;valet.Position=valet.Before=Away(158);Register(valet,false);}
             if(!Now(10))return;
             if(Cab!=null)Drives(Cab);foreach(var t in new[]{Valet})

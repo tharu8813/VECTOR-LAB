@@ -17,6 +17,21 @@ namespace VectorLab.Research
             public bool Free;
             public int Rounds;internal int Turned;internal double Spurt,SpurtEnds,NoTurn,Inner;internal bool Over;
         }
+        // The player as a guest behind: on the way in, in the seat, on the way out, like anybody else who takes a taxi.
+        public sealed partial class Car{public Person Guest;}
+        public sealed partial class Person{/* One of the figures by its number, instead of one by the looks. */public int Figure=-1;}
+        private Car guestIn;
+        // The door at the kerb is one they can use: the car stands and is whole.
+        public static bool Receives(Car car)=>car!=null&&TakesGuests(car.Model)&&!car.Loose&&!car.Crumpled&&car.Body.Speed<.05&&car.Fare==null;
+        public void GuestGetsIn(Car car,int figure){GuestGone();guestIn=car;car.Guest=new Person{Figure=figure,Even=true,Doing=Doing.Aboard,Leaving=false,Boarding=CarBoarding.End,BoardingBefore=CarBoarding.End};}
+        public void GuestSits(Car car,int figure){GuestGone();guestIn=car;car.Guest=new Person{Figure=figure,Even=true,Doing=Doing.Aboard,Boarding=0,BoardingBefore=0};}
+        public void GuestGetsOut(){if(guestIn?.Guest!=null)guestIn.Guest.Leaving=true;}
+        public void GuestGone(){if(guestIn!=null)guestIn.Guest=null;guestIn=null;}
+        // Sat down and the door shut; or outside and the door shut.
+        public bool GuestSeated=>guestIn?.Guest!=null&&!guestIn.Guest.Leaving&&guestIn.Guest.Boarding<=0;
+        public bool GuestOut=>guestIn?.Guest==null||guestIn.Guest.Leaving&&guestIn.Guest.Boarding>=CarBoarding.End;
+        public double GuestTime=>guestIn?.Guest?.Boarding??0;
+        private void Guests_(){var p=guestIn?.Guest;if(p==null)return;p.BoardingBefore=p.Boarding;p.Boarding=TrafficMath.Clamp(p.Boarding+(p.Leaving?1:-1)*Dt*CarBoarding.Pace(p.Boarding),0,CarBoarding.End);}
         // Whether a car may stand there to let somebody in or out: not at a bus stop and not across a way in.
         private static bool Fair(TrafficVector at)
         {

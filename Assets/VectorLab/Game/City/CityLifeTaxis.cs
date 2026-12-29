@@ -26,6 +26,8 @@ namespace VectorLab.Research
         public sealed partial class Person{public Car Cab;}
         // The seat behind the one beside the driver, from that one.
         public const float RearSeat=-.98f;
+        // With a bench behind the front seats and a door to it.
+        public static bool TakesGuests(int model)=>model!=TownFleet.Sport&&model!=TownFleet.Coupe&&model!=TownFleet.Pickup&&model!=TownFleet.Van&&model!=TownFleet.Offroad&&model!=TownFleet.Bus;
         public int Hails{get;private set;}
         public int Fares{get;private set;}
         private TrafficRandom calls;

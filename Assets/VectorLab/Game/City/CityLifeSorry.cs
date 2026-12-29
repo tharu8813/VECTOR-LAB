@@ -43,7 +43,7 @@ namespace VectorLab.Research
         {
             var b=new Blame{Car=car,OnFoot=onFoot,Weight=weight,Won=won,Since=World.Time};bool plain=car.Bus==null&&car.Unit==null&&!car.Called&&car.Fare==null&&!car.Loose&&car.Body.Driver!=null;
             // Few drive off, and nobody who carries people or works for somebody.
-            b.Note=!onFoot&&footOut&&(You-Player.Position).Length>25;b.Flees=onFoot&&plain&&(Bolts??duty!=null&&duty.Next()<.07);b.Drives=onFoot&&plain&&weight>0&&car.Model!=TownFleet.Sport&&SpatialCityVenues.All!=null;Sorry=b;sorry=(b.Flees?Bolts_(b):Regrets(b)).GetEnumerator();return b;
+            b.Note=!onFoot&&footOut&&(You-Player.Position).Length>25;b.Flees=onFoot&&plain&&(Bolts??duty!=null&&duty.Next()<.07);b.Drives=onFoot&&plain&&weight>0&&TakesGuests(car.Model)&&SpatialCityVenues.All!=null;Sorry=b;sorry=(b.Flees?Bolts_(b):Regrets(b)).GetEnumerator();return b;
         }
         public void Replies(Reply reply){if(Sorry!=null&&Sorry.Waiting)Sorry.Reply=reply;}
         private void Tells(Word word,Person who=null){if(Notes.Count<64)Notes.Enqueue(new Report(word,null,null,who));}

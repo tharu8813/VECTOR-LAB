@@ -26,7 +26,7 @@ namespace VectorLab.Research
             {
                 fallsKnown=foot.Falls;struckAt=Time.unscaledTime;FootNoise(FootSound.Kind.Fall,Mathf.Clamp((float)foot.Blow*.08f,.35f,1));
                 var grade=wounds.Strike(Wounds.Loss(foot.Blow,foot.BlowMass),0,!CityActive);foot.Stays=Wounds.Lies(grade,FootPlayer.Lies);
-                if(grade==Wounds.Grade.Out){foot.Out=true;if(!fainting)StartCoroutine(Faint());}
+                Blames(grade);if(grade==Wounds.Grade.Out){foot.Out=true;if(!fainting)StartCoroutine(Faint());}
                 else if(grade>=Wounds.Grade.Middle)Toast(UiIcon.Warning,CityActive?Say("다쳤습니다 · 병원에서 치료받으세요","You are hurt · see a doctor"):Say("다쳤습니다 · 쉬면 낫습니다","You are hurt · rest a while"));
             }
             foot.Limp=wounds.Limp;foot.Lame=!wounds.Runs;if(footView!=null)footView.Limp=wounds.Limp;
@@ -39,14 +39,14 @@ namespace VectorLab.Research
             {
                 if(InShop)ClosePanel();EndTrunk();SpatialCityVenues.Site ward=null;
                 if(CityActive){float near=float.MaxValue;foreach(var s in SpatialCityVenues.All)if(s.Sort==SpatialCityVenues.Sort.Hospital){float d=new Vector2(s.Door.x-(float)foot.Position.X,s.Door.z-(float)foot.Position.Z).magnitude;if(d<near){near=d;ward=s;}}}
-                int won=Math.Min(FoundWon,wallet.Account);
+                bool others=OthersPay;int won=others?0:Math.Min(FoundWon,wallet.Account);
                 yield return Fade(ward!=null?Say("정신을 잃었습니다 · 병원으로 옮겨집니다","You passed out · on the way to the hospital"):Say("정신을 잃었습니다","You passed out"),2.8f,()=>
                 {
                     if(foot!=who)return;foot.Wake();wounds.Treat(50);if(ward==null)return;
                     Indoor.Thing bed=null;foreach(var t in HouseOf(ward).Things)if(t.What==ShopRooms.Use.Bed&&t.Arg==1){bed=t;break;}
                     if(bed!=null)Appear(bed.At,bed.Way*-1);else Appear(ward.Door+ward.Out*1.5f,ward.Out);if(won>0){wallet.Pay(won);spent+=won;}
                 });
-                if(ward!=null&&foot==who)Toast(UiIcon.Mark,Say("병원에서 깨어났습니다 · 치료비 ","You wake up in the hospital · ")+Won(won));
+                if(ward!=null&&foot==who)Toast(UiIcon.Mark,others?Say("병원에서 깨어났습니다 · 치료비는 운전자가 냈습니다","You wake up in the hospital · the driver paid for it"):Say("병원에서 깨어났습니다 · 치료비 ","You wake up in the hospital · ")+Won(won));
             }
             // Another place or another car meanwhile.
             if(wounds.Now==Wounds.Grade.Out)wounds.Treat(50);fainting=false;

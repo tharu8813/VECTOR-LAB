@@ -115,6 +115,34 @@ namespace VectorLab.Research
             bool bare=body.U!=null;c.Lining=Behind(c.Shell,bare?screen+.12f:-9,back-.12f,.36f);c.DoorLining=Behind(c.Door,bare?9:-9,-9,0);
             c.Seats=Furnish(shift,front,screen,back,belt,-outer);c.Wheel=Ring();return c;
         }
+        // The door of the rear seat at the kerb: the shell of the first cut without it, the door by itself, and where it hangs. Its lower
+        // corner at the back goes round the arch of the wheel, and it takes the whole of its window along.
+        public TownCar RearShell,RearDoor;
+        public Vector3 RearHinge;
+        public SpatialDrivingRoadPreset.SurfaceMesh RearLining,RearDoorLining;
+        public void CutRear(TownCar hollow)
+        {
+            float front=Rear,wheel=9,hub=.33f,round=Shell.Radius;if(Shell.Hubs!=null)foreach(var h in Shell.Hubs)if(h.z<wheel){wheel=h.z;hub=h.y;}if(wheel>8)wheel=front-1.0f;
+            // How far back the glass of that side reaches: the pane of the door ends before the last pillar.
+            float rear=Math.Max(Math.Max(front-1.12f,wheel-.12f),Back+.32f),arch=wheel+round*1.22f,high=hub+round*1.25f,run=Math.Max(.05f,arch-rear),rise=Math.Max(.1f,high-Sill);
+            // Straight from the sill before the wheel up to the rear edge above it.
+            var over=new Vector3(0,run,rise);float at=Vector3.Dot(over,new Vector3(0,Sill,arch));
+            var planes=new (Vector3 Way,float At)[]{(Vector3.right,.46f),(Vector3.up,Sill),(Vector3.down,-Top-.03f),(Vector3.back,-front),(Vector3.forward,rear),(over,at)};
+            var body=Shell;var shell=new Piece();var door=new Piece();var poly=new List<Corner>();var cuts=new List<List<Corner>>();var panes=Panes(body,planes,rear);
+            for(int k=0;k<TownCar.Looks;k++)
+            {
+                var list=body.Indices[k];
+                for(int t=0;t<list.Length;t+=3)
+                {
+                    int one=k==(int)TownCar.Look.Glass?panes[t/3]:0;poly.Clear();for(int q=0;q<3;q++){int i=list[t+q];poly.Add(new Corner{P=body.Vertices[i],N=body.Normals[i],U=body.U==null?0:body.U[i],V=body.V==null?0:body.V[i]});}
+                    if(one==1){shell.Add(k,poly);continue;}if(one==2){door.Add(k,poly);continue;}
+                    var uncut=new List<Corner>(poly);cuts.Clear();for(int p=0;p<planes.Length;p++){if(one==3&&p!=4)continue;if(poly.Count<3)break;var rest=Split(poly,planes[p].Way,planes[p].At);if(rest.Count>2)cuts.Add(rest);}
+                    if(poly.Count<3){shell.Add(k,uncut);continue;}foreach(var rest in cuts)shell.Add(k,rest);door.Add(k,poly);
+                }
+            }
+            RearShell=shell.Make(body);RearDoor=door.Make(body);float outer=0;foreach(var v in RearDoor.Vertices)if(v.y<Belt-.16f)outer=Math.Max(outer,Math.Min(v.x,1));RearHinge=new Vector3(outer-.03f,0,front);
+            bool bare=body.U!=null;RearLining=Behind(RearShell,bare?Screen+.12f:-9,Back-.12f,.36f);RearDoorLining=Behind(RearDoor,bare?9:-9,-9,0);
+        }
         // A window belongs to the door or to the body as a whole; only one much longer than the door is cut, at its rear edge.
         // For every triangle of glass: 1 the body, 2 the door, 3 to be cut there.
         private static int[] Panes(TownCar body,(Vector3 Way,float At)[] planes,float rear)

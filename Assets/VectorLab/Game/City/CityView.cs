@@ -331,10 +331,11 @@ namespace VectorLab.Research
         }
         private int Number(int look){int number=look*7%figures.People.Length;return number==PlayersOwn?(number+1)%figures.People.Length:number;}
         public bool IsWoman(int look)=>figures!=null&&figures.People[Number(look)].Woman;
+        private int Number(CityLife.Person p)=>p.Figure>=0?p.Figure%figures.People.Length:Number(p.Look);
         private DrawnPerson Show(CityLife.Person person)
         {
             if(person.Crew!=null)while(CityLooks.Suit(person.Look))person.Look++;
-            int number=Number(person.Look);var who=figures.People[number];bool inTown=person.Pace>0;var set=CityLooks.Of(person.Look,who.Woman,who.Name.StartsWith("Business"),person.Runner,person.Bike!=null);if(person.Crew!=null)Uniform(ref set);int key=number*3+set.Clothes;
+            int number=Number(person);var who=figures.People[number];bool inTown=person.Pace>0;var set=CityLooks.Of(person.Look,who.Woman,who.Name.StartsWith("Business"),person.Runner,person.Bike!=null);if(person.Crew!=null)Uniform(ref set);if(person.Figure>=0)set=default;int key=number*3+set.Clothes;
             // Nothing on the head that meets a roof, and no bag at work or in a seat.
             if(!inTown||person.Even){set.Pack=false;if(set.Hat==CityLooks.Hat.Brim)set.Hat=CityLooks.Hat.None;}
             if(!looks.TryGetValue(key,out var look))
