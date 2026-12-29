@@ -90,7 +90,7 @@ namespace VectorLab.Game.Traffic
             if(other!=blocker){blocker=other;blocked=0;horns=0;}
             blocked+=world.Dt;double patience=(other.Driver!=null&&!other.External?1.2:2.2)+4*Personality.Politeness+Car.Id%7*.25;
             if(other.Works||Car.Hurries)patience=Math.Min(patience,1);if(!other.Works&&blocked>patience&&horns<4&&world.Time>=nextHorn){Horn(mood.Range(.18,.35)+(horns>1?mood.Range(.3,.9):0));other.Driver?.Hear();}
-            if(blocked>patience+1.5&&(other.External&&!other.Towed||other.Works)&&!other.Walker&&world.Time>nextPass){nextPass=world.Time+.7;again=false;TryPass(other);if(tight&&!Passing&&!changing&&blocked>patience+4&&world.Time>nextBack){nextBack=world.Time+9;BacksOff();}}
+            if(blocked>patience+1.5&&(other.External&&!other.Towed||other.Works)&&(!other.Walker||Rooted(other))&&world.Time>nextPass){nextPass=world.Time+.7;again=false;TryPass(other);if(tight&&!Passing&&!changing&&blocked>patience+4&&world.Time>nextBack){nextBack=world.Time+9;BacksOff();}}
             if(again){again=false;nextPass=world.Time+.7;TryPass(other);}
         }
 

@@ -84,6 +84,27 @@ namespace VectorLab
             }
             string what=F($"{done} of {tried} got away, {stuck} stuck, horn after {horn/Math.Max(1,horned):F1} s ({horned}), first away after {past/Math.Max(1,through):F1} s ({through}), {touches} touches{all}");Debug.Log("VECTOR LAB TRAFFIC PLAYER BLOCKS | "+what);Require(touches==0,what);
         });
+        // Somebody on foot stands in the street and stays there: a horn, and then slowly round them, never nearer than an arm. Who has only just stopped is waited for.
+        public static void Person()=>Seoul(()=>
+        {
+            string all="";int stuck=0,tried=0,touches=0;double least=99,soon=1e9;var net=new CityLife(0,0,1,false).World.Network;
+            foreach(bool one in new[]{true,false})
+            {
+                var fit=new List<RoadLane>();foreach(var l in net.Lanes)if(!l.IsConnector&&!l.Loops&&l.Successors.Count>0&&l.Length>75&&l.Left<0&&(one?l.Right<0&&Opposite(net,l):l.Right>=0))fit.Add(l);if(fit.Count==0)continue;
+                for(int n=0;n<4;n++)
+                {
+                    var l=fit[(n*fit.Count/4+Other*13+5)%fit.Count];double s=l.Length*.55;var dir=l.DirectionAt(s);var at=l.PointAt(s)+dir.Left*(n%2==0?0:1.3);var life=new CityLife(60,0,11+n+Other,false){Hour=14};life.Player.Position=new TrafficVector(4000,4000);
+                    foreach(var car in life.Cars)if((car.Body.Position-at).Length<44)life.Stand(life.Cars.IndexOf(car),4000+n*20,4000+life.Cars.IndexOf(car)*9,0);var came=new List<TrafficVehicle>();for(int c=0;c<3&&s-26-c*10>4;c++)came.Add(life.SendCar(l.Id,s-26-c*10,5,DriverPersonality.Random(new TrafficRandom(c+n*3+Other))).Body);
+                    int gone=0;double time=0,first=-1;for(int k=0;k<100/CityLife.Dt&&gone<came.Count;k++)
+                    {
+                        life.OnFoot(at,default);life.Step();time+=CityLife.Dt;gone=0;foreach(var b in came){var gap=at-b.Position;double ahead=Math.Abs(TrafficVector.Dot(gap,b.Forward))-b.Length*.5,side=Math.Abs(TrafficVector.Cross(b.Forward,gap))-b.Width*.5;double near=ahead>0&&side>0?Math.Sqrt(ahead*ahead+side*side):Math.Max(ahead,side);least=Math.Min(least,near);if(TrafficVector.Dot(b.Position-at,dir)>6||(b.Position-at).Length>60){gone++;if(first<0)first=time;}}
+                    }
+                    tried+=came.Count;stuck+=came.Count-gone;touches+=life.World.Collisions;if(first>=0)soon=Math.Min(soon,first);all+=F($"\n  {(one?"one lane":"more lanes")} at {at.X:F0} {at.Z:F0}: first past after {first:F0} s, {gone} of {came.Count} after {time:F0} s");
+                    if(gone<came.Count)foreach(var b in came)all+=F($"\n    {(b.Position-at).Length:F1} m, {b.Speed:F1} m/s, {b.Wait} {b.WaitFor} {b.StoppedTime:F0} s {b.Driver.State}");
+                }
+            }
+            string what=F($"{tried-stuck} of {tried} got past somebody who stands in the street, the first after {soon:F0} s, never nearer than {least:F2} m, {touches} touches{all}");Require(stuck*10<=tried&&least>.3&&touches==0,what);Debug.Log("VECTOR LAB TRAFFIC PERSON STANDS PASS | "+what);
+        });
         private static bool Opposite(RoadNetwork net,RoadLane l){var p=l.PointAt(l.Length*.5);var d=l.DirectionAt(l.Length*.5);var q=p+d.Left*3.5;foreach(var o in net.Lanes)if(!o.IsConnector&&o!=l&&o.Near(q,1.5)&&TrafficVector.Dot(o.DirectionAt(o.Project(q,out _)),d)<-.9)return true;return false;}
     }
 }

@@ -51,8 +51,8 @@ namespace VectorLab.Research
             for(int i=0;i<3&&footCamera.First;i++)footCamera.Next();Eye(CityLife.At(run.Car,5.5,9),2.2f,CityLife.At(run.Car,0,0),1.5f);yield return null;yield return Picture("18-drives");cityFixed=false;
             yield return Until(()=>run.Standing&&run.Rear>.95&&!run.Shuts||run.Stop!=next,480,"The next stop");MenuCheckRequire(run.Stop==next,"Stops for the bell");MenuCheckRequire((FootMap-before).Length>20,"Carried along");yield return Press();yield return Wait(1.2f);yield return Picture("19-out");yield return Until(()=>!BusAboard,25,"Got off");yield return Wait(.5f);
             MenuCheckRequire(OnFoot&&(FootMap-next.Kerb).Length<14&&SpatialCity.Curb(FootMap.X,FootMap.Z,out _,out _)<.2,FormattableString.Invariant($"On the pavement of the next stop ({(FootMap-next.Kerb).Length:F1} m)"));yield return Picture("20-there");
-            // The buttons that had nothing to do on foot.
-            footStride=true;double quick_=0;foreach(var to in new[]{next.Way,next.Way*-1,next.In*-1,next.In}){footScript=(to,true);yield return Wait(1.2f);quick_=Math.Max(quick_,foot.Speed);if(quick_>3)break;}MenuCheckRequire(quick_>3,"Runs");footScript=(default,false);footStride=false;yield return Wait(.5f);
+            // The buttons that had nothing to do on foot, once the bus and those who got off with them have made room.
+            yield return Until(()=>run.Stop!=next&&(run.Car.Body.Position-next.Kerb).Length>25,90,"The bus leaves again");yield return Wait(3);footStride=true;double quick_=0;foreach(var to in new[]{next.Way,next.Way*-1,next.In*-1,next.In}){footScript=(to,true);yield return Wait(1.4f);quick_=Math.Max(quick_,foot.Speed);if(quick_>3)break;}MenuCheckRequire(quick_>3,"Runs");footScript=(default,false);footStride=false;yield return Wait(.5f);
             if(menuCheckError==null)Debug.Log("VECTOR LAB BUS CHECK PASS | line "+line.Number+", from "+stop.Name(false)+" to "+next.Name(false));else Debug.LogError("VECTOR LAB BUS CHECK FAIL | "+menuCheckError);
         }
     }

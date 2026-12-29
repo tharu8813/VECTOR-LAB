@@ -34,18 +34,20 @@ namespace VectorLab.Game.Traffic
 
         // ---- who holds them up ----
 
+        // Somebody on foot who has been standing in the street for a while and does not mean to go on.
+        private static bool Rooted(TrafficVehicle o)=>o.Walker&&o.Speed<.2&&o.StoppedTime>6;
         // Right in front of them: the one ahead, or somebody who stands on the crossing or behind it.
         private TrafficVehicle Holder()
         {
             if(Car.WaitFor<0||Car.WaitFor>=world.Vehicles.Count)return null;var o=world.Vehicles[Car.WaitFor];
-            return Car.Wait==WaitReason.Leader||(Car.Wait==WaitReason.Occupied||Car.Wait==WaitReason.ExitFull)&&o.External&&!o.Walker&&o.Speed<.3?o:null;
+            return Car.Wait==WaitReason.Leader||(Car.Wait==WaitReason.Occupied||Car.Wait==WaitReason.ExitFull)&&o.External&&(!o.Walker||Rooted(o))&&o.Speed<.3?o:null;
         }
         // At the head of the queue: somebody who stands there for no reason, or null.
         private TrafficVehicle Cause(TrafficVehicle o)
         {
             for(int n=0;o!=null&&n<14;n++)
             {
-                if(o.Walker||o.Speed>.3)return null;if(o.External||o.Works)return o.Towed?null:o;if(o.Driver.OffLane||o.Driver.turning||o.WaitFor<0||o.Wait==WaitReason.Signal||o.Wait==WaitReason.Priority||o.Wait==WaitReason.None)return null;o=world.Vehicles[o.WaitFor];
+                if(o.Walker&&!Rooted(o)||o.Speed>.3)return null;if(o.External||o.Works)return o.Towed?null:o;if(o.Driver.OffLane||o.Driver.turning||o.WaitFor<0||o.Wait==WaitReason.Signal||o.Wait==WaitReason.Priority||o.Wait==WaitReason.None)return null;o=world.Vehicles[o.WaitFor];
             }
             return null;
         }
@@ -105,8 +107,8 @@ namespace VectorLab.Game.Traffic
                 bool more=false;
                 foreach(int id in near)
                 {
-                    var o=world.Vehicles[id];if(o==Car||o.Walker||o.Aside||o.Speed>.3||!ProjectOnPath(o.Position,out double s,out double lateral,out var way)||s<=0||s>reach)continue;
-                    o.HalfExtents(way,out double along,out double across);if(Math.Abs(lateral)-across>half+.3||s+along<=to)continue;
+                    var o=world.Vehicles[id];if(o==Car||o.Walker&&!Rooted(o)||o.Aside||o.Speed>.3||!ProjectOnPath(o.Position,out double s,out double lateral,out var way)||s<=0||s>reach)continue;
+                    o.HalfExtents(way,out double along,out double across);if(o.Walker)across+=.45;if(Math.Abs(lateral)-across>half+.3||s+along<=to)continue;
                     to=s+along;reach=to+13;rear=Math.Min(rear,s-along);left=Math.Max(left,lateral+across+half+.7);right=Math.Min(right,lateral-across-half-.6);more=true;
                 }
                 if(!more)break;
