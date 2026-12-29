@@ -41,20 +41,20 @@ namespace VectorLab.Research
             for(int i=0;i<frames;i++)
             {
                 speed+=(Speed-speed)*follow;pull+=(Pull-pull)*slow;inside+=(Inside-inside)*slow;away+=(Away-away)*follow;bend+=(Bend-bend)*slow;side+=(Side-side)*slow;loud+=(Loud-loud)*slow;hall+=(Hall-hall)*slow;
-                double v=Math.Max(0,speed),share=Math.Min(1,v/19);if(loud<1e-4&&hall<1e-4&&Loud<=0&&Hall<=0){for(int c=0;c<channels;c++)data[i*channels+c]=0;continue;}
+                double v=Math.Max(0,speed),share=Math.Min(1,v/19),fastShare=Math.Min(1.55,v/19);if(loud<1e-4&&hall<1e-4&&Loud<=0&&Hall<=0){for(int c=0;c<channels;c++)data[i*channels+c]=0;continue;}
                 double n=R();red+=(n-red)*.020;air+=(n-air)*.30;
                 // ---- Motors ----
-                double field=v/(2*Math.PI*Wheel)*Gears*2,work=Math.Min(1,Math.Abs(pull)/.9)*Math.Min(1,v*2.5);wave+=field/rate;wave-=Math.Floor(wave);double motor=0;
+                double field=v/(2*Math.PI*Wheel)*Gears*2,work=Math.Min(1,Math.Abs(pull)/.85)*Math.Min(1,v*2.5);wave+=field/rate;wave-=Math.Floor(wave);double motor=0;
                 if(work>.002)
                 {
                     double sw=Switches(field),depth=Math.Min(1.15,.12+field/88);carrier+=sw/rate;carrier-=Math.Floor(carrier);double sum=0;
                     // Four times finer than the sound itself, or the edges would ring falsely.
                     for(int k=0;k<4;k++){double w=wave+field*k*.25/rate,t=carrier+sw*k*.25/rate;sum+=Phase(w,depth,t)-Phase(w-1/3.0,depth,t);}sum*=.125;
-                    motor=Band(ref motorL,ref motorB,sum,sw*1.02,.55)*.55+Band(ref motorTwoL,ref motorTwoB,sum,Math.Min(3200,sw*2),.7)*.34;motorLow+=(motor-motorLow)*.34;motor=motorLow*work*(pull<0?.62:1)*(1-.45*share);
+                    motor=Band(ref motorL,ref motorB,sum,sw*1.02,.52)*.62+Band(ref motorTwoL,ref motorTwoB,sum,Math.Min(3200,sw*2),.68)*.38;motorLow+=(motor-motorLow)*.34;motor=motorLow*work*(pull<0?.72:1)*(1-.38*share);
                 }
                 // ---- Gears and rolling ----
-                double mesh=v/(2*Math.PI*Wheel)*97;gear+=mesh/rate;gear-=Math.Floor(gear);gearTwo+=mesh*.5/rate;gearTwo-=Math.Floor(gearTwo);double whine=(Math.Sin(2*Math.PI*gear)+.35*Math.Sin(4*Math.PI*gear)+.4*Math.Sin(2*Math.PI*gearTwo))*(.35+.65*work)*Math.Pow(share,1.2);
-                wind+=(R()-wind)*.00025;double roll=red*2.6+Band(ref roar1l,ref roar1b,n,95+60*share,.9)*.20+Band(ref roar2l,ref roar2b,n,330+420*share,1.1)*.17;roll*=Math.Pow(share,1.35)*(1+wind*9);
+                double mesh=v/(2*Math.PI*Wheel)*97;gear+=mesh/rate;gear-=Math.Floor(gear);gearTwo+=mesh*.5/rate;gearTwo-=Math.Floor(gearTwo);double whine=(Math.Sin(2*Math.PI*gear)+.35*Math.Sin(4*Math.PI*gear)+.4*Math.Sin(2*Math.PI*gearTwo))*(.38+.62*work)*Math.Pow(share,1.15);
+                wind+=(R()-wind)*.00025;double roll=red*2.9+Band(ref roar1l,ref roar1b,n,88+75*fastShare,.85)*.26+Band(ref roar2l,ref roar2b,n,310+460*fastShare,1.05)*.22;roll*=Math.Pow(fastShare,1.25)*(1+wind*9);
                 // ---- Joints: every axle in its turn ----
                 place+=v/rate;if(place>1e6)place-=1e6;double knock=0;for(int k=0;k<axles.Length;k++){double q=(place+axles[k]+400)/Joint,f=q-Math.Floor(q);if(f<before[k]&&v>.3){int s=thumps++%ages.Length;ages[s]=0;strengths[s]=near[k]*(.25+.75*share);tones[s]=1+.06*R();}before[k]=f;}
                 clickLow+=(n-clickLow)*.12;for(int k=0;k<ages.Length;k++){double t=ages[k];if(t>.4)continue;ages[k]+=1/rate;double q=tones[k];knock+=strengths[k]*(Math.Sin(2*Math.PI*64*q*t)*Math.Exp(-t*19)*1.0+Math.Sin(2*Math.PI*171*q*t)*Math.Exp(-t*34)*.55+Math.Sin(2*Math.PI*640*q*t)*Math.Exp(-t*46)*.10*inside+clickLow*2.2*Math.Exp(-t*60)+(n-air)*.34*Math.Exp(-t*190));}
@@ -73,7 +73,7 @@ namespace VectorLab.Research
                     talkSoft+=(chat-talkSoft)*.16;chat=(Band(ref talkL,ref talkB,talkSoft,540,.45)*.6+Band(ref talkTwoL,ref talkTwoB,talkSoft,1450,.5)*.35)*.022;}
                 // ---- What each place hears of it ----
                 fanL+=(n-fanL)*.050;hum+=60/rate;hum-=Math.Floor(hum);double fans=fanL*.34+air*.030+Math.Sin(4*Math.PI*hum)*.016+Math.Sin(8*Math.PI*hum)*.007;
-                double car=motor*.30+whine*.030+roll*.62+knock*.30+brake*.42+flange*.55+fans*.62+worn*.8+windows+air_*.45;
+                double car=motor*.44+whine*.042+roll*.74+knock*.38+brake*.48+flange*.55+fans*.58+worn*.85+windows*1.35+air_*.45;
                 double open=motor*.62+whine*.045+roll*.95+knock*.42+brake*.95+flange*.9+fans*.30+worn*1.5+air_;double gone=Math.Max(0,away);double cut=1-Math.Exp(-2*Math.PI*Math.Min(9000,7600/(1+gone/16)+90)/rate);farL+=(open-farL)*cut;farTwo+=(farL-farTwo)*cut;
                 // Its rumble runs ahead of it through the tunnel.
                 double ahead=red*2.2*share*.40/(1+Math.Pow(gone/120,2)),there=farTwo/(1+Math.Pow(gone/13,1.35))+ahead;double sound=loud*(car*inside+there*(1-inside)+blow)+hall*(fanL*.060+red*.055+Math.Sin(4*Math.PI*hum)*.002+chat);

@@ -21,8 +21,8 @@ namespace VectorLab.Research
         private void Hear(MetroCall call,double time,float away)
         {
             var track=call.Track;double u=call.Since(time);if(call.Id!=hearNear){hearNear=call.Id;stopBefore=-1;}
-            // On the platform one hears it come and go, up at the street only faintly, and in the car all around.
-            float gain=away>60*60||!Below&&!UnderRoof?0:Riding||Below?1:.22f;double round=track.Round,before=stopBefore;bool here=true;
+            // On the platform one hears it come and go, up at the street only faintly, and in the car always all around.
+            float gain=Riding?1:away>60*60||!Below&&!UnderRoof?0:Below?1:.22f;double round=track.Round,before=stopBefore;bool here=true;
             // The time that is drawn may slip back by a part of a step; nothing is said twice for that.
             if(before>u&&before-u<round*.5)u=before;stopBefore=u;
             // In a train between the stops the platforms are out of hearing.

@@ -38,17 +38,30 @@ namespace VectorLab.Research
                 case Noise.ScreenShut:for(int i=0;i<5;i++)Beep(.02+i*.24,2349,.12,.17);Motor(.95,1.25,285,.080);Hiss(.98,1.2,.10,t=>1700,.5,t=>Math.Sin(Math.PI*t));Thud(2.20,90,.40,.06);Thud(2.26,132,.26,.12);break;
                 case Noise.Gate:Beep(.01,2093,.11,.30);Thud(.16,240,.10,.22);Motor(.16,.26,420,.05);Thud(.42,170,.14,.08);break;
                 case Noise.Refused:for(int i=0;i<3;i++)Beep(.01+i*.22,880,.15,.30);break;
-                case Noise.Jolt:Thud(.01,58,.62,.05);Thud(.10,74,.34,.12);Thud(.23,66,.20,.10);Hiss(.02,.5,.10,t=>700,.7,t=>Math.Exp(-t*5)*(1-t));break;
+                case Noise.Jolt:Thud(.01,52,.72,.06);Thud(.09,68,.42,.14);Thud(.21,60,.26,.12);Hiss(.02,.55,.14,t=>620,.7,t=>Math.Exp(-t*4.5)*(1-t));break;
                 case Noise.Comes:
                 {
-                    // A tune of its own on the five notes of the old Korean scale.
-                    double[] tune={0,2,4,7,9,7,12,9,7,4,2,7};double[] beat={0,1,2,3,4.5,5,6,7.5,8,9,10,11};for(int i=0;i<tune.Length;i++){double f=523.25*Math.Pow(2,tune[i]/12),at=.05+beat[i]*.29;Note(at,f,i==tune.Length-1?1.5:.62,.42,.004);if(i%3==0)Note(at,f*.5,.9,.20,.006);}break;
+                    // Warm Korean metro arrival melody: bright electric chime with harmonic fifth/third accompaniment.
+                    double[] tune={0,4,7,12,11,9,7,9,7,4,2,7};double[] beat={0,.75,1.5,2.25,3.25,4.0,4.75,5.75,6.5,7.25,8.0,8.85};
+                    for(int i=0;i<tune.Length;i++)
+                    {
+                        double f=587.33*Math.Pow(2,tune[i]/12),at=.05+beat[i]*.36;bool end=i==tune.Length-1;
+                        Note(at,f,end?1.75:.72,.46,.0035);Note(at,f*2,end?.9:.35,.10,.003);
+                        if(i==0||i==3||i==6||i==11)Note(at,f*.5,end?1.6:.95,.22,.006);
+                    }
+                    break;
                 }
-                case Noise.Bell:for(int i=0;i<2;i++){Note(.02+i*.72,987.8,.55,.42,.002);Note(.34+i*.72,784,.75,.42,.002);}break;
-                case Noise.Warns:for(int i=0;i<6;i++)Note(.02+i*.29,i%2==0?1318.5:1046.5,.22,.42,.0015);break;
+                case Noise.Bell:
+                    // Crisp three-tone station arrival chime (E5 - G#5 - B5) with gentle harmonic tail.
+                    Note(.02,659.25,.65,.44,.0025);Note(.24,830.61,.70,.44,.0025);Note(.48,987.77,1.25,.50,.0025);Note(.48,493.88,1.10,.18,.004);
+                    break;
+                case Noise.Warns:
+                    // Rhythmic two-tone Korean metro door-closing chime (three pairs before doors shut).
+                    for(int i=0;i<3;i++){double at=.03+i*.58;Note(at,1396.9,.22,.44,.0018);Note(at+.19,1046.5,.28,.40,.0018);Beep(at,1396.9,.09,.10);Beep(at+.19,1046.5,.11,.09);}
+                    break;
                 case Noise.Air:
-                    // The valve opens with a snap, and what was in the brakes blows off.
-                    Thud(0,120,.20,.10);Hiss(0,1.8,.95,t=>5200-2600*t,.9,t=>Math.Min(1,t*90)*Math.Exp(-t*3.6)*(1-t));Hiss(.02,1.5,.55,t=>1500-700*t,1.1,t=>Math.Exp(-t*4.6)*(1-t));break;
+                    // The brake valve releases with a crisp pneumatic hiss before departure or after stopping.
+                    Thud(0,112,.26,.12);Hiss(0,1.8,.95,t=>5400-2900*t,.85,t=>Math.Min(1,t*85)*Math.Exp(-t*3.3)*(1-t));Hiss(.02,1.5,.62,t=>1450-750*t,1.05,t=>Math.Exp(-t*4.2)*(1-t));break;
                 case Noise.Open:case Noise.Shut:
                 {
                     bool shut=what==Noise.Shut;double end=shut?1.16:1.02;
