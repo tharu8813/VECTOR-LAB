@@ -24,7 +24,13 @@ namespace VectorLab.Research
         // A bent sheet with pictures of its own, shaded smoothly and seen from one side.
         public void Sheet(Vector3[,] p,Vector3 outward,Func<int,int,Vector3> picture)
         {
-            shapes??=new MapBuilder();int first=shapes.vertices.Count;shapes.Sheet(p,outward);int cols=p.GetLength(1);for(int i=0;i<p.GetLength(0);i++)for(int k=0;k<cols;k++)shapes.uv[first+i*cols+k]=picture(i,k);
+            shapes??=new MapBuilder();int first=shapes.vertices.Count,from=shapes.triangles.Count;shapes.Sheet(p,outward);int cols=p.GetLength(1);for(int i=0;i<p.GetLength(0);i++)for(int k=0;k<cols;k++)shapes.uv[first+i*cols+k]=picture(i,k);
+            // In a sharp crease the shading at a corner may lean away from a face beside it: there the face has a corner of its own.
+            for(int c=from;c<shapes.triangles.Count;c+=3)
+            {
+                Vector3 V(int q)=>shapes.vertices[shapes.triangles[c+q]];var face=Vector3.Cross(V(1)-V(0),V(2)-V(0));if(face.sqrMagnitude<1e-16f)continue;
+                for(int q=c;q<c+3;q++){int at=shapes.triangles[q];if(Vector3.Dot(face,shapes.normals[at])>=0)continue;shapes.vertices.Add(shapes.vertices[at]);shapes.normals.Add(face.normalized);shapes.uv.Add(shapes.uv[at]);shapes.triangles[q]=shapes.vertices.Count-1;}
+            }
         }
         // All of the other one behind what is here already.
         public void Append(MapBuilder other)

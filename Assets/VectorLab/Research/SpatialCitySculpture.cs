@@ -68,6 +68,8 @@ namespace VectorLab.Research
                 int p=corner[At_(i,j,k)],q=axis==0?corner[At_(i,j-1,k)]:axis==1?corner[At_(i,j,k-1)]:corner[At_(i-1,j,k)],r=axis==0?corner[At_(i,j-1,k-1)]:axis==1?corner[At_(i-1,j,k-1)]:corner[At_(i-1,j-1,k)],s=axis==0?corner[At_(i,j,k-1)]:axis==1?corner[At_(i-1,j,k)]:corner[At_(i,j-1,k)];
                 if(p<0||q<0||r<0||s<0)continue;void Add(int x,int y,int z){if(Vector3.Dot(Vector3.Cross(v[y]-v[x],v[z]-v[x]),n[x]+n[y]+n[z])<0)(y,z)=(z,y);t.Add(x);t.Add(y);t.Add(z);}Add(p,q,r);Add(p,r,s);
             }
+            // In a sharp crease the slope at a corner may lean away from a face beside it: there the face has a corner of its own.
+            for(int c=0;c<t.Count;c+=3){var face=Vector3.Cross(v[t[c+1]]-v[t[c]],v[t[c+2]]-v[t[c]]);for(int q=c;q<c+3;q++)if(Vector3.Dot(face,n[t[q]])<0){v.Add(v[t[q]]);n.Add(face.normalized);t[q]=v.Count-1;}}
             return new Skin{Vertices=v.ToArray(),Normals=n.ToArray(),Triangles=t.ToArray()};
         }
         private static Skin haetae,king,admiral,beast,ridge,dragon;

@@ -14,7 +14,9 @@ namespace VectorLab.Research
         private static void Named(CityBoard what,int side,float plane,float middle,float y,float wide)=>plates.Add((side,plane,middle,Base+y,wide,(int)what,true));
         private static void Landmark(SpatialCity.Block b,float x0,float x1,float z0,float z1)
         {
-            if(z1>300)Palace(x0,x1,z0,z1);else if(z0<-300)Terminal(x0,x1,z0,z1);else if(b.I0==24)CityHall(x0,x1,z0,z1);else Square_(x0,x1,z0,z1);
+            // As with the schools, the dice of the town go on as they did under the first landmarks, so that nothing else moves when one of these changes.
+            bool palace=z1>300,station=z0<-300,hall=b.I0==24;var kept=dice;for(int k=palace?959:station?17:hall?10:32;k>0;k--)kept.Next();dice=new Dice(4200+b.I0*10+b.J0);
+            try{if(palace)Palace(x0,x1,z0,z1);else if(station)Terminal(x0,x1,z0,z1);else if(hall)CityHall(x0,x1,z0,z1);else Square_(x0,x1,z0,z1);}finally{dice=kept;}
         }
         private static void Ground_(float x0,float x1,float z0,float z1,Part part,float y=.010f)=>sheets.Add((x0,x1,z0,z1,Base+y,part));
         private static void Pillar(float x,float z,float y0,float y1,float r,Part part,bool solid=true)
