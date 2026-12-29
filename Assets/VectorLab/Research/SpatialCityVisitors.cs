@@ -124,6 +124,11 @@ namespace VectorLab.Research
                     float hx=(float)OuterLand.ShoreX(-70)+24;
                     Crowd(hx-4,hx+4,-82,-60,6,hx-40,-70,0,(float)OuterLand.Rise(hx,-70));
                 }
+                // Walkers and anglers around the east countryside reservoir pavilion and boardwalk.
+                {
+                    double a=140*Math.PI/180,vx=OuterLand.PondX+(OuterLand.PondR+11)*Math.Cos(a),vz=OuterLand.PondZ+(OuterLand.PondR+11)*Math.Sin(a);
+                    Crowd((float)vx-10,(float)vx+10,(float)vz-10,(float)vz+10,10,(float)OuterLand.PondX,(float)OuterLand.PondZ,0,(float)OuterLand.Rise(vx,vz));
+                }
             }
             return list;
         }

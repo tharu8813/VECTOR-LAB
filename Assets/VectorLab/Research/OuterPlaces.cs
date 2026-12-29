@@ -7,10 +7,10 @@ namespace VectorLab.Research
     // What people have built out there, and the trees.
     public static partial class SpatialCityScenery
     {
-        private static void OuterPlaces(){outerTrees.Clear();outerRows.Clear();LayVillages();AirportThings();CoastThings();OuterTrees();OuterFoil();}
+        private static void OuterPlaces(){outerTrees.Clear();outerRows.Clear();LayVillages();AirportThings();CoastThings();ReservoirThings();OuterTrees();OuterFoil();}
         private static void OuterDraw(OuterBuild on)
         {
-            DrawVillages(on);DrawAirport(on);DrawCoast(on);
+            DrawVillages(on);DrawAirport(on);DrawCoast(on);DrawReservoir(on);
             // The bare bank round the reservoir.
             {
                 const int cuts=96;Vector3 B(int k,double r){double a=k*2*Math.PI/cuts,x=OuterLand.PondX+r*Math.Cos(a),z=OuterLand.PondZ+r*Math.Sin(a);return new Vector3((float)x,(float)OuterLand.Rise(x,z)+.05f,(float)z);}
@@ -27,6 +27,115 @@ namespace VectorLab.Research
                 var tree=TreeShape.Of(t.Kind,t.Shape,0);on.On(Part.Leaves,See.Middle,t.Foot.x,t.Foot.z).Append(tree.Leaves,t.Foot,t.Turn,t.Wide,t.High);on.On(Part.Bark,See.Middle,t.Foot.x,t.Foot.z).Append(tree.Wood,t.Foot,t.Turn,t.Wide,t.High);
             }
             foreach(var r in outerRows){var m=(r.A+r.B)*.5f;on.On(Part.TreeLine,See.Wide,m.x,m.z).Card(r.A,r.B,r.High,r.High,r.U,r.U+.25f);}
+        }
+
+        // ---- east countryside reservoir: boardwalk, sluice gate, fishing piers, pavilion and rowboats ----
+
+        private static void ReservoirThings()
+        {
+            if(!OuterLand.Here)return;
+            var d=new Dice(7331);
+            double px=OuterLand.PondX,pz=OuterLand.PondZ,pr=OuterLand.PondR;
+            // Sluice gate house at 225 deg.
+            {
+                double a=225*Math.PI/180,x=px+(pr+3)*Math.Cos(a),z=pz+(pr+3)*Math.Sin(a),y=OuterLand.Rise(x,z);
+                if(OuterLand.Edge(x,z,out _,out _)>6)outerSolids.Add(new StaticBoxContact(new Vector3((float)x-4.2f,(float)y-1,(float)z-4.2f),new Vector3((float)x+4.2f,(float)y+5,(float)z+4.2f)));
+            }
+            // Lakeside pavilion pillars & shade trees at 140 deg.
+            {
+                double a=140*Math.PI/180,x=px+(pr+11)*Math.Cos(a),z=pz+(pr+11)*Math.Sin(a),y=OuterLand.Rise(x,z);
+                if(OuterLand.Edge(x,z,out _,out _)>7)
+                {
+                    foreach(int i in new[]{-1,1})foreach(int j in new[]{-1,1})outerSolids.Add(new StaticBoxContact(new Vector3((float)x+i*2.1f-.2f,(float)y-1,(float)z+j*2.1f-.2f),new Vector3((float)x+i*2.1f+.2f,(float)y+3.2f,(float)z+j*2.1f+.2f)));
+                }
+            }
+            // Cherry & zelkova trees ringing the outer embankment of the reservoir.
+            for(int k=0;k<24;k++)
+            {
+                double a=k*2*Math.PI/24+.1,x=px+(pr+13.5)*Math.Cos(a),z=pz+(pr+13.5)*Math.Sin(a);
+                if(OuterLand.Edge(x,z,out _,out _)<5||HomeNear(x,z,10))continue;
+                OuterTree(x,z,d.Range(5.8f,8.8f),k%2==0?TreeShape.Kind.Cherry:TreeShape.Kind.Zelkova,d);
+            }
+        }
+        private static void DrawReservoir(OuterBuild on)
+        {
+            if(!OuterLand.Here)return;
+            float px=(float)OuterLand.PondX,pz=(float)OuterLand.PondZ,pr=(float)OuterLand.PondR,water=(float)OuterLand.PondLevel;
+            // Lakeside wooden boardwalk, railing, lamps and benches around the embankment.
+            const int segs=72;
+            Vector3 Ring(int k,float r,float lift=0){double a=k*2*Math.PI/segs;float x=px+r*(float)Math.Cos(a),z=pz+r*(float)Math.Sin(a);return new Vector3(x,(float)OuterLand.Rise(x,z)+lift,z);}
+            for(int k=0;k<segs;k++)
+            {
+                var p0=Ring(k,pr+4.8f,.18f);var p1=Ring(k+1,pr+4.8f,.18f);var mid=(p0+p1)*.5f;
+                if(OuterLand.Edge(mid.x,mid.z,out _,out _)<4.5)continue;
+                var i0=Ring(k,pr+3.1f,.18f);var i1=Ring(k+1,pr+3.1f,.18f);
+                var o0=Ring(k,pr+6.5f,.18f);var o1=Ring(k+1,pr+6.5f,.18f);
+                on.On(Part.Wood,See.Middle,mid.x,mid.z).Quad(i0,i1,o1,o0,Vector3.up);
+                // Water-side wooden handrail & posts.
+                on.On(Part.Wood,See.Near,mid.x,mid.z).Rod(i0+Vector3.up*.92f,i1+Vector3.up*.92f,.045f,.045f,5,false);
+                on.On(Part.Wood,See.Near,i0.x,i0.z).Rod(i0-Vector3.up*.4f,i0+Vector3.up*.96f,.06f,.06f,5);
+                if(k%6==0)
+                {
+                    on.On(Part.Metal,See.Middle,o0.x,o0.z).Rod(o0-Vector3.up*.3f,o0+Vector3.up*4.4f,.07f,.05f,6);
+                    on.On(Part.Lamp,See.Middle,o0.x,o0.z).Box(o0.x-.22f,o0.x+.22f,o0.y+4.3f,o0.y+4.5f,o0.z-.22f,o0.z+.22f,true);
+                }
+                if(k%9==3)
+                {
+                    var bdir=(o1-o0).normalized;var bmid=(o0+o1)*.5f-Vector3.Cross(Vector3.up,bdir)*.6f;
+                    on.On(Part.Wood,See.Near,bmid.x,bmid.z).Box(bmid.x-.9f,bmid.x+.9f,bmid.y+.36f,bmid.y+.46f,bmid.z-.45f,bmid.z+.45f,true);
+                }
+            }
+            // Four wooden fishing piers extending out over the water with parasols.
+            var pierAngles=new[]{30.0,115.0,175.0,310.0};
+            for(int pi=0;pi<pierAngles.Length;pi++)
+            {
+                double a=pierAngles[pi]*Math.PI/180;float cx=(float)Math.Cos(a),sz=(float)Math.Sin(a);
+                var from=new Vector3(px+(pr+3.5f)*cx,water+.75f,pz+(pr+3.5f)*sz);
+                var to=new Vector3(px+(pr-13f)*cx,water+.75f,pz+(pr-13f)*sz);
+                if(OuterLand.Edge(from.x,from.z,out _,out _)<4.5)continue;
+                var dir=(to-from).normalized;var side=new Vector3(-dir.z,0,dir.x);
+                var deck=on.On(Part.Wood,See.Middle,to.x,to.z);
+                deck.Quad(from-side*1.5f,to-side*1.5f,to+side*1.5f,from+side*1.5f,Vector3.up);
+                deck.Quad(to-side*3.0f,to+dir*4.2f-side*3.0f,to+dir*4.2f+side*3.0f,to+side*3.0f,Vector3.up);
+                for(float t=0;t<=1.01f;t+=.25f)foreach(int s in new[]{-1,1})
+                {
+                    var post=from+(to-from)*t+side*(s*1.35f);
+                    on.On(Part.Bark,See.Near,post.x,post.z).Rod(new Vector3(post.x,water-2.2f,post.z),post+Vector3.up*.2f,.14f,.12f,6);
+                }
+                // Angler's shade parasol on the pier head.
+                var umb=to+dir*2.1f+side*.9f;
+                on.On(Part.Metal,See.Near,umb.x,umb.z).Rod(umb,umb+Vector3.up*2.15f,.035f,.035f,6);
+                on.On(pi%2==0?Part.Blue:Part.RoofGreen,See.Near,umb.x,umb.z).Rod(umb+Vector3.up*1.85f,umb+Vector3.up*2.32f,1.25f,.08f,10);
+            }
+            // Sluice gate & dam control structure at 225 deg.
+            {
+                double a=225*Math.PI/180;float sx=px+(pr+3)*(float)Math.Cos(a),sz=pz+(pr+3)*(float)Math.Sin(a),sy=(float)OuterLand.Rise(sx,sz);
+                if(OuterLand.Edge(sx,sz,out _,out _)>6)
+                {
+                    on.On(Part.Ashlar,See.Middle,sx,sz).Box(sx-4.0f,sx+4.0f,water-2,sy+1.4f,sz-4.0f,sz+4.0f,true);
+                    foreach(float ox in new[]{-2.2f,2.2f})on.On(Part.Metal,See.Middle,sx+ox,sz).Rod(new Vector3(sx+ox,sy+1.4f,sz),new Vector3(sx+ox,sy+4.8f,sz),.14f,.14f,6);
+                    on.On(Part.Metal,See.Middle,sx,sz).Box(sx-2.6f,sx+2.6f,sy+4.5f,sy+5.0f,sz-.45f,sz+.45f,true);
+                    on.On(Part.Blue,See.Middle,sx,sz).Box(sx-1.1f,sx+1.1f,sy+1.4f,sy+3.1f,sz-1.1f,sz+1.1f,true);
+                }
+            }
+            // Lakeside traditional jeongja pavilion at 140 deg.
+            {
+                double a=140*Math.PI/180;float vx=px+(pr+11)*(float)Math.Cos(a),vz=pz+(pr+11)*(float)Math.Sin(a),vy=(float)OuterLand.Rise(vx,vz);
+                if(OuterLand.Edge(vx,vz,out _,out _)>7)
+                {
+                    on.On(Part.Ashlar,See.Middle,vx,vz).Box(vx-2.8f,vx+2.8f,vy-.8f,vy+.25f,vz-2.8f,vz+2.8f,true);
+                    on.On(Part.Wood,See.Middle,vx,vz).Box(vx-2.4f,vx+2.4f,vy+.55f,vy+.68f,vz-2.4f,vz+2.4f,true);
+                    foreach(int i in new[]{-1,1})foreach(int j in new[]{-1,1})on.On(Part.Lacquer,See.Middle,vx,vz).Rod(new Vector3(vx+i*2.1f,vy+.2f,vz+j*2.1f),new Vector3(vx+i*2.1f,vy+2.95f,vz+j*2.1f),.13f,.12f,8);
+                    on.On(Part.Dancheong,See.Middle,vx,vz).Box(vx-3.1f,vx+3.1f,vy+2.85f,vy+3.05f,vz-3.1f,vz+3.1f,true);
+                    Hip(on.On(Part.Giwa,See.Middle,vx,vz),vx-3.4f,vx+3.4f,vz-3.4f,vz+3.4f,vy+3.05f,1.65f);
+                }
+            }
+            // Two small wooden rowboats floating gently on the reservoir.
+            foreach(var (bx,bz,turn) in new[]{(px+46,pz+28,.4f),(px-52,pz-18,2.1f)})
+            {
+                var b=new MapBuilder();b.Box(-.85f,.85f,-.18f,.42f,-2.1f,1.9f,true);b.Box(-.55f,.55f,-.12f,.48f,1.9f,2.6f,true);
+                on.On(Part.Wood,See.Middle,bx,bz).Append(b,new Vector3(bx,water+.05f,bz),turn,1,1);
+            }
         }
 
         // ---- trees ----
