@@ -238,7 +238,7 @@ namespace VectorLab.Research
                 float r=Mathf.Min(h*.38f,w*.22f);Rose(w*.27f,h*.5f,r,c);float tx=w*.52f;Write(tx,h*.5f-52,w-tx-16,30,Say("이 맵에는 길 안내가 없습니다","No directions on this map"),19,c.Ink,TextAnchor.MiddleLeft,false,true);
                 Write(tx,h*.5f-18,w-tx-16,24,Say("도시 맵에서 목적지를 찾을 수 있습니다","Places can be found on the town maps"),14,c.Dim);Write(tx,h*.5f+16,w-tx-16,30,TripNow+"  ·  "+TripClock,20,c.Ink,TextAnchor.MiddleLeft,true);return;
             }
-            var me=MapPlace;var up=MapForward;float metres=MapMetres(Mathf.Abs(DrivingForwardSpeed))*.62f*mapZoom;var right=new Vector2(up.y,-up.x);
+            var me=DrawnPlace;var up=MapForward;float metres=MapMetres(Mathf.Abs(DrivingForwardSpeed))*.62f*mapZoom;var right=new Vector2(up.y,-up.x);
             var centre=new Vector2((float)me.X,(float)me.Z)+up*(h*.20f*metres)+(up*mapPan.y-right*mapPan.x)*metres;touchMap=(centre,up,metres,new Vector2(w*.5f,h*.5f));
             PaintTown(0,0,w,h,centre,up,metres,true);UiBox(0,h,w,all-h,c.Back,0);Zone("map",0,0,w,h,TouchMap,false);
             float card=Mathf.Clamp(w*.40f,170,270),y=12;

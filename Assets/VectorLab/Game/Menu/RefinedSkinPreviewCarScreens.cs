@@ -72,7 +72,7 @@ namespace VectorLab.Research
         // The map in a part of the screen: drawn over its edges, which the rest of the page then covers.
         private void ScreenMap(float x,float y,float w,float h,float wide,float tall,in Paint5 c,float closer=1)
         {
-            if(CityMap){var me=MapPlace;var up=MapForward;float metres=MapMetres(Mathf.Abs(DrivingForwardSpeed))*.95f*closer;PaintTown(x,y,w,h,new Vector2((float)me.X,(float)me.Z)+up*(h*.20f*metres),up,metres,false);}
+            if(CityMap){var me=DrawnPlace;var up=MapForward;float metres=MapMetres(Mathf.Abs(DrivingForwardSpeed))*.95f*closer;PaintTown(x,y,w,h,new Vector2((float)me.X,(float)me.Z)+up*(h*.20f*metres),up,metres,false);}
             if(x>0)UiBox(0,0,x,tall,c.Back,0);if(x+w<wide)UiBox(x+w,0,wide-x-w,tall,c.Back,0);if(y>0)UiBox(x,0,w,y,c.Back,0);if(y+h<tall)UiBox(x,y+h,w,tall-y-h,c.Back,0);
             if(!CityMap){UiBox(x,y,w,h,c.Card,6);Rose(x+w*.5f,y+h*.5f,Mathf.Min(w,h)*.36f,c);}
         }

@@ -38,12 +38,15 @@ namespace VectorLab.Research
         private int choice;
         private bool InShop=>onChoice!=null;
         private const int ChoiceColumns=4;
+        // A button of the panel was clicked: taken up with the next frame, like a key.
+        private bool choiceClicked;
         private bool ManyChoices{get{int n=0;foreach(var c in choices)if(!c.Plain)n++;return n>6;}}
-        private void Ask(string title,Action<int> pick,Action end){panelFill=null;bagShown=false;choices.Clear();choiceTitle=title;onChoice=pick;onChoiceEnd=end;choice=0;}
+        private void Ask(string title,Action<int> pick,Action end){panelFill=null;bagShown=false;choiceClicked=false;RestUiMouse();choices.Clear();choiceTitle=title;onChoice=pick;onChoiceEnd=end;choice=0;}
         private void EndAsk(){bagShown=false;var end=onChoiceEnd;onChoice=null;onChoiceEnd=null;end?.Invoke();}
         private void Choose(bool pressed)
         {
             if(BagOpen){StepBag(pressed);return;}
+            ReadUiMouse();if(choiceClicked){choiceClicked=false;pressed=true;}
             bool pad=gamepadEnabled&&gamepadArmed&&!padProfile.ExplicitDevices&&PadFocus;
             float side=pad?PadAxis(0,0)+DPad(5):0;int by=(KeyPressed(DriveKey.Right)||Input.GetKeyDown(KeyCode.RightArrow)||side>.6f&&fuelSide<=.6f?1:0)-(KeyPressed(DriveKey.Left)||Input.GetKeyDown(KeyCode.LeftArrow)||side<-.6f&&fuelSide>=-.6f?1:0);fuelSide=side;
             footWish=default;footRun=false;if(by!=0){do choice=(choice+by+choices.Count)%choices.Count;while(choices[choice].Plain);FootNoise(FootSound.Kind.Click,.10f);}
@@ -330,6 +333,8 @@ namespace VectorLab.Research
             if(mendDark<=0)return;HudFill(new Rect(0,0,Screen.width,Screen.height),new Color(0,0,0,Mathf.Clamp01(mendDark)));
             if(mendDark>=1)UiLabel(new Rect(0,Screen.height*.5f-24*menuScale,Screen.width,48*menuScale),fadeText??PlayerText("Place.Working"),menuValue,UiMuted);
         }
+        // Something to know, with nothing to press.
+        private void Remark(float w,float h,string text){float width=menuLabel.CalcSize(new GUIContent(text)).x/menuScale+40;UiBox(w*.5f-width*.5f,h-96,width,40,UiPanel,10);UiLabel(Scaled(w*.5f-width*.5f+20,h-96,width-20,38),text,menuLabel,UiText);}
         private void Prompt(float w,float h,string text)
         {
             float cap=Mathf.Max(26,menuKey.CalcSize(new GUIContent(FuelKeyName)).x/menuScale+14),width=cap+menuLabel.CalcSize(new GUIContent(text)).x/menuScale*.86f+40;
@@ -351,7 +356,7 @@ namespace VectorLab.Research
         private void DrawChoices(float w,float h)
         {
             var plain=new List<(string Name,string Value)>();var open=new List<int>();for(int i=0;i<choices.Count;i++)if(choices[i].Plain)plain.Add((choices[i].Name,choices[i].Value));else open.Add(i);
-            bool many=open.Count>6;int across=many?ChoiceColumns:open.Count,deep=(open.Count+across-1)/across;float each=many?176:Mathf.Clamp((w-140)/open.Count-8,110,176),width=Mathf.Max(across*(each+8)-8+44,440),high=plain.Count*28+(plain.Count>0?12:0)+148+(deep-1)*62,x=w*.5f-width*.5f,y=h-high-34;
+            bool many=open.Count>6;int across=many?ChoiceColumns:open.Count,deep=(open.Count+across-1)/across;float each=many?176:Mathf.Clamp((w-140)/open.Count-8,110,176),width=Mathf.Max(across*(each+8)-8+44,440,Mathf.Min(w-60,menuCard.CalcSize(new GUIContent(choiceTitle??"")).x/menuScale+48)),high=plain.Count*28+(plain.Count>0?12:0)+148+(deep-1)*62,x=w*.5f-width*.5f,y=h-high-34;
             UiBox(x,y,width,high,UiPanel,14);UiLabel(Scaled(x+22,y+10,width-44,28),choiceTitle,menuCard,UiText);y+=46;
             foreach(var (name,value) in plain){UiLabel(Scaled(x+22,y,width-44,26),name,menuLabel,UiMuted);UiLabel(Scaled(x+22,y,width-44,26),value,menuRight,UiText);y+=28;}if(plain.Count>0){UiBox(x+22,y+3,width-44,1.5f,UiLine,1);y+=12;}
             float cx=w*.5f-(across*(each+8)-8)*.5f,left=cx;int placed=0;
@@ -359,8 +364,10 @@ namespace VectorLab.Research
             {
                 if(placed>0&&placed%across==0){cx=left;y+=62;}placed++;
                 bool here=i==choice;UiBox(cx,y,each,54,here?UiMark:new Color(1,1,1,.07f),9);bool two=choices[i].Value!="";
-                UiLabel(Scaled(cx+4,y+(two?4:0),each-8,two?26:54),Fit(choices[i].Name,menuValue,each-10),menuValue,here?UiInk:UiText);if(two)UiLabel(Scaled(cx,y+28,each,22),choices[i].Value,menuValue,here?UiInk:UiMuted);cx+=each+8;
+                UiLabel(Scaled(cx+4,y+(two?4:0),each-8,two?26:54),Fit(choices[i].Name,menuValue,each-10),menuValue,here?UiInk:UiText);if(two)UiLabel(Scaled(cx,y+28,each,22),choices[i].Value,menuValue,here?UiInk:UiMuted);
+                if(UiPoints(cx,y,each,54))choice=i;if(UiClick(cx,y,each,54,out _)){choice=i;choiceClicked=true;}cx+=each+8;
             }
+            if(Painting){uiMouseButton=-1;uiMouseMoved=false;}
             float kx=UiKey(x+22,y+66,menuPadUsed?PlayerText("FootStick"):MenuText.KeyLabel(gameSettings.Key(DriveKey.Left),PlayerKorean)+" "+MenuText.KeyLabel(gameSettings.Key(DriveKey.Right),PlayerKorean)+(many?" "+MenuText.KeyLabel(gameSettings.Key(DriveKey.Forward),PlayerKorean)+" "+MenuText.KeyLabel(gameSettings.Key(DriveKey.Reverse),PlayerKorean):""),PlayerText("FuelPick"));
             kx=UiKey(kx,y+66,FuelKeyName,PlayerText("Select"));if(!menuPadUsed&&!many)UiKey(kx,y+66,MenuText.KeyLabel(gameSettings.Key(DriveKey.Reverse),PlayerKorean),choices[choices.Count-1].Name);
         }

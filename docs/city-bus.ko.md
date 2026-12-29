@@ -5,6 +5,7 @@
 ## 버스
 
 - 운행은 `CityLifeBuses.cs`에 있다. 기다리는 사람이나 내릴 사람이 있을 때만 서고, 아무도 없으면 지나친다. 뛰어오는 사람이 가까이 보이면 잠시 기다린다.
+- 정류장이 가까워지면 마지막 차로를 바꾸면서 그대로 정류장으로 들어가 길가에 붙는다. 브레이크는 1.3m/s² 안팎으로 부드럽게 밟는다. 같은 노선의 앞차와 너무 가까워지면 정류장에서 조금 더 기다려 간격을 벌린다.
 - 시민은 정류장까지 걸어와 지붕 아래에 앉거나 선다. 자리가 없거나 밖을 좋아하면 밖에 선다. 버스가 먼저 오면 뛰고, 못 타면 다음 차를 기다린다.
 - 탄 시민은 빈자리에 앉거나 기둥을 잡고 선다. 내릴 정류장 전에 직접 하차벨을 누르고 뒷문으로 내린다.
 - 크기는 실제 시내버스와 같은 길이 11.5m, 폭 2.5m, 높이 3.2m다. 천장까지 2.2m가 넘어 안에서 설 수 있다.
@@ -39,4 +40,4 @@
 
 ## 확인
 
-`dotnet run --project tools/ResearchHarness -c Release -- --check bus-size bus-lines foot-ways bus-rides bus-runs bus-nights`. 게임 안에서는 `-vector-menu-check <폴더> -vector-bus-check`가 기다리기, 타기, 하차벨, 내리기, 지도를 차례로 해 보고 사진을 남긴다.
+`dotnet run --project tools/ResearchHarness -c Release -- --check bus-size bus-lines foot-ways bus-rides bus-runs bus-nights rides-buses`. `rides-buses`는 한 시간 동안 지나친 정류장, 문과 길가의 거리, 급제동, 버스 간격을 잰다. 게임 안에서는 `-vector-menu-check <폴더> -vector-bus-check`가 기다리기, 타기, 하차벨, 내리기, 지도를 차례로 해 보고 사진을 남긴다.

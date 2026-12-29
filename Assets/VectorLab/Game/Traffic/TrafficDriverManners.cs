@@ -9,6 +9,8 @@ namespace VectorLab.Game.Traffic
     {
         // Whether the driver has thought about getting out.
         public bool Asked;
+        // On the way in it still comes over from the lane beside: those behind treat it like one who changes lanes.
+        internal bool Over;
         public int Lane;
         public double LeaveAt,BackAt,Stay,Limit=4;
         public TrafficVector[] In,Out;
@@ -125,7 +127,7 @@ namespace VectorLab.Game.Traffic
 
         // ---- a stop on the way ----
 
-        public bool Free=>Errand==null&&legs.Count==0&&!turning&&!changing&&!Passing&&wantedSide==0&&(CurrentLane.Loops||Car.Claim<0&&(!NextIsNeighbour||Keeps)&&!CurrentLane.IsConnector);
+        public bool Free=>Errand==null&&legs.Count==0&&!turning&&!changing&&!Passing&&wantedSide==0&&(CurrentLane.Loops||(Car.Claim<0||Onward>=0&&CurrentLane.Predecessors.Contains(Car.Claim))&&(!NextIsNeighbour||Keeps)&&!CurrentLane.IsConnector);
         // On the lane they were told to go to they stay beside the kerb, for whoever waits there, as long as there is room to stop.
         private bool Keeps=>FixedDestination>=0&&FixedDestination==Car.Lane&&!CurrentLane.IsConnector&&Remaining>ChangeDistance+DecisionDistance+8;
         // From now on to that lane, whatever they had in mind; -1: wherever they like.
@@ -137,7 +139,7 @@ namespace VectorLab.Game.Traffic
         // long, and would drive straight on for ever along a wide street.
         public bool GetsOver(double within)
         {
-            if(FixedDestination<0||Car.Lane<0||Car.Lane==FixedDestination)return false;if(double.IsInfinity(world.Router.Find(Car.Lane,FixedDestination,other_,true)))return false;double far=-Car.LaneDistance;
+            if(FixedDestination<0||Car.Lane<0||Car.Lane==FixedDestination)return false;if(Early)world.Router.Ahead=Math.Max(0,Remaining);double cost=world.Router.Find(Car.Lane,FixedDestination,other_,true);world.Router.Ahead=-1;if(double.IsInfinity(cost))return false;double far=-Car.LaneDistance;
             for(int i=1;i<other_.Count&&far<within;i++){var l=world.Network.Lanes[other_[i-1]];if(l.Left==other_[i]||l.Right==other_[i])return true;far+=l.Length;}return false;
         }
         // Too close to a crossing they first take it as they meant to, and look for the way after it.
@@ -160,6 +162,14 @@ namespace VectorLab.Game.Traffic
         {
             if(!Free||errand.Lane!=Car.Lane||errand.LeaveAt<Car.LaneDistance+Car.Speed*Car.Speed/(errand.Asked?5:3.4)+(!errand.Asked?7:Car.Speed<3.2?.6:5))return false;
             errand.Now=TrafficErrand.Phase.Ahead;Errand=errand;return true;
+        }
+        // In the middle of the change to the lane at the kerb: on to the stop from where they are, without straightening up first.
+        public bool Joins(TrafficErrand errand)
+        {
+            if(Errand!=null||!changing||turning||Passing||legs.Count>0||errand.Lane!=Car.Lane||CurrentLane.IsConnector)return false;
+            // The tail comes over last: nobody may be beside it.
+            foreach(int id in near){var o=world.Vehicles[id];if(o!=Car&&!o.Walker&&o.Lane==Car.Lane&&o.LaneDistance<Car.LaneDistance&&o.LaneDistance+o.Length*.5>Car.LaneDistance-Car.Length*.5-3-o.Speed)return false;}
+            changing=false;wantedSide=0;Car.Claim=-1;errand.Now=TrafficErrand.Phase.In;errand.At=0;errand.Over=true;Errand=errand;return true;
         }
         // From a stop in the lane itself they simply drive on, or round what stands before them. False when they have to pull out first.
         public bool SetsOff()
@@ -223,7 +233,7 @@ namespace VectorLab.Game.Traffic
             {
                 Car.StoppedTime=0;Car.Indicator=e.Until-world.Time<2.5?1:0;Car.Control=new TrafficControl(0,0,.5);
                 // Who stopped in the lane itself holds up those behind: they wait for it, not the other way round.
-                if(world.Time<e.Until||Car.Aside&&!Gap())return true;
+                if(world.Time<e.Until||Car.Stops||Car.Aside&&!Gap())return true;
                 e.Now=TrafficErrand.Phase.Out;e.At=0;
             }
             double stop=ErrandPath();
@@ -235,7 +245,7 @@ namespace VectorLab.Game.Traffic
             // Whoever waits before the last metres stays there.
             if(e.Now==TrafficErrand.Phase.Out)Car.Indicator=1;
             if(Car.Wait==WaitReason.Leader&&OffLane&&Car.Aside)Car.StoppedTime=Math.Min(Car.StoppedTime,20);
-            danger=need>EmergencyNeed;Car.Control=Pedals(danger?-20:Math.Min(wish,follow));Car.Control.Steer=Steer();MindBlocker();return true;
+            danger=need>EmergencyNeed;Car.Control=Pedals(danger?-20:Car.Stops?-6.5:Math.Min(wish,follow));Car.Control.Steer=Steer();if(!Car.Stops)MindBlocker();return true;
         }
         // Would somebody who goes on like that be touched by this car on its way, within so many seconds?
         internal bool Meets(TrafficVector at,TrafficVector velocity,double room,double seconds)

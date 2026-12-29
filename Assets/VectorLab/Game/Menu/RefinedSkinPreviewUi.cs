@@ -23,7 +23,9 @@ namespace VectorLab.Research
         private GUIStyle menuTitle,menuHeading,menuLabel,menuValue,menuSmall,menuCard,menuRight,menuKey,speedStyle,bigStyle,stateStyle,gearStyle,dialStyle,unitStyle;
         private float menuScale;
         private Texture2D uiIcons,uiFade,uiRise,uiNeedle,uiSoft;
-        private Rect Scaled(float x,float y,float w,float h)=>new Rect(Mathf.Round(x*menuScale),Mathf.Round(y*menuScale),Mathf.Round(w*menuScale),Mathf.Round(h*menuScale));
+        // On a map that glides, signs glide with it: put on whole pixels, each would tremble by itself.
+        private bool uiGlides;
+        private Rect Scaled(float x,float y,float w,float h)=>uiGlides?new Rect(x*menuScale,y*menuScale,w*menuScale,h*menuScale):new Rect(Mathf.Round(x*menuScale),Mathf.Round(y*menuScale),Mathf.Round(w*menuScale),Mathf.Round(h*menuScale));
         private float UiWidth=>Screen.width/menuScale;
         private float UiHeight=>Screen.height/menuScale;
         private void PrepareMenuStyles()

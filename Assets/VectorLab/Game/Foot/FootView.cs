@@ -175,6 +175,8 @@ namespace VectorLab.Research
             holds=shown&&tin!=null;if(tin!=null&&tin.gameObject.activeSelf!=holds)tin.gameObject.SetActive(holds);
         }
         private bool holds;
+        // How far the eyes look round to the right of the body, degrees: they go round the neck with the head, and out over the shoulder.
+        public float EyeTurn;
         public Vector3 Hip { get; private set; }
         public void Hide(){if(root.activeSelf)root.SetActive(false);}
         // In the seat, or on the way out of the car. The car's place and turn, and how far the figure still is from that way.
@@ -193,7 +195,7 @@ namespace VectorLab.Research
             bones[0].localPosition=pelvis;for(int i=0;i<bones.Length;i++){var t=turns[i];bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             // The driver does not see the own head from inside.
             bones[(int)TownPeople.Bone.Head].localScale=head?Vector3.one:Vector3.one*.001f;
-            Eyes=root.transform.parent.InverseTransformPoint(bones[(int)TownPeople.Bone.Head].position)+root.transform.localRotation*new Vector3(0,.085f,.10f);
+            Eyes=root.transform.parent.InverseTransformPoint(bones[(int)TownPeople.Bone.Head].position)+root.transform.localRotation*(Quaternion.Euler(0,EyeTurn,0)*new Vector3(0,.085f+.03f*Mathf.InverseLerp(50,110,Mathf.Abs(EyeTurn)),.10f+.07f*Mathf.InverseLerp(50,110,Mathf.Abs(EyeTurn))));
         }
         // The body of somebody who was struck: it moves the figure instead of any recording.
         public LivingBody Body;

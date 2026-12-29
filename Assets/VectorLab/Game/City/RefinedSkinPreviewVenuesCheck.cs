@@ -276,6 +276,51 @@ namespace VectorLab.Research
                     }
                     MenuCheckRequire(SpatialCity.Seoul&&planned>0&&rides==planned,"Rides that worked: "+rides+" of "+planned);Debug.Log("VECTOR LAB RIDES | "+rides+" of "+planned);
                 }
+                else if(part=="kiosk")
+                {
+                    // Ordering with the mouse alone. The clicks are given to the screen as the mouse would give them.
+                    System.Collections.IEnumerator Click(float x,float y,int button=0){uiMouseAt=new Vector2(x*menuScale,y*menuScale);uiMouseMoved=true;uiMouseButton=button;for(int i=0;i<90&&uiMouseButton>=0;i++)yield return null;yield return null;yield return null;}
+                    var s=Place(SpatialCityVenues.Sort.Burger);yield return To(s,ShopRooms.Use.Kiosk);yield return Press();yield return Wait(.6f);MenuCheckRequire(ShopUiOpen&&shopUiMode==ShopUiMode.Kiosk,"The kiosk is open");
+                    for(int brand=0;brand<3&&ShopUiOpen;brand++)
+                    {
+                        shopUiBrand=brand;yield return Wait(.2f);int items=0,takes=0;float w=UiWidth,h=UiHeight,kw=Mathf.Min(700,w-100),kh=Mathf.Min(560,h-64),x=w*.5f-kw*.5f,y=h*.5f-kh*.5f;var had=new HashSet<int>();for(int i=0;i<shopUiCounts.Length;i++)shopUiCounts[i]=0;
+                        // All over the screen but for the row with the way out and the one where it is paid.
+                        for(float b=y+66;b<y+kh-90;b+=22)for(float a=x+30;a<x+kw-20;a+=60){int n=ShopUiCount();bool away=shopUiToGo;yield return Click(a,b);if(!ShopUiOpen)break;if(ShopUiCount()>n){MenuCheckRequire(shopUiCounts[shopUiCursor]>0,"What is pointed at is taken");had.Add(shopUiCursor);n=ShopUiCount();yield return Click(a,b,1);MenuCheckRequire(ShopUiCount()==n-1,"The right button puts it back");items++;}else if(shopUiToGo!=away)takes++;}
+                        MenuCheckRequire(ShopUiOpen&&had.Count==shopUiItems.Length&&items>0&&takes>0,"Brand "+brand+": "+had.Count+" of "+shopUiItems.Length+" things, "+takes+" times the way to eat");yield return Picture("brand-"+brand);Debug.Log("VECTOR LAB KIOSK | brand "+brand+": "+had.Count+" of "+shopUiItems.Length+" things by mouse, way to eat "+takes);
+                        if(brand==2){yield return Wait(.3f);ShopUiAdd(0,1);int before=wallet.Account;Debug.Log("VECTOR LAB KIOSK | in the basket "+ShopUiCount());yield return Click(x+kw-110,y+kh-40);MenuCheckRequire(!ShopUiOpen&&wallet.Account<before&&order!=null&&order.Now!=TownOrder.State.Choosing,"Paid with the mouse: open "+ShopUiOpen+", "+before+" to "+wallet.Account+", order "+order?.Now+", basket "+ShopUiCount()+", click "+uiMouseButton+", notice "+toastText);if(ShopUiOpen){yield return Picture("not-paid");CloseShopUi();}}
+                    }
+                    // A question with buttons.
+                    int picked=-1;Ask("?",i=>{picked=i;EndAsk();},null);foreach(string name in new[]{"A","B","C"})choices.Add((name,"",false));yield return Wait(.2f);for(float b=UiHeight-230;b<UiHeight-40&&InShop;b+=20)yield return Click(UiWidth*.5f,b);yield return Wait(.2f);MenuCheckRequire(picked==1,"The middle button is clicked: "+picked+", still asked "+InShop+", choice "+choice);if(InShop)EndAsk();
+                }
+                else if(part=="brink")
+                {
+                    // With the back to the tracks and all round: the view stays on the platform and under its ceiling.
+                    showDrivingHud=true;footCamera.Hold=1e6f;int seen=0;float highest=-99,past=-99;
+                    for(int stop=0;stop<11;stop++)
+                    {
+                        var site=SunkSite(stop);if(site==null)break;var house=HouseOf(site);
+                        for(int storey=1;storey<house.Rooms.Count;storey++)foreach(bool back in new[]{false,true})
+                        {
+                            if(!MetroLine.Tracked(stop,storey,back))continue;var low=house.Rooms[storey];float edge=back?0:low.D-MetroLine.Edge,inside=back?1:-1;Appear(low.At(low.W*.5f+3,edge+inside*.9f),low.Into*inside);footCamera.Turn(0,4);yield return Wait(.3f);
+                            for(int zoom=0;zoom<2;zoom++){footCamera.Magnify(zoom==0?0:-6);for(int k=0;k<24;k++){footCamera.Turn(15,k%6==0?-8:k%6==3?8:0);yield return null;yield return null;var eye=transform.InverseTransformPoint(drivingCamera.transform.position);low.Local(eye.x,eye.z,out float _,out float b);highest=Mathf.Max(highest,eye.y-low.Corner.y);past=Mathf.Max(past,(b-edge)*-inside);seen++;}}
+                            footCamera.Magnify(6);if(stop<2){footCamera.Behind(foot.Heading);yield return Wait(.5f);yield return Picture(stop+"-"+storey+(back?"-back":"-front"));}
+                        }
+                    }
+                    MenuCheckRequire(seen>300&&highest<3.6f&&past<0,FormattableString.Invariant($"{seen} looks, highest {highest:F2} m over the platform, {past:F2} m past the edge"));Debug.Log(FormattableString.Invariant($"VECTOR LAB BRINK | {seen} looks, highest {highest:F2} m, {-past:F2} m short of the glass"));
+                }
+                else if(part=="glide")
+                {
+                    // The small map against the street around it, walking: how evenly it moves, and pictures one after the other.
+                    showDrivingHud=true;footCamera.Hold=1e6f;foot.Position=foot.Before=new TrafficVector(9.6,40);footY=FootGround(9.6,40);foot.Heading=foot.HeadingBefore=Math.PI*.5;footView.Settle();FindHouse();footCamera.Behind(foot.Heading);yield return Wait(1.5f);
+                    footScript=(new TrafficVector(0,1),false);yield return Wait(1);var drawn=new List<double>();var stepped=new List<double>();var was=DrawnPlace;var old=MapPlace;for(int i=0;i<240;i++){yield return new WaitForEndOfFrame();double dt=Math.Max(1e-4,Time.unscaledDeltaTime);var a=DrawnPlace;var b=MapPlace;drawn.Add((a-was).Length/dt);stepped.Add((b-old).Length/dt);was=a;old=b;}
+                    double Rough(List<double> v){double m=0,q=0;foreach(double d in v)m+=d/v.Count;foreach(double d in v)q+=(d-m)*(d-m)/v.Count;return Math.Sqrt(q)/Math.Max(.01,m);}
+                    Debug.Log(FormattableString.Invariant($"VECTOR LAB GLIDE | drawn {Rough(drawn):F3}, by steps {Rough(stepped):F3}, at {1/Time.smoothDeltaTime:F0} pictures a second"));MenuCheckRequire(Rough(drawn)<Rough(stepped)*.7,"The map glides: "+Rough(drawn).ToString("F3")+" against "+Rough(stepped).ToString("F3"));
+                    var sharp=new List<double>();for(int i=0;i<10;i++){footCamera.Turn(1.2f,0);yield return new WaitForEndOfFrame();var shot=new Texture2D(Screen.width/2,Screen.height,TextureFormat.RGB24,false);shot.ReadPixels(new Rect(0,0,Screen.width/2,Screen.height),0,0);shot.Apply();
+                        // How sharp the ground is between the small map and the figure, in its softest part against the whole.
+                        int wide=shot.width,x0=(int)(wide*.44f),x1=(int)(wide*.62f),y1=(int)(shot.height*.26f);var all=shot.GetPixels32();var parts=new List<double>();for(int by=8;by+48<y1;by+=48)for(int bx=x0;bx+48<x1;bx+=48){double e=0;for(int py=by;py<by+48;py++)for(int px=bx;px<bx+48;px++)e+=Math.Abs(all[py*wide+px].g-all[py*wide+px+1].g)+Math.Abs(all[py*wide+px].g-all[(py+1)*wide+px].g);parts.Add(e/(48*48));}
+                        double whole=0;foreach(double e in parts)whole+=e/parts.Count;sharp.Add(whole);RenderCapture.Save(shot,System.IO.Path.Combine(folder,"glide-"+i+".png"));Destroy(shot);yield return null;}footScript=(default,false);
+                    sharp.Sort();Debug.Log(FormattableString.Invariant($"VECTOR LAB GLIDE | ground sharpness from {sharp[0]:F2} to {sharp[sharp.Count-1]:F2}"));MenuCheckRequire(sharp[0]>sharp[sharp.Count-1]*.7,"The ground beside the map is as sharp in every picture: "+sharp[0].ToString("F2")+" to "+sharp[sharp.Count-1].ToString("F2"));
+                }
                 else if(part=="below")
                 {
                     // The town rests while the eye is on a platform, and all of it is back before the eye is in the hall again.

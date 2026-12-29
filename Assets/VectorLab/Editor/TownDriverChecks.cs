@@ -26,6 +26,17 @@ namespace VectorLab
                     Try("lining",cabin.Lining.Vertices,cabin.Lining.High);Try("door lining",cabin.DoorLining.Vertices,cabin.DoorLining.High);Try("seats",cabin.Seats.Vertices,cabin.Seats.High);
                 }
             }
+            // Behind them, for a guest: with that door open the way from the kerb to the seat is free, and the door is one.
+            for(int model=0;model<TownFleet.Models.Length;model++)
+            {
+                if(!CityLife.TakesGuests(model)||model==TownFleet.Saloon)continue;var entry=fleet.Find(TownFleet.Models[model].Name);var shift=TownFleet.Seat(model);var hollow=TownCabin.Hollow(entry.Body);var cabin=TownCabin.Of(hollow,shift);cabin.CutRear(hollow);var d=cabin.RearDoor;Vector3 low=new Vector3(9,9,9),top=low*-1;foreach(var v in d.Vertices){low=new Vector3(Math.Min(low.x,v.x),Math.Min(low.y,v.y),Math.Min(low.z,v.z));top=new Vector3(Math.Max(top.x,v.x),Math.Max(top.y,v.y),Math.Max(top.z,v.z));}
+                Console.WriteLine(FormattableString.Invariant($"{TownFleet.Models[model].Name}: rear door {d.Triangles} triangles, x {low.x:F2} to {top.x:F2}, y {low.y:F2} to {top.y:F2}, z {low.z:F2} to {top.z:F2}, hinge {cabin.RearHinge.x:F2} {cabin.RearHinge.z:F2}, wheel {hollow.Hubs?[2].z:F2} {hollow.Radius:F2}, last glass {cabin.Back:F2}"));
+                Require(d.Indices[(int)TownCar.Look.Glass].Length>0&&top.z-low.z>.7f&&top.z-low.z<1.4f&&low.x>.4f,TownFleet.Models[model].Name+" has no real door behind");
+                foreach(var goal in new[]{new Vector3(.37f,1.05f,-.16f),new Vector3(.45f,.80f,-.10f),new Vector3(.45f,.55f,.10f)})
+                {
+                    var to=goal+new Vector3(-shift.x,shift.y,shift.z+CityLife.RearSeat);var eye=new Vector3(2.4f,to.y+.25f,to.z+(cabin.RearHinge.z-.45f-to.z)*.7f);looked++;foreach(var (part,v,lists) in new[]{("rear shell",cabin.RearShell.Vertices,cabin.RearShell.Indices),("rear lining",cabin.RearLining.Vertices,new[]{cabin.RearLining.High})})for(int k=0;k<lists.Length;k++)for(int t=0;t<lists[k].Length;t+=3){float at=Hit(eye,to-eye,v[lists[k][t]],v[lists[k][t+1]],v[lists[k][t+2]]);if(at>0&&at<.98f){var p=eye+(to-eye)*at;hidden+=FormattableString.Invariant($"\n  {TownFleet.Models[model].Name} guest {goal.y:F2} {part} {k} at {p.x:F2} {p.y:F2} {p.z:F2}");break;}}
+                }
+            }
             Console.WriteLine("SEEN "+hidden);Require(hidden=="","Hidden behind the car:"+hidden);Console.WriteLine($"VECTOR LAB DRIVERS SEEN PASS | {looked} looks");
         }
         // Where a line meets the front of a triangle, as a share of its length; less than 0 where it does not.

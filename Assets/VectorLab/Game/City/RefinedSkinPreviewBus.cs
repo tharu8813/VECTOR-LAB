@@ -112,7 +112,7 @@ namespace VectorLab.Research
         {
             var run=busRide;if(run==null)return;PlaceBus();var at=FootMap;double heading=HeadingMap,by=TurnIn(run);busRide=null;run.Player=false;run.PlayerSeat=-1;if(cityLife!=null)cityLife.PlayerLeaves=false;busWay.Clear();
             if(foot!=null){foot.Steps?.Release();foot.Steps=null;foot.Position=foot.Before=at;foot.Heading=foot.HeadingBefore=heading;foot.Speed=foot.SpeedBefore=0;foot.Velocity=default;footY=OpenLevel(at.X,at.Z);footCamera.Yaw+=(float)(by*180/Math.PI);footCamera.Put(busEyes);KeepView(.6f);}
-            if(footView!=null){footView.Seat=0;footView.Hand(null);footView.Ride(transform);footView.Settle();}if(carrier!=null){carrier.localPosition=Vector3.zero;carrier.localRotation=Quaternion.identity;}
+            if(footView!=null){footView.Seat=0;footView.EyeTurn=0;footView.Hand(null);footView.Ride(transform);footView.Settle();}if(carrier!=null){carrier.localPosition=Vector3.zero;carrier.localRotation=Quaternion.identity;}
         }
         // Where the bus is drawn in this picture; and what the player sees and hears of the ride.
         private void PlaceBus()
@@ -122,7 +122,8 @@ namespace VectorLab.Research
             CityLife.Pose(car,(cityLife.Tick-1+share)/CityLife.TicksPerStep,out var p,out double heading,out var v);if(car.Loose){p-=v*((1-share)/120.0);heading-=car.Spin*(1-share)/120.0;}
             carrier.localPosition=new Vector3((float)p.X,(float)SpatialCity.Height(p.X,car.Ground,p.Z,out double sx,out double sz),(float)p.Z);if(!OuterLand.Beyond(p.X,p.Z))sx=sz=0;float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);carrier.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),(float)(sx*Math.Cos(heading)+sz*Math.Sin(heading)),(float)Math.Sin(heading)),new Vector3((float)-sx,1,(float)-sz))*Quaternion.Euler(dip,0,0);
             // Nobody turns their head all the way round.
-            if(footCamera.First&&busPart==BusPart.There)footCamera.Yaw=Mathf.Clamp(Mathf.DeltaAngle(0,footCamera.Yaw),-115,115);
+            if(footCamera.First&&busPart==BusPart.There){footCamera.Yaw=Mathf.Clamp(Mathf.DeltaAngle(0,footCamera.Yaw),-115,115);/* Nor do they look down their own back. */footCamera.Pitch=Mathf.Min(footCamera.Pitch,Mathf.Lerp(80,16,Mathf.InverseLerp(55,105,Mathf.Abs(footCamera.Yaw))));}
+            if(footView!=null)footView.EyeTurn=footCamera.First&&busPart==BusPart.There?footCamera.Yaw:0;
             Carry(heldThing);float dt=running?Mathf.Min(Time.deltaTime,.1f):0;
             if(busPress>=0)
             {
