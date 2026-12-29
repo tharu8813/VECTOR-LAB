@@ -443,7 +443,7 @@ bus-lines,4.0,4.0
 autopilot-speeds,43.2,43.2
 autopilot-kerb,50.4,50.4
 bus-size,1.0,1.0
-bus-rides,64.8,64.8
+bus-rides,92.0,92.0
 bus-nights,79.2,79.2
 autopilot-changes,108.0,108.0
 dispatch-taxi-town,5.6,5.6
@@ -473,3 +473,15 @@ traffic-player-blocks,12.8,12.8
 traffic-flow,34.4,34.4
 dispatch-tow-beside,16.0,16.0
 traffic-person-stands,7.2,7.2
+rides-taxi,140.0,140.0
+rides-taxi-too,105.0,105.0
+rides-buses,170.0,170.0
+sorry-stops,12.0,12.0
+sorry-ward,12.0,12.0
+sorry-flees,11.0,11.0
+sorry-twice,9.0,9.0
+sorry-dented,12.0,12.0
+taxi-stands,3.0,3.0
+taxi-stands-rows,145.0,145.0
+taxi-stands-player,35.0,35.0
+taxi-stands-tower,55.0,55.0
