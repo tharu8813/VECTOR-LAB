@@ -81,7 +81,7 @@ namespace VectorLab
         // One goes for another in the street and runs away. Both are back at their day before long.
         public static void Assault()=>Seoul(()=>
         {
-            var d=new Day(5,Kerb(Here.X,Here.Z),520);d.Until(20,()=>false);var a=d.Somebody(170);CityLife.Person b=null;for(int i=0;i<120&&b==null;i++){d.Until(1,()=>false);foreach(var q in d.Life.People){if((q.Position-d.Me).Length>250)continue;var me=d.Me;d.Me=q.Position;a=d.Somebody(1);b=a==null?null:d.Somebody(9,a);d.Me=me;if(b!=null)break;}}Require(a!=null&&b!=null&&d.Life.Attacks(a,b),"No quarrel");Require(d.Until(60,()=>d.Life.Assaults>0),"Nobody was knocked down");
+            var d=new Day(5,Kerb(Here.X,Here.Z),520);d.Until(20,()=>false);var a=d.Somebody(170);CityLife.Person b=null;for(int i=0;i<120&&b==null;i++){d.Until(1,()=>false);foreach(var q in d.Life.People){if((q.Position-d.Me).Length>250)continue;var me=d.Me;d.Me=q.Position;a=d.Somebody(1);b=a==null?null:d.Somebody(9,a);d.Me=me;if(b!=null&&d.Life.Attacks(a,b))break;b=null;}}Require(b!=null,"No quarrel");Require(d.Until(60,()=>d.Life.Assaults>0),"Nobody was knocked down");
             var spot=b.Position;d.Me=Kerb(spot.X,spot.Z);d.Until(25,()=>false);double ran=(a.Position-spot).Length;Require(ran>18,F($"The attacker is only {ran:F0} m away"));Require(d.Until(240,()=>!a.Hired&&b.Doing!=CityLife.Doing.Down&&b.Doing!=CityLife.Doing.Rise&&b.Watches==null),F($"They never go on with their day: {a.Doing} {a.Hired}, {b.Doing} {b.Act}"));Require(d.Life.Cases.Count==0,"Somebody was called");d.Fine("ASSAULT "+F($"ran {ran:F0} m"));
         });
         // Only a dent: the other driver gets out. Paid they drive on; without the money they complain, and drive on as well.

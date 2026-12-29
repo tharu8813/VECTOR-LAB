@@ -201,6 +201,8 @@ namespace VectorLab.Game.Traffic
             double s=target.Project(Car.Position,out double lateral);
             Car.Claim=-1;Car.Lane=target.Id;Car.LaneDistance=s;Car.LaneOffset=lateral;
             changing=true;changeStart=s;changeLength=ChangeDistance;changeOffset=lateral;
+            // Next to those who come the other way somebody long comes over flatter, or its nose crosses the middle line.
+            if(Car.Length>8&&side>0&&target.Left<0)changeLength=Math.Max(changeLength,Math.Min(29,target.Length-s-4));
             Car.Indicator=side;wantedSide=0;nextChangeTime=world.Time+8;LaneChanges++;
             if(NextLane==target.Id){routeIndex++;if(target.Id==Destination){Arrivals++;Plan(true);}PublishNext();}
             else Plan(true);

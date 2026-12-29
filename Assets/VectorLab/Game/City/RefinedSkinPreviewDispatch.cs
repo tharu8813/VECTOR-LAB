@@ -158,7 +158,7 @@ namespace VectorLab.Research
             if(RidingCar)
             {
                 footWish=default;footRun=false;if(mending||CabMoves)return true;bool hurry=KeyPressed(DriveKey.Brake)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.ParkingBrake);
-                if(pressed){cityLife.StopCab();Toast(UiIcon.Mark,Say("기사: 세울 수 있는 곳에서 세워 드릴게요","The driver: I will stop where I can"));}else if(hurry)StartCoroutine(Fade(Say("목적지로 가는 중","On the way"),.7f,()=>cityLife?.HurryCab()));return true;
+                if(pressed){cityLife.StopCab();Toast(UiIcon.Mark,Say("기사: 세울 수 있는 곳에서 세워 드릴게요","The driver: I will stop where I can"));}else if(hurry&&cityLife.NoRoomAtTop)Toast(UiIcon.Mark,Say("기사: 위 승강장이 꽉 찼네요. 잠시만요","The driver: The rank up there is full. One moment"));else if(hurry)StartCoroutine(Fade(Say("목적지로 가는 중","On the way"),.7f,()=>cityLife?.HurryCab()));return true;
             }
             if(!pressed)return false;var first=CabAtStand();if(first!=null){cityLife.TakeCab(first);cabTold=cabTook=cityLife.Cab!=null;}if(CanBoardCab()){BoardCab();return true;}return false;
         }

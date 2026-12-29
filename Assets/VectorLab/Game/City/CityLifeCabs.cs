@@ -49,6 +49,8 @@ namespace VectorLab.Research
         {
             sides_=new List<(int,double,TrafficVector)>();foreach(var l in World.Network.Lanes)
             {
+                // Up at the tower it stops at the rank.
+                if(l.Id==loop&&rankAt!=null){sides_.Add((l.Id,rankAt[0],l.PointAt(rankAt[0])));continue;}
                 if(!Sided(l))continue;void Add(double s){var at=l.PointAt(s);var door=at-l.DirectionAt(s)*.9;if(SpatialCity.Curb(door.X,door.Z,out _,out _)>5||!Fair(at))return;var wait=Pavement(door);if(Stands(wait)&&SpatialCity.BlockAt(wait.X,wait.Z)!=null)sides_.Add((l.Id,s,at));}
                 if(spotsOf.TryGetValue(l.Id,out var list)){for(int i=0;i+2<list.Count;i++)if(!list[i].Owned&&!list[i+1].Owned&&!list[i+2].Owned&&list[i+2].S-list[i].S<=13.5&&list[i].S>20&&list[i+2].S+6<l.Length-2)Add(list[i+1].S);}
                 else for(double s=24;s<l.Length-18;s+=5)Add(s);
@@ -100,7 +102,7 @@ namespace VectorLab.Research
                 near.Sort((x,y)=>x.D!=y.D?x.D.CompareTo(y.D):x.I.CompareTo(y.I));int asked=0,last=-1;double drive=0,on=0;
                 foreach(var (d,i) in near)
                 {
-                    if(asked>40||(t.Early?d*.08:d)>best)break;var c=sides_[i];if(!Fair(c.At)||!FreeOf(t,c.Lane,c.S,10)||Claimed(t.Car,c.Lane,c.S))continue;
+                    if(asked>40||(t.Early?d*.08:d)>best)break;var c=sides_[i];if(c.Lane==loop?!RankFree:!Fair(c.At)||!FreeOf(t,c.Lane,c.S,10)||Claimed(t.Car,c.Lane,c.S))continue;
                     if(c.Lane!=last){asked++;last=c.Lane;on=c.S;drive=Reaches(body,c.Lane,c.S,out _);}if(double.IsInfinity(drive))continue;double sec=drive+(c.S-on)/11;if(on!=c.S)sec=Math.Max(sec,Along_(body,c.Lane,c.S));
                     double cost=t.Early?sec+d*.08:d+sec*2.1;if(cost<best&&!t.Early&&Crosses_(c.At,World.Network.Lanes[c.Lane].DirectionAt(c.S),goal))cost+=34;if(cost<best){best=cost;pick=i;}
                 }
@@ -109,9 +111,14 @@ namespace VectorLab.Research
             if(pick<0){t.Lane=-1;return double.PositiveInfinity;}t.Lane=sides_[pick].Lane;t.S=sides_[pick].S;return best;
         }
         // Into a free place ahead on the lane it is on: the one nearest to the goal, within that many metres of it.
+        // The player wants to go up to the tower, and the rank there is full.
+        public bool NoRoomAtTop=>Cab!=null&&Cab.Now==Ride.Rides&&!RankFree&&rankAt!=null&&(World.Network.Lanes[loop].PointAt(rankAt[0])-Cab.Goal).Length<200;
+        private const int AtRank=-2;private bool RankFree=>loop>=0&&rank[rank.Length-1]==null;private void Ranks_(Car car,int i){rank[i]=car;car.Rank=i;}
+        // People can get in and out there: at the rank there is always a pavement.
+        private bool Lets_(Car car,Halt h)=>h.Bay<=AtRank||Waits_(car,h.Stop,h.Along,out _);
         private bool KerbHere(Trip_ t,TrafficVector goal,double walk)
         {
-            var car=t.Car;Halt best=default;double least=walk;foreach(var h in Halts(car,World.Network.Lanes[car.Body.Lane])){double d=t.Early?h.Middle-car.Body.LaneDistance:(h.Stop-goal).Length+(Crosses_(h.Stop,h.Along,goal)?34:0);if(d<least&&Fair(h.Stop)&&Waits_(car,h.Stop,h.Along,out _)){least=d;best=h;}}return least<walk&&Goes(car,best);
+            var car=t.Car;Halt best=default;double least=walk;foreach(var h in Halts(car,World.Network.Lanes[car.Body.Lane])){double d=t.Early?h.Middle-car.Body.LaneDistance:(h.Stop-goal).Length+(Crosses_(h.Stop,h.Along,goal)?34:0);if(d<least&&Fair(h.Stop)&&Lets_(car,h)){least=d;best=h;}}return least<walk&&Goes(car,best);
         }
         // Whoever drives for money is a little fast, and now and then a good deal, when the road is free; and slow over the last bit, to get over to the kerb in time.
         private void Paces(Trip_ t)
@@ -167,21 +174,24 @@ namespace VectorLab.Research
             if(b.Lane!=t.Lane){if(World.Time<t.Inner)return;if(d.FixedDestination!=t.Lane||d.Destination!=t.Lane)d.Head(t.Lane);return;}
             if(b.LaneDistance>t.S-3){Missed_(t);t.Misses++;t.Lane=-1;return;}if(!d.Free)return;
             // The place itself, or the next free one before or after it.
-            Halt best=default;double least=t.S-b.LaneDistance<45?48:15;bool any=false;foreach(var h in Halts(car,lane)){double w=Math.Abs(h.Middle-t.S);if(w<least&&Fair(h.Stop)&&Waits_(car,h.Stop,h.Along,out _)){least=w;best=h;any=true;}}if(any)Goes(car,best);
+            Halt best=default;double least=t.S-b.LaneDistance<45?48:15;bool any=false;foreach(var h in Halts(car,lane)){double w=Math.Abs(h.Middle-t.S);if(w<least&&Fair(h.Stop)&&Lets_(car,h)){least=w;best=h;any=true;}}if(any)Goes(car,best);
         }
         // It could not get over there in time: nor would it to a place nearer to the beginning of that street.
         private static void Missed_(Trip_ t){for(int k=0;k<=(int)(t.S/8);k++)t.Shut.Add((t.Lane,k));}
         // The player would rather be there at once: the picture is dark meanwhile. It stands at a kerb then as well.
         public bool HurryCab()
         {
-            var c=Cab;if(c?.Now!=Ride.Rides||c.Car.Loose||c.Car.Body.Driver==null)return false;var b=c.Car.Body;c.Shut.Clear();c.Early=false;
+            var c=Cab;if(c?.Now!=Ride.Rides||c.Car.Loose||c.Car.Body.Driver==null||NoRoomAtTop)return false;var b=c.Car.Body;c.Shut.Clear();c.Early=false;
             bool Room(TrafficVector at){foreach(var o in World.Vehicles)if(o!=b&&!o.Walker&&(o.Position-at).Length<6.3+(TrafficVector.Dot(at-o.Position,o.Forward)>0?o.Speed*3.2:0))return false;return true;}
+            // At the rank they stand close behind each other.
+            bool Empty(TrafficVector at){foreach(var o in World.Vehicles)if(o!=b&&!o.Walker&&(o.Position-at).Length<5)return false;return true;}
             if(sides_==null)Sides_();var near=new List<(double D,int I)>();for(int i=0;i<sides_.Count;i++){double d=(sides_[i].At-c.Goal).Length;if(d<700)near.Add((d+(d<200&&Crosses_(sides_[i].At,World.Network.Lanes[sides_[i].Lane].DirectionAt(sides_[i].S),c.Goal)?34:0),i));}near.Sort((x,y)=>x.D!=y.D?x.D.CompareTo(y.D):x.I.CompareTo(y.I));
             for(int k=0;k<near.Count&&k<400;k++)
             {
-                var q=sides_[near[k].I];if(!Fair(q.At)||!FreeOf(c,q.Lane,q.S,10))continue;var l=World.Network.Lanes[q.Lane];TrafficErrand way=null;double was=b.LaneDistance,pace=b.Speed,off=12;b.LaneDistance=b.Speed=0;
-                foreach(var h in Halts(c.Car,l)){double d=Math.Abs(h.Middle-q.S);if(d<off&&Fair(h.Stop)&&Room(h.Stop)&&Waits_(c.Car,h.Stop,h.Along,out _)){off=d;way=WayTo(h);}}b.LaneDistance=was;b.Speed=pace;if(way==null)continue;
-                /* A body would pull it back to where it was. */Retire(c.Car);way.Asked=true;b.Driver.Stands(way);c.Car.Before=b.Position;c.Car.HeadingBefore=b.Heading;c.Lane=q.Lane;c.S=q.S;return true;
+                var q=sides_[near[k].I];if(q.Lane!=loop&&(!Fair(q.At)||!FreeOf(c,q.Lane,q.S,10)))continue;var l=World.Network.Lanes[q.Lane];TrafficErrand way=null;int place=-1;double was=b.LaneDistance,pace=b.Speed,off=12;b.LaneDistance=b.Speed=0;
+                if(q.Lane==loop){for(int i=rank.Length-1;i>=0&&rank[i]==null;i--)if(Empty(l.PointAt(rankAt[i])+l.DirectionAt(rankAt[i]).Left*rankOut)){place=AtRank-i;way=ToRank(i,false);}}
+                else foreach(var h in Halts(c.Car,l)){double d=Math.Abs(h.Middle-q.S);if(d<off&&Fair(h.Stop)&&Room(h.Stop)&&Lets_(c.Car,h)){off=d;way=WayTo(h);}}b.LaneDistance=was;b.Speed=pace;if(way==null)continue;
+                /* A body would pull it back to where it was. */Retire(c.Car);way.Asked=true;b.Driver.Stands(way);if(place<=AtRank)Ranks_(c.Car,AtRank-place);c.Car.Before=b.Position;c.Car.HeadingBefore=b.Heading;c.Lane=q.Lane;c.S=q.S;return true;
             }
             return false;
         }

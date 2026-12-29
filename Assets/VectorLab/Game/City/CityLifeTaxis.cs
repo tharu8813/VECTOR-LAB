@@ -82,7 +82,11 @@ namespace VectorLab.Research
         private bool Kerbed(RoadLane l)=>!l.IsConnector&&l.Right<0&&l.Left>=0&&l.Length>62&&!spotsOf.ContainsKey(l.Id);
         private List<Halt> Halts(Car car,RoadLane lane)
         {
-            halts.Clear();if(spotsOf.TryGetValue(lane.Id,out var list))
+            halts.Clear();if(lane.Id==loop&&car.Called)
+            {
+                int at=rank.Length;while(at>0&&rank[at-1]==null)at--;if(at<rank.Length&&car.Rank<0){double s=rankAt[at];var way=lane.DirectionAt(s);halts.Add(new Halt{Lane=lane,S=s,Off=rankOut,Middle=s,Stop=lane.PointAt(s)+way.Left*rankOut,Along=way,Bay=AtRank-at});}return halts;
+            }
+            if(spotsOf.TryGetValue(lane.Id,out var list))
             {
                 for(int i=0;i+2<list.Count;i++)if(Fits(car,lane,list,i)){var s=list[i+1];var way=lane.DirectionAt(s.S);halts.Add(new Halt{Lane=lane,Middle=((list[i].S-5.6)+(list[i+2].S+6))*.5,Stop=lane.PointAt(s.S)+way.Left*(s.Lateral+.2),Along=way,Bay=i});}
                 return halts;
@@ -100,13 +104,13 @@ namespace VectorLab.Research
         {foreach(var o in Cars){var e=o==car||o.Loose?null:o.Body.Driver?.Errand;if(e!=null&&e.Lane==lane&&Math.Abs((e.LeaveAt+e.BackAt)*.5-s)<19)return true;}return false;}
         private TrafficErrand WayTo(Halt h)
         {
-            if(h.Bay>=0)return ToSpot(h.Lane,spotsOf[h.Lane.Id],h.Bay,double.PositiveInfinity);
+            if(h.Bay<=AtRank)return ToRank(AtRank-h.Bay,false);if(h.Bay>=0)return ToSpot(h.Lane,spotsOf[h.Lane.Id],h.Bay,double.PositiveInfinity);
             var into=new List<TrafficVector>(Over(h.Lane,h.S-9,h.S-1,0,h.Off));into.Add(h.Stop);var from=new List<TrafficVector>{h.Stop};from.AddRange(Over(h.Lane,h.S+.8,h.S+10,h.Off,0));
             return new TrafficErrand{Lane=h.Lane.Id,LeaveAt=h.S-9,BackAt=h.S+10,Stay=double.PositiveInfinity,Limit=4,In=into.ToArray(),Out=from.ToArray(),Purpose="Stop"};
         }
         private bool Goes(Car car,Halt h)
         {
-            var way=WayTo(h);way.Asked=true;if(!car.Body.Driver.Send(way))return false;if(h.Bay>=0){var list=spotsOf[h.Lane.Id];list[h.Bay].By=list[h.Bay+1].By=list[h.Bay+2].By=car;}return true;
+            var way=WayTo(h);way.Asked=true;if(!car.Body.Driver.Send(way))return false;if(h.Bay<=AtRank)Ranks_(car,AtRank-h.Bay);if(h.Bay>=0){var list=spotsOf[h.Lane.Id];list[h.Bay].By=list[h.Bay+1].By=list[h.Bay+2].By=car;}return true;
         }
         // All open kerbs, and the bays nobody has for good, as places to wait at.
         private List<(int Lane,double S,TrafficVector At)> corners;private readonly Dictionary<(int,int),List<int>> cornersOf=new Dictionary<(int,int),List<int>>();
@@ -233,6 +237,8 @@ namespace VectorLab.Research
         // Those behind move up as soon as the first has gone.
         private void Row()
         {
+            // The player comes up and every place is taken: the first drives off and leaves them one.
+            if(NoRoomAtTop){var front=Front();if(front!=null){var out_=front.Body.Driver.Errand;out_.Until=Math.Min(out_.Until,World.Time+1);}}
             for(int i=0;i<rank.Length;i++)
             {
                 var car=rank[i];if(car==null)continue;var e=car.Body.Driver?.Errand;if(e==null||e.Now==TrafficErrand.Phase.Out){car.Rank=-1;rank[i]=null;continue;}
