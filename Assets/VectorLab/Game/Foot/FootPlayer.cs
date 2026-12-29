@@ -71,6 +71,7 @@ namespace VectorLab.Research
             Position+=Velocity*Dt;
             var start=Before;Collide(world);
             Position=new TrafficVector(TrafficMath.Clamp(Position.X,world.MinX,world.MaxX),TrafficMath.Clamp(Position.Z,world.MinZ,world.MaxZ));
+            if(world.Open!=null&&!world.Open(Position.X,Position.Z)&&world.Open(Before.X,Before.Z)){Position=Before;Velocity=default;}
             Rise(world,floor);
             // The legs follow the way really made, not the wish.
             double moved=State==Doing.Upright?Math.Min((Position-start).Length/Dt,Velocity.Length+.3):0;

@@ -314,6 +314,9 @@ namespace VectorLab.Research
                 if(!outer[i]||Owner[i]!=part)continue;
                 Vector3 q=Anchors[i]-restCenter,p=live[i]-center;ax+=p*q.x;ay+=p*q.y;az+=p*q.z;
             }
+            // Half a turn away there is no moment either: begin with whichever half turn lies nearest. Only for whole parts: a flat piece has no such way round.
+            float a=Vector3.Dot(start.X,ax),b=Vector3.Dot(start.Y,ay),d=Vector3.Dot(start.Z,az),best=a+b+d;
+            if(a-b-d>best||b-a-d>best||d-a-b>best)start=a>=b&&a>=d?new Turn(start.X,start.Y*-1,start.Z*-1):b>=d?new Turn(start.X*-1,start.Y,start.Z*-1):new Turn(start.X*-1,start.Y*-1,start.Z);
             return Settle(start,ax,ay,az);
         }
         private static Turn Settle(Turn turn,Vector3 ax,Vector3 ay,Vector3 az)

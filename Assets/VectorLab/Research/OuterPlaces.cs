@@ -23,8 +23,8 @@ namespace VectorLab.Research
             }
             foreach(var t in outerTrees)
             {
-                // Trees as they look from some way off; the wood of the trunk close by.
-                var leaves=on.On(Part.Leaves,See.Middle,t.Foot.x,t.Foot.z);leaves.Append(TreeShape.Of(t.Kind,t.Shape,2).Leaves,t.Foot,t.Turn,t.Wide,t.High);on.On(Part.Bark,See.Near,t.Foot.x,t.Foot.z).Rod(t.Foot-Vector3.up*.3f,t.Foot+Vector3.up*(t.High*.55f),.02f*t.High+.03f,.012f*t.High,6,false);
+                // Only the few great trees of the villages stand here, with every twig.
+                var tree=TreeShape.Of(t.Kind,t.Shape,0);on.On(Part.Leaves,See.Middle,t.Foot.x,t.Foot.z).Append(tree.Leaves,t.Foot,t.Turn,t.Wide,t.High);on.On(Part.Bark,See.Middle,t.Foot.x,t.Foot.z).Append(tree.Wood,t.Foot,t.Turn,t.Wide,t.High);
             }
             foreach(var r in outerRows){var m=(r.A+r.B)*.5f;on.On(Part.TreeLine,See.Wide,m.x,m.z).Card(r.A,r.B,r.High,r.High,r.U,r.U+.25f);}
         }

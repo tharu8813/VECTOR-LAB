@@ -206,7 +206,7 @@ internal static class Program
         yield return ("town-seoul-traffic",VectorLab.CityChecks.SeoulTraffic);
         yield return ("town-seoul-ring",VectorLab.CityChecks.SeoulRing);
         yield return ("town-seoul-errands",VectorLab.CityChecks.SeoulErrands);
-        yield return ("outer-shape",VectorLab.OuterLandChecks.Shape);yield return ("outer-slopes",VectorLab.OuterLandChecks.Slopes);yield return ("outer-lanes",VectorLab.OuterLandChecks.Lanes);yield return ("outer-scenery",VectorLab.OuterSceneryChecks.Run);
+        yield return ("outer-shape",VectorLab.OuterLandChecks.Shape);yield return ("outer-slopes",VectorLab.OuterLandChecks.Slopes);yield return ("outer-lanes",VectorLab.OuterLandChecks.Lanes);yield return ("outer-starts",VectorLab.OuterLandChecks.Stands);yield return ("outer-guides",VectorLab.OuterLandChecks.Guides);yield return ("outer-scenery",VectorLab.OuterSceneryChecks.Run);
         yield return ("town-kerb",VectorLab.CityChecks.Kerb);
         yield return ("town-traffic",VectorLab.CityChecks.Traffic);
         yield return ("town-ring",VectorLab.CityChecks.Ring);

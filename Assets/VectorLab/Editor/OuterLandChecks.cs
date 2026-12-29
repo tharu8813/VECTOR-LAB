@@ -58,6 +58,35 @@ namespace VectorLab
             Require(most<.02,F($"The circuit out there differs by {most:F3} m"));Debug.Log("VECTOR LAB OUTER GROUND PASS | "+all+F($", circuit within {most*1000:F0} mm"));
         });
         // Every place can be reached from the city and left again; nobody crosses a kerb on the way.
+        // A car that is put down where a drive begins stands there and keeps its shape, whichever way it looks.
+        public static void Stands()=>InSeoul(()=>
+        {
+            string all="";var road=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.City).CreateRoad();var field=SpatialCityScenery.CreateField();
+            foreach(var start in OuterLand.Starts)
+            {
+                var s=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,car:CarSpec.For("Gourami"),road:road,breakable:false,obstacleField:field,movingSlots:6,experimentalAbs:true,experimentalTcs:true);
+                s.Put(new Vector3((float)start.X,(float)SpatialCityHill.Rise(start.X,start.Z),(float)start.Z),Math.PI*.5-start.Quarters*Math.PI*.5,0);
+                int n=s.Rig.Model.NodeCount;var rest=new float[n];for(int i=0;i<n;i++)rest[i]=(s.Rig.Solver.LocalPosition(i)-s.Rig.Solver.LocalPosition(0)).magnitude;float hit=0;var from=s.Center;
+                for(int k=0;k<240;k++){var t=s.Step(default);hit=Math.Max(hit,t.BodyContactImpulse.magnitude);}
+                float bent=0;for(int i=0;i<n;i++)bent=Math.Max(bent,Math.Abs((s.Rig.Solver.LocalPosition(i)-s.Rig.Solver.LocalPosition(0)).magnitude-rest[i]));all+=F($" | {start.Name}: bent {bent:F3} m, moved {(s.Center-from).magnitude:F2} m, touched {hit:F0} Ns");
+            }
+            Debug.Log("VECTOR LAB OUTER STARTS"+all);
+        });
+        // From every place where a drive begins the map shows a way to every other place, also from the runway and the circuit.
+        public static void Guides()=>InSeoul(()=>
+        {
+            var net=CityLife.Streets();var guide=new TownGuide(net);string all="";int ways=0;
+            foreach(var start in OuterLand.Starts)
+            {
+                var from=new TrafficVector(start.X,start.Z);double longest=0;foreach(var sight in OuterLand.Sights)
+                {
+                    var goal=new TrafficVector(sight.GoalX,sight.GoalZ);if((goal-from).Length<60)continue;Require(guide.Start(goal,from,Math.PI*.5,false),start.Name+": no way to "+sight.English);Require(guide.Left>(goal-guide.Line[0]).Length*.95,start.Name+": too short to "+sight.English);longest=Math.Max(longest,guide.Left);ways++;
+                }
+                all+=F($" {start.Name} {longest:F0} m");
+            }
+            // The sea is no place to walk to, the island and the fields are.
+            Require(OuterLand.Open(-5266,20)&&OuterLand.Open(3440,770)&&!OuterLand.Open(-2500,-600)&&!OuterLand.Open(OuterLand.East+5,0),"Where one may go");Debug.Log("VECTOR LAB OUTER GUIDES PASS | "+ways+" ways, the longest:"+all);
+        });
         public static void Lanes()=>InSeoul(()=>
         {
             var net=CityLife.Streets();var router=new LaneRouter(net);var way=new List<int>();int start=-1;foreach(var l in net.Lanes)if(!l.IsConnector&&l.PointAt(l.Length*.5).X>-20&&l.PointAt(l.Length*.5).X<20){start=l.Id;break;}
@@ -67,11 +96,6 @@ namespace VectorLab
                 for(double s=0;s<l.Length;s+=2){var p=l.PointAt(s);double c=SpatialCity.Curb(p.X,p.Z,out _,out _);if(c<least)least=c;Require(c>1.2,F($"Lane {l.Id} at {p.X:F1} {p.Z:F1} is {c:F2} m from the edge"));}
             }
             Require(outside>40,"Lanes outside");Debug.Log(F($"VECTOR LAB OUTER LANES PASS | {outside} of {net.Lanes.Count} lanes, at least {least:F2} m to the edge, the farthest {longest/60:F1} min from the middle of the city"));
-        });
-        // The car drives over the bridge at the speed allowed, out in the country and at the end of the world as steadily as at home.
-        public static void Drive()=>InSeoul(()=>
-        {
-            Debug.Log("VECTOR LAB OUTER DRIVE | to come");
         });
     }
 }

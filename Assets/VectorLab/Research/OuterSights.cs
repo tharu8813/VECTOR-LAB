@@ -43,7 +43,7 @@ namespace VectorLab.Research
                     if(OuterLand.Beyond(at,z))
                     {
                         double high=OuterLand.Ground(at,z),pond=Math.Sqrt((at-OuterLand.PondX)*(at-OuterLand.PondX)+(z-OuterLand.PondZ)*(z-OuterLand.PondZ));
-                        if(high<OuterLand.Sea||pond<OuterLand.PondR-14){r=24;g=44;b=66;}else if(at<-1100&&high<-.4){r=74;g=72;b=58;}
+                        if(at<-1000&&high<OuterLand.Sea||pond<OuterLand.PondR-14){r=24;g=44;b=66;}else if(at<-1100&&high<-.4){r=74;g=72;b=58;}
                         else{int kind=SpatialCityScenery.FieldNear(at,z);if(kind==1||kind==3){r=44;g=66;b=42;}else if(kind==2){r=74;g=70;b=40;}else if(kind==4){r=66;g=74;b=76;}else{double up=Math.Min(1,Math.Max(0,(high-6)/90));r=36-8*up;g=52-10*up;b=44-6*up;}}
                         double edge=OuterLand.Edge(at,z,out _,out _),paved=Math.Max(0,Math.Min(1,.5-edge*Metre));
                         if(OuterLand.OnCircuit(at,z)){OuterLand.ToCircuit(at,z,out double lx,out double lz);if(Circuit.InPit(lx,lz))paved=1;else if(Circuit.Nearest(lx,lz,out var on))paved=Math.Max(paved,Math.Max(0,Math.Min(1,.5-(Math.Abs(on.Side)-7)*Metre)));}

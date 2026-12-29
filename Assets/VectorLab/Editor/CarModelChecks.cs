@@ -121,6 +121,12 @@ namespace VectorLab
             var metal=new bool[skin.VertexCount];foreach(var g in body.Groups)if(g.Role==CarModel.Role.Paint)foreach(int i in g.Indices)metal[i]=true;
             var sheet=new CarBodySkin(model,body.Vertices,body.Normals);sheet.MakeSheet(v=>metal[v]);sheet.Follow(i=>model.Node(i).Position,null);worst=0;
             for(int v=0;v<sheet.VertexCount;v++)worst=Math.Max(worst,(sheet.Vertices[v]-body.Vertices[v]).magnitude);Require(worst<1e-4f,"Sheet at rest "+worst);
+            // Put down with its front to the back at once, a car is as whole as before.
+            foreach(double turn in new[]{Math.PI,Math.PI-1e-4,2.4,-1.7})
+            {
+                float co=(float)Math.Cos(turn),si=(float)Math.Sin(turn);var round=new CarBodySkin(model,body.Vertices,body.Normals);round.Follow(i=>{var p=model.Node(i).Position;return new Vector3(p.x*co+p.z*si+40,p.y,p.z*co-p.x*si-70);},null);worst=0;
+                for(int v=0;v<round.VertexCount;v++)worst=Math.Max(worst,(round.Vertices[v]-body.Vertices[v]).magnitude);Require(worst<2e-3f,"Turned by "+turn+" at once: "+worst);
+            }
             sheet.Follow(solver.Position,graph);int creased=0,open=0,pairs=0;var spots=new System.Collections.Generic.Dictionary<(int,int,int),int>();
             for(int v=0;v<sheet.VertexCount;v++)
             {

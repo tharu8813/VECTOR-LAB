@@ -145,7 +145,7 @@ namespace VectorLab.Research
                 var v=r.Car.Body.Position;var p=at(v.X,v.Z)/menuScale;if(!In(p))continue;UiBox(p.x-14,p.y-8,28,16,new Color(.02f,.03f,.05f,.9f),5);UiBox(p.x-13,p.y-7,26,14,BusColour(r.Line.Id),4);UiLabel(Scaled(p.x-13,p.y-8,26,15),r.Line.Number,unitStyle,Color.white);
             }
         }
-        private static readonly Color[] busColours={new Color(.16f,.38f,.80f),new Color(.16f,.56f,.30f),new Color(.86f,.60f,.10f),new Color(.80f,.20f,.24f)};
+        private static readonly Color[] busColours={new Color(.16f,.38f,.80f),new Color(.16f,.56f,.30f),new Color(.86f,.60f,.10f),new Color(.80f,.20f,.24f),new Color(.16f,.56f,.30f),new Color(.86f,.60f,.10f)};
         private static Color BusColour(int line)=>busColours[line%busColours.Length];
         private static readonly (string Id,int Goods)[] TownShops={("Store",0),("Cafe",1),("Food",3),("Clothes",5),("Medicine",7),("Books",2),("Flowers",6)};
         // Every place of a kind.
@@ -207,6 +207,12 @@ namespace VectorLab.Research
             if(!BigOpenNow)HudFill(new Rect(x*menuScale,y*menuScale,wide*menuScale,tall*menuScale),new Color(MapLand.r,MapLand.g,MapLand.b,uiAlpha));
 
             var matrix=GUI.matrix;GUIUtility.RotateAroundPivot(-Mathf.Atan2(up.x,up.y)*Mathf.Rad2Deg,middle);
+            // The sea in the west goes on beyond the picture.
+            if(worldMap!=null)foreach(bool north in new[]{true,false})
+            {
+                float coast=(float)OuterLand.ShoreX(north?OuterLand.North:OuterLand.South),west=centre.x-reach,east=Mathf.Min(centre.x+reach,coast),low=north?Mathf.Max(0,centre.y-reach):centre.y-reach,high=north?centre.y+reach:Mathf.Min(0,centre.y+reach);if(east<=west||high<=low)continue;
+                HudFill(new Rect(middle.x+(west-centre.x)*px,middle.y-(high-centre.y)*px,(east-west)*px,(high-low)*px),new Color(24/255f,44/255f,66/255f,BigOpenNow?1:uiAlpha));
+            }
             // The land around first, the finer picture of the streets over it.
             if(worldMap!=null)LayPicture(worldMap,OuterPicture.X0,OuterPicture.Z0,OuterPicture.Metre,middle,centre,reach,px);LayPicture(townMap,TownPicture.X0,TownPicture.Z0,TownPicture.Metre,middle,centre,reach,px);GUI.matrix=matrix;PaintOuterRoads(At,centre,reach,px);
             // Under the ground the streets are only a hint of where one is.
