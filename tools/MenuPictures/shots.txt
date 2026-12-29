@@ -15,5 +15,5 @@ Car.Van Meadow Van Day Clear C 4.6 0.95 6.0 0 0.35 0 33
 Map.Seoul Seoul Gourami Day Clear C -5.5 3.6 -15 0.5 3.2 30 50
 Map.CrashArea CrashArea Gourami Day Clear C -5 2.8 -10 -1 0.4 20 50
 Map.Circuit Circuit Gourami Day Clear C -5.5 2.6 -13 2.5 1.8 20 52
-Map.Meadow Meadow Gourami Day Clear W 3441 4.6 716 3446 2.6 760 56
+Map.Meadow Meadow Gourami Evening Clear W 3500 16 740 3440 6 790 52
 Map.Runway Runway Gourami Day Clear W -5210 7 -120 -5325 13 30 58
