@@ -11,18 +11,40 @@ namespace VectorLab.Research
         // The front of one side, above the shops.
         private static void Relief(Building h,int side,float plane,float a0,float a1,int bays,float upper,Part body,Func<Part,MapBuilder> B)
         {
-            if(!Dressed(h)||h.Style==Style.Apartment)return;
+            if(!Dressed(h))return;
             int kind=(h.Seed/7)%3;float bay=(a1-a0)/bays,scale=bay/BayWidth,top=h.Top;bool shops=(h.Shops>>side&1)!=0;
             // Signs hang on the lowest storey over a shop.
             float from=upper+(shops?FloorHeight*.96f:0);int first=shops?1:0,floors=h.Floors-h.From;var o=OpeningOf(h.Style);
             if(top-from<FloorHeight)return;
             void Pier(float at,float half,float y0,float y1,float deep,Part part)=>B(part).Ledge(side,plane,Math.Max(a0,at-half),Math.Min(a1,at+half),y0,y1,0,deep);
+            if(h.Style==Style.Apartment)
+            {
+                // Balcony railings along the projecting apartment slabs break up repetitive concrete bands.
+                var m=B(Part.Metal);
+                for(int f=first;f<Math.Min(floors,8);f++)
+                {
+                    float y=upper+f*FloorHeight;
+                    m.Rod(On(side,plane,a0+.08f,.45f,y+1.02f),On(side,plane,a1-.08f,.45f,y+1.02f),.018f,.018f,4,false);
+                    m.Rod(On(side,plane,a0+.08f,.45f,y+.56f),On(side,plane,a1-.08f,.45f,y+.56f),.012f,.012f,4,false);
+                    int posts=Math.Max(2,bays*2);
+                    for(int p=0;p<=posts;p++)
+                    {
+                        float a=a0+.08f+(a1-a0-.16f)*p/posts;
+                        m.Rod(On(side,plane,a,.45f,y+.04f),On(side,plane,a,.45f,y+1.02f),.011f,.011f,4,false);
+                    }
+                }
+                return;
+            }
             switch(h.Style)
             {
                 case Style.Office:
                     if(kind<2){int step=kind==0?1:bays>5?3:2;float half=(kind==0?.13f:.24f),deep=kind==0?.15f:.3f;for(int k=0;k<=bays;k+=step)Pier(a0+k*bay,half,from,top-.12f,deep,body);if(bays%step!=0)Pier(a1,half,from,top-.12f,deep,body);}
-                    // Hoods against the sun over each row of windows.
-                    else for(int f=first;f<floors;f++)B(Part.Trim).Ledge(side,plane,a0+.1f,a1-.1f,upper+f*FloorHeight+o.Y1+.03f,upper+f*FloorHeight+o.Y1+.10f,0,.42f);
+                    // Hoods against the sun over each row of windows, framed by solid corner piers.
+                    else
+                    {
+                        Pier(a0,.20f,from,top-.12f,.14f,body);Pier(a1,.20f,from,top-.12f,.14f,body);
+                        for(int f=first;f<floors;f++)B(Part.Trim).Ledge(side,plane,a0+.1f,a1-.1f,upper+f*FloorHeight+o.Y1+.03f,upper+f*FloorHeight+o.Y1+.10f,0,.42f);
+                    }
                     break;
                 case Style.Glass:
                     if(kind==0)for(int k=0;k<=bays*2;k++)Pier(a0+k*bay*.5f,.035f,from,top,.16f,Part.Metal);
@@ -31,6 +53,20 @@ namespace VectorLab.Research
                     break;
                 case Style.Tile:
                 case Style.Brick:
+                    // Corner pilasters soften 90° box silhouettes; brick buildings also get a stone belt course and top cornice.
+                    Pier(a0,.18f,from,top-.10f,.055f,Part.Trim);Pier(a1,.18f,from,top-.10f,.055f,Part.Trim);
+                    if(h.Style==Style.Brick)
+                    {
+                        B(Part.Trim).Ledge(side,plane,a0-.04f,a1+.04f,top-.24f,top-.08f,0,.15f);
+                        if(!shops&&upper>Base)B(Part.Trim).Ledge(side,plane,a0-.03f,a1+.03f,upper-.14f,upper+.04f,0,.11f);
+                    }
+                    // Asymmetric rainwater downspout tucked near one edge of alternating masonry facades.
+                    if((h.Seed+side)%3==0&&a1-a0>4f)
+                    {
+                        float pipeA=(h.Seed&1)==0?a0+.28f:a1-.28f;float yStart=shops?upper+.12f:Base+.12f;
+                        var m=B(Part.Metal);m.Rod(On(side,plane,pipeA,.075f,yStart),On(side,plane,pipeA,.075f,top-.16f),.042f,.042f,6,false);
+                        for(float y=yStart+1.8f;y<top-.8f;y+=3.3f){var p=On(side,plane,pipeA,.04f,y);m.Box(p.x-.055f,p.x+.055f,y-.03f,y+.03f,p.z-.055f,p.z+.055f,true);}
+                    }
                     for(int f=first;f<Math.Min(floors,7);f++)for(int k=0;k<bays;k++)
                     {
                         float l=a0+(k*BayWidth+o.X0)*scale,r=a0+(k*BayWidth+o.X1)*scale,y=upper+f*FloorHeight;

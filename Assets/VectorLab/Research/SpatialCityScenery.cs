@@ -526,7 +526,13 @@ namespace VectorLab.Research
             {
                 float plane=side==0?h.X0:side==1?h.X1:side==2?h.Z0:h.Z1,a0=side<2?h.Z0:h.X0,a1=side<2?h.Z1:h.X1;
                 bool shops=(h.Shops>>side&1)!=0,blind=(h.Blind>>side&1)!=0;
-                if(blind){B(body).Wall(side,plane,a0,a1,h.Solid?0:-20,top,a0,a1,0,top);continue;}
+                bool plinth=h.Solid&&h.From==0&&h.Shape!=Shape.Villa&&h.Shape!=Shape.Cottage;
+                if(blind)
+                {
+                    B(body).Wall(side,plane,a0,a1,h.Solid?0:-20,top,a0,a1,0,top);
+                    if(plinth){B(Part.Curb).Ledge(side,plane,a0,a1,Base-.04f,Base+.42f,0,.06f);B(Part.Trim).Ledge(side,plane,a0,a1,Base+.42f,Base+.46f,0,.075f);}
+                    continue;
+                }
                 // Whole windows only: the picture is stretched a little to fit.
                 int bays=Math.Max(2,(int)Math.Round((a1-a0)/BayWidth));float u0=(slip+side)/4f;
                 if(h.Solid)Front(B(front),B(Part.Trim),h.Style,side,plane,a0,a1,upper,floors,bays,u0,(lift+h.From)/4f,photo?B(body):null);else B(front).Wall(side,plane,a0,a1,upper,top,u0,u0+bays/4f,(lift+h.From)/4f,(lift+h.Floors)/4f);
@@ -540,6 +546,7 @@ namespace VectorLab.Research
                 if(!shops)
                 {
                     if(upper>Base&&h.From==0)B(body).Wall(side,plane,a0,a1,0,upper,a0,a1,0,upper);
+                    if(plinth){B(Part.Curb).Ledge(side,plane,a0,a1,Base-.04f,Base+.42f,0,.06f);B(Part.Trim).Ledge(side,plane,a0,a1,Base+.42f,Base+.46f,0,.075f);}
                     continue;
                 }
                 int count=Math.Max(1,(int)Math.Round((a1-a0)/ShopWide(h,side)));float w=(a1-a0)/count,inner=plane+(side%2==0?.3f:-.3f);

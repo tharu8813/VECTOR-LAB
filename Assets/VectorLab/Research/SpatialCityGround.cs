@@ -70,10 +70,14 @@ namespace VectorLab.Research
             for(int c=0;c+1<at.Count;c++)
             {
                 float t0=at[c],t1=at[c+1];
-                Vector3 L(float inset,float y,float t){var u=p(inset,y);u=u+(q(inset,y)-u)*t;double k=y<=0?0:SpatialCityStation.Way(u.x,u.z);if(k>0)u.y=(float)SpatialCityStation.Lowered(u.x,u.z,SpatialCity.CurbHeight)+(y-Base);return u;}
+                Vector3 L(float inset,float y,float t){var u=p(inset,y);u=u+(q(inset,y)-u)*t;double k=y<=0?0:SpatialCityStation.Way(u.x,u.z);if(k>0)u.y=Math.Max(0,(float)SpatialCityStation.Lowered(u.x,u.z,SpatialCity.CurbHeight)+(y-Base));return u;}
                 void Lay(Part part,float a,float b,float y){var m=L(a,y,(t0+t1)*.5f);on(part,m.x,m.z).Quad(L(a,y,t0),L(b,y,t0),L(b,y,t1),L(a,y,t1),Vector3.up);}
-                Lay(Part.Curb,0,Stone,Base+.004f);Lay(behind,Stone,wide,Base);if(behind==Part.Pavement&&wide>3)Lay(Part.Tactile,2.05f,2.35f,Base+.006f);
-                var middle=L(0,0,(t0+t1)*.5f);on(Part.Curb,middle.x,middle.z).Quad(L(0,0,t0),L(0,Base+.004f,t0),L(0,Base+.004f,t1),L(0,0,t1),street);
+                // Chamfered granite kerb nose catches daylight instead of reading as a razor-sharp 90° box edge.
+                const float bevel=.025f;float curbTop=Base+.004f,curbLip=curbTop-bevel;
+                Lay(Part.Curb,bevel,Stone,curbTop);Lay(behind,Stone,wide,Base);if(behind==Part.Pavement&&wide>3)Lay(Part.Tactile,2.05f,2.35f,Base+.006f);
+                var middle=L(0,0,(t0+t1)*.5f);var kerb=on(Part.Curb,middle.x,middle.z);
+                kerb.Quad(L(0,0,t0),L(0,curbLip,t0),L(0,curbLip,t1),L(0,0,t1),street);
+                kerb.Quad(L(0,curbLip,t0),L(bevel,curbTop,t0),L(bevel,curbTop,t1),L(0,curbLip,t1),(street.normalized+Vector3.up).normalized);
                 // The cast gutter in front of it, with a grate now and then for the water. Its picture runs from the kerb outwards.
                 const float drain=-(float)GroundWater.GutterWidth,top=.0035f;float run=length*(t1-t0),v0=length*t0/8,v1=length*t1/8;var m=L(drain*.5f,0,(t0+t1)*.5f);
                 on(Part.Gutter,m.x,m.z).Quad(L(0,top,t0),L(drain,top,t0),L(drain,top,t1),L(0,top,t1),Vector3.up,new Vector3(0,v0,0),new Vector3(1,v0,0),new Vector3(1,v1,0),new Vector3(0,v1,0));

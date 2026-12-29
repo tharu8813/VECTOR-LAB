@@ -152,8 +152,27 @@ namespace VectorLab.Research
             float hx=b.Wide*.5f,hz=b.Deep*.5f,y=b.High;var d=new Dice(b.Seed);const float under=-1.4f;
             void Pane(float x0,float x1,float y0,float y1,float z,int way)
             {
-                // Warm lit glass in a window frame, slightly proud of the wall.
-                float o=z+way*.03f;B(Part.Trim).Box(x0-.07f,x1+.07f,y0-.07f,y1+.07f,Math.Min(z,o),Math.Max(z,o),true);float g=o+way*.008f;B(Part.LitGlass).Quad(new Vector3(x0,y0,g),new Vector3(x0,y1,g),new Vector3(x1,y1,g),new Vector3(x1,y0,g),new Vector3(0,0,way));float m=(x0+x1)*.5f;B(Part.Trim).Box(m-.03f,m+.03f,y0,y1,Math.Min(z,o+way*.02f),Math.Max(z,o+way*.02f));
+                // Deep-framed window: glass recessed behind jambs, projecting stone sill, lintel, mullion and transom.
+                float g=z+way*.018f,jamb=z+way*.085f,lintel=z+way*.095f,sill=z+way*.125f;
+                float z0j=Math.Min(z,jamb),z1j=Math.Max(z,jamb),z0l=Math.Min(z,lintel),z1l=Math.Max(z,lintel),z0s=Math.Min(z,sill),z1s=Math.Max(z,sill);
+                B(Part.LitGlass).Quad(new Vector3(x0,y0,g),new Vector3(x0,y1,g),new Vector3(x1,y1,g),new Vector3(x1,y0,g),new Vector3(0,0,way));
+                B(Part.Trim).Box(x0-.08f,x0+.015f,y0,y1,z0j,z1j,true);B(Part.Trim).Box(x1-.015f,x1+.08f,y0,y1,z0j,z1j,true);
+                B(Part.Trim).Box(x0-.11f,x1+.11f,y1-.01f,y1+.095f,z0l,z1l,true);
+                B(Part.Ashlar).Box(x0-.13f,x1+.13f,y0-.085f,y0+.015f,z0s,z1s,true);
+                float m=(x0+x1)*.5f,tr=y0+(y1-y0)*.68f,m0=Math.Min(g,z+way*.055f),m1=Math.Max(g,z+way*.055f);
+                B(Part.Trim).Box(m-.026f,m+.026f,y0,y1,m0,m1,true);
+                if(y1-y0>1.1f)B(Part.Trim).Box(x0,x1,tr-.02f,tr+.02f,m0,m1,true);
+            }
+            void SidePane(float z0,float z1,float y0,float y1,float x,int way)
+            {
+                float g=x+way*.018f,jamb=x+way*.08f,sill=x+way*.115f;
+                float x0j=Math.Min(x,jamb),x1j=Math.Max(x,jamb),x0s=Math.Min(x,sill),x1s=Math.Max(x,sill);
+                B(Part.LitGlass).Quad(new Vector3(g,y0,z0),new Vector3(g,y1,z0),new Vector3(g,y1,z1),new Vector3(g,y0,z1),new Vector3(way,0,0));
+                B(Part.Trim).Box(x0j,x1j,y0,y1,z0-.075f,z0+.015f,true);B(Part.Trim).Box(x0j,x1j,y0,y1,z1-.015f,z1+.075f,true);
+                B(Part.Trim).Box(x0j,x1j,y1-.01f,y1+.085f,z0-.095f,z1+.095f,true);
+                B(Part.Ashlar).Box(x0s,x1s,y0-.08f,y0+.015f,z0-.11f,z1+.11f,true);
+                float m=(z0+z1)*.5f,m0=Math.Min(g,x+way*.05f),m1=Math.Max(g,x+way*.05f);
+                B(Part.Trim).Box(m0,m1,y0,y1,m-.024f,m+.024f,true);
             }
             switch(b.Kind)
             {
@@ -161,14 +180,33 @@ namespace VectorLab.Research
                 {
                     var wall=b.Seed%4==0?Part.WallRedBrick:b.Seed%4==1?Part.WallStucco:b.Seed%4==2?Part.WallPlaster:Part.WallDarkBrick;
                     B(wall).Box(-hx,hx,under,y,-hz,hz);B(Part.Ashlar).Box(-hx-.35f,hx+.35f,under,-.02f,-hz-.35f,hz+1.5f);
+                    // Corner pilasters and ground water-table plinth soften the raw box silhouette.
+                    foreach(int sx in new[]{-1,1})foreach(int sz in new[]{-1,1})
+                        B(Part.Trim).Box(sx*hx-(sx>0?.12f:.045f),sx*hx+(sx>0?.045f:.12f),-.02f,y,sz*hz-(sz>0?.12f:.045f),sz*hz+(sz>0?.045f:.12f),true);
+                    B(Part.Ashlar).Box(-hx-.06f,hx+.06f,-.02f,.36f,-hz-.06f,hz+.06f,true);
                     var roof=b.Seed%4==0?Part.Giwa:b.Seed%4==1?Part.RoofRed:b.Seed%4==2?Part.Blue:Part.RoofGreen;
                     if(b.Seed%7==0){B(Part.RoofGreen).Box(-hx-.3f,hx+.3f,y,y+.22f,-hz-.3f,hz+.3f,true);B(Part.Blue).Rod(new Vector3(hx*.5f,y+.2f,-hz*.3f),new Vector3(hx*.5f,y+1.9f,-hz*.3f),.8f,.7f,12);}
                     else if(b.Seed%2==0)Hip(B(roof),-hx-.75f,hx+.75f,-hz-.75f,hz+.75f,y+.02f,hz*.62f);else Gable(B(roof),B(wall),hx,hz,y,hz*.55f,.68f);
                     B(Part.Trim).Box(-hx-.7f,hx+.7f,y-.12f,y+.03f,-hz-.7f,hz+.7f,true);
+                    // Small chimney on pitched roofs.
+                    if(b.Seed%3==0&&b.Seed%7!=0){float cx=-hx*.55f,cz=-hz*.25f;B(Part.WallRedBrick).Box(cx-.26f,cx+.26f,y+.2f,y+hz*.52f+.85f,cz-.26f,cz+.26f,true);B(Part.Trim).Box(cx-.31f,cx+.31f,y+hz*.52f+.85f,y+hz*.52f+.94f,cz-.31f,cz+.31f,true);}
                     // Rooftop solar panel on some modern rural homes.
                     if(b.Seed%3==1&&b.Seed%7!=0){B(Part.Dark).Box(-1.6f,1.6f,y+hz*.26f,y+hz*.32f,hz*.25f,hz*.72f,true);B(Part.Metal).Box(-1.66f,1.66f,y+hz*.24f,y+hz*.27f,hz*.22f,hz*.75f,true);}
-                    int floors=y>4?2:1;for(int f=0;f<floors;f++){float at=f*2.85f;Pane(-hx+.9f,-hx+3.1f,at+.7f,at+2.2f,hz,1);Pane(hx-3.1f,hx-.9f,at+.4f,at+2.3f,hz,1);Pane(-hx+1.2f,-hx+2.7f,at+1,at+2.1f,-hz,-1);Pane(hx-2.8f,hx-1.4f,at+1,at+2.1f,-hz,-1);}
-                    B(Part.Wood).Box(-.55f,.55f,0,2.1f,hz,hz+.05f);B(Part.Lamp).Box(-.18f,.18f,2.18f,2.28f,hz+.02f,hz+.12f,true);B(Part.Metal).Box(-1.3f,1.3f,2.35f,2.43f,hz,hz+1.35f,true);foreach(int q in new[]{-1,1})B(Part.Metal).Rod(new Vector3(q*1.2f,0,hz+1.25f),new Vector3(q*1.2f,2.35f,hz+1.25f),.03f,.03f,5,false);break;
+                    int floors=y>4?2:1;for(int f=0;f<floors;f++)
+                    {
+                        float at=f*2.85f;
+                        Pane(-hx+.9f,-hx+3.1f,at+.7f,at+2.2f,hz,1);Pane(hx-3.1f,hx-.9f,at+.4f,at+2.3f,hz,1);
+                        Pane(-hx+1.2f,-hx+2.7f,at+1,at+2.1f,-hz,-1);Pane(hx-2.8f,hx-1.4f,at+1,at+2.1f,-hz,-1);
+                        if(hz>2.8f){SidePane(-.85f,.85f,at+.95f,at+2.1f,hx,1);SidePane(-.85f,.85f,at+.95f,at+2.1f,-hx,-1);}
+                    }
+                    // Recessed door surround (jambs + lintel), porch steps, downspout and optional low yard wall.
+                    B(Part.Wood).Box(-.55f,.55f,0,2.1f,hz+.02f,hz+.085f);
+                    B(Part.Trim).Box(-.66f,-.55f,0,2.1f,hz,hz+.12f,true);B(Part.Trim).Box(.55f,.66f,0,2.1f,hz,hz+.12f,true);
+                    B(Part.Trim).Box(-.70f,.70f,2.1f,2.22f,hz,hz+.135f,true);
+                    B(Part.Ashlar).Box(-1.15f,1.15f,-.28f,-.14f,hz+1.5f,hz+1.92f,true);B(Part.Ashlar).Box(-1.15f,1.15f,-.42f,-.28f,hz+1.92f,hz+2.28f,true);
+                    B(Part.Metal).Rod(new Vector3(hx+.06f,-.02f,hz+.06f),new Vector3(hx+.06f,y-.08f,hz+.06f),.038f,.038f,6,false);
+                    if(b.Seed%2==0){B(Part.Ashlar).Box(hx+.35f,hx+2.4f,under,1.05f,hz+1.1f,hz+1.34f,true);B(Part.Trim).Box(hx+.30f,hx+2.45f,1.05f,1.13f,hz+1.06f,hz+1.38f,true);}
+                    B(Part.Lamp).Box(-.18f,.18f,2.24f,2.34f,hz+.04f,hz+.14f,true);B(Part.Metal).Box(-1.3f,1.3f,2.38f,2.46f,hz,hz+1.35f,true);foreach(int q in new[]{-1,1})B(Part.Metal).Rod(new Vector3(q*1.2f,0,hz+1.25f),new Vector3(q*1.2f,2.38f,hz+1.25f),.03f,.03f,5,false);break;
                 }
                 case Rural.OldHouse:
                 {
@@ -182,13 +220,25 @@ namespace VectorLab.Research
                 }
                 case Rural.Barn:
                 {
-                    var skin=b.Seed%2==0?Part.Cladding:Part.Blue;B(skin).Box(-hx,hx,under,y,-hz,hz);Gable(B(b.Seed%3==0?Part.RoofRed:Part.Cladding),B(skin),hx,hz,y,hz*.42f,.4f);B(Part.Dark).Box(-hx*.45f,hx*.45f,0,y*.82f,hz,hz+.03f);B(Part.Metal).Box(-hx*.48f,hx*.95f,y*.82f,y*.86f,hz,hz+.09f,true);
-                    B(Part.Ashlar).Box(-hx*.5f,hx*.5f,under,.0f,hz,hz+1.2f);Pane(hx*.6f,hx*.85f,1.4f,2.2f,hz,1);break;
+                    var skin=b.Seed%2==0?Part.Cladding:Part.Blue;B(skin).Box(-hx,hx,under,y,-hz,hz);Gable(B(b.Seed%3==0?Part.RoofRed:Part.Cladding),B(skin),hx,hz,y,hz*.42f,.4f);
+                    // Structural corner posts, eaves trim, and framed sliding barn door.
+                    foreach(int sx in new[]{-1,1})foreach(int sz in new[]{-1,1})B(Part.Metal).Box(sx*hx-.07f,sx*hx+.07f,0,y,sz*hz-.07f,sz*hz+.07f,true);
+                    B(Part.Metal).Box(-hx-.42f,hx+.42f,y-.12f,y+.02f,-hz-.42f,hz+.42f,true);
+                    float dw=hx*.45f,dh=y*.82f;B(Part.Dark).Box(-dw,dw,0,dh,hz,hz+.04f);
+                    B(Part.Metal).Box(-dw-.06f,dw+.06f,dh-.06f,dh+.04f,hz+.03f,hz+.08f,true);B(Part.Metal).Box(-dw-.06f,-dw+.04f,0,dh,hz+.03f,hz+.08f,true);B(Part.Metal).Box(dw-.04f,dw+.06f,0,dh,hz+.03f,hz+.08f,true);
+                    B(Part.Metal).Box(-dw,dw,dh*.48f-.03f,dh*.48f+.03f,hz+.03f,hz+.07f,true);B(Part.Metal).Box(-.03f,.03f,0,dh,hz+.03f,hz+.07f,true);
+                    B(Part.Metal).Box(-hx*.48f,hx*.95f,dh+.04f,dh+.10f,hz,hz+.11f,true);
+                    B(Part.Ashlar).Box(-hx*.5f,hx*.5f,under,.0f,hz,hz+1.2f);Pane(hx*.55f,hx*.86f,1.4f,2.2f,hz,1);break;
                 }
                 case Rural.Hall:
                 {
-                    B(Part.WallGranite).Box(-hx-.6f,hx+.6f,under,0,-hz-.6f,hz+2.6f);B(Part.WallRedBrick).Box(-hx,hx,0,y,-hz,hz);Gable(B(Part.Giwa),B(Part.WallStucco),hx,hz,y,2.1f,.95f);Pane(-hx+1,-hx+3.6f,.8f,2.4f,hz,1);Pane(hx-3.6f,hx-1,.8f,2.4f,hz,1);Pane(-1.2f,1.2f,0,2.3f,hz,1);
+                    B(Part.WallGranite).Box(-hx-.6f,hx+.6f,under,0,-hz-.6f,hz+2.6f);B(Part.WallRedBrick).Box(-hx,hx,0,y,-hz,hz);
+                    foreach(int sx in new[]{-1,1})foreach(int sz in new[]{-1,1})B(Part.WallGranite).Box(sx*hx-.18f,sx*hx+.18f,0,y,sz*hz-.18f,sz*hz+.18f,true);
+                    B(Part.Trim).Box(-hx-.25f,hx+.25f,y-.22f,y+.02f,-hz-.25f,hz+.25f,true);
+                    Gable(B(Part.Giwa),B(Part.WallStucco),hx,hz,y,2.1f,.95f);Pane(-hx+1,-hx+3.6f,.8f,2.4f,hz,1);Pane(hx-3.6f,hx-1,.8f,2.4f,hz,1);Pane(-1.2f,1.2f,0,2.3f,hz,1);
+                    if(hz>3.2f){SidePane(-1.4f,1.4f,.9f,2.3f,hx,1);SidePane(-1.4f,1.4f,.9f,2.3f,-hx,-1);}
                     B(Part.WallGranite).Box(-2,2,2.6f,2.82f,hz,hz+2.2f,true);B(Part.Lamp).Box(-.6f,.6f,2.52f,2.60f,hz+1.0f,hz+1.3f,true);foreach(int q in new[]{-1,1})B(Part.WallGranite).Box(q*1.8f-.14f,q*1.8f+.14f,0,2.6f,hz+1.9f,hz+2.16f);
+                    B(Part.WallGranite).Box(-2.1f,2.1f,-.26f,-.12f,hz+2.6f,hz+3.05f,true);B(Part.WallGranite).Box(-2.1f,2.1f,-.40f,-.26f,hz+3.05f,hz+3.45f,true);
                     // A flag pole and wooden pyeongsang benches.
                     B(Part.Metal).Rod(new Vector3(-hx-.9f,-.5f,hz+2),new Vector3(-hx-.9f,7.5f,hz+2),.05f,.03f,8);B(Part.LineYellow).Quad(new Vector3(-hx-.9f,7.3f,hz+2),new Vector3(-hx-.9f,6.4f,hz+2),new Vector3(-hx+.4f,6.4f,hz+2),new Vector3(-hx+.4f,7.3f,hz+2),Vector3.forward);B(Part.LineYellow).Quad(new Vector3(-hx-.9f,7.3f,hz+1.99f),new Vector3(-hx-.9f,6.4f,hz+1.99f),new Vector3(-hx+.4f,6.4f,hz+1.99f),new Vector3(-hx+.4f,7.3f,hz+1.99f),Vector3.back);
                     foreach(int q in new[]{-1,1})B(Part.Wood).Box(q*4-1.2f,q*4+1.2f,.38f,.48f,hz+.35f,hz+1.15f,true);break;
