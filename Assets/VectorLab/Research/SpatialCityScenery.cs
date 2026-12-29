@@ -348,7 +348,9 @@ namespace VectorLab.Research
             // Small things are not worth drawing from further away than this from the middle of their tile.
             public float Reach;public Vector3 Center;
             // Metres to which its shadow is drawn: far away only the bodies of the houses throw one.
-            public float Cast=>Part==Part.Leaves||Part==Part.Bark?220:Part==Part.Shop||Part==Part.Panel?150:float.IsPositiveInfinity(Reach)?Reach:110;
+            // Small work of the great places: its shadow tells only from close by.
+            public bool Fine;
+            public float Cast=>Fine?42:Part==Part.Leaves||Part==Part.Bark?220:Part==Part.Shop||Part==Part.Panel?150:float.IsPositiveInfinity(Reach)?Reach:110;
             public bool House=>Part>=Part.Office&&Part<=Part.Wall||Part>=Part.OfficeTwo&&Part<=Part.ApartmentTwo||Part>=Part.WallLongTile&&Part<=Part.WallWhiteTile||Part==Part.Ashlar;
             public bool Flat=>Far&&!House||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite&&Part<Part.WallLongTile||Part==Part.Sand||Part==Part.Water||Part==Part.Soil||Part==Part.Plaza||Part==Part.Court;
         }
@@ -419,7 +421,7 @@ namespace VectorLab.Research
                 // All cuts of a tile come and go together, by the middle of the whole tile.
                 var lo=new Vector3(float.MaxValue,0,float.MaxValue);var hi=new Vector3(float.MinValue,0,float.MinValue);
                 for(int k=from;k<list.Count;k++)foreach(var v in list[k].Mesh.Vertices){lo=new Vector3(Math.Min(lo.x,v.x),0,Math.Min(lo.z,v.z));hi=new Vector3(Math.Max(hi.x,v.x),0,Math.Max(hi.z,v.z));}
-                for(int k=from;k<list.Count;k++){var p=list[k];p.Part=part;p.Far=far;p.Center=(lo+hi)*.5f;p.Reach=far?float.PositiveInfinity:near?Math.Min(NearReach,ReachOf(part)):ReachOf(part);}
+                for(int k=from;k<list.Count;k++){var p=list[k];p.Part=part;p.Far=far;p.Fine=near;p.Center=(lo+hi)*.5f;p.Reach=far?float.PositiveInfinity:near?Math.Min(NearReach,ReachOf(part)):ReachOf(part);}
             }
             return list;
             void Gather(MapBuilder[] cells,int u,int v,int wide)

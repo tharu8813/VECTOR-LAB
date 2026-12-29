@@ -9,7 +9,7 @@ namespace VectorLab.Research
     public sealed partial class CityView
     {
         private const float FarVisitor=85,DropVisitor=110;private const int MostVisitors=46;
-        private sealed class Sight{public DrawnPerson D;public double Time,Stride,Heading;public Vector3 At;public Transform Case,Arms;public readonly List<Renderer> Dress=new List<Renderer>();public bool Shown;}
+        private sealed class Sight{public DrawnPerson D;public double Time,Stride,Heading;public Vector3 At;public Transform Case,Arms;public readonly List<Renderer> Dress=new List<Renderer>();public bool Shown,Posed;}
         private readonly Dictionary<int,Sight> sights=new Dictionary<int,Sight>();
         private readonly Dictionary<int,Mesh[]> coats=new Dictionary<int,Mesh[]>();private Material[] coatLooks;private Mesh caseBody,caseMetal,spearWood,spearMetal,spearTuft;
         private readonly List<(float Away,int Index)> nearSights=new List<(float,int)>();private readonly HashSet<int> keptSights=new HashSet<int>();
@@ -80,7 +80,8 @@ namespace VectorLab.Research
             }
             double turn=Math.IEEERemainder(heading-s.Heading,2*Math.PI),most=3.2*step;s.Heading+=jump?turn:Math.Max(-most,Math.Min(most,turn));bool stands=speed<.01;
             See(d,true);foreach(var r in s.Dress)if(!r.enabled)r.enabled=true;int level=away<9?0:away<20?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}bool casts=away<30;if(casts!=s.Shown||jump){s.Shown=casts;var mode=casts?UnityEngine.Rendering.ShadowCastingMode.On:UnityEngine.Rendering.ShadowCastingMode.Off;d.Renderer.shadowCastingMode=mode;foreach(var r in s.Dress)r.shadowCastingMode=mode;}
-            Stand(d,s.At,s.Heading);if(!jump&&d.Moving&&!d.Renderer.isVisible)return;
+            // Out of the picture nobody moves a limb; far away only in every second or fourth picture.
+            Stand(d,s.At,s.Heading);if(!jump&&s.Posed&&(!d.Renderer.isVisible||away>24&&(Time.frameCount+v.Look)%(away>48?4:2)!=0))return;s.Posed=true;
             bool guard=s.Arms!=null,hasCase=s.Case!=null;var kind=stands&&!(guard)?v.Kind:TownPeople.Kind.Idle;if(hasCase&&(kind==TownPeople.Kind.Text||kind==TownPeople.Kind.Phone))kind=TownPeople.Kind.Look;Vector3 pelvis;bool near=away<11;var does=Telephone(d,kind,jump);double own=clock+v.Look*2.9;
             if(near)
             {
