@@ -14,8 +14,8 @@ namespace VectorLab.Research
         private sealed class Worn{public Mesh[] Hats=new Mesh[5];public Mesh Glasses,Headphones,Pack,Straps;public CityLooks.Fit Fit;public GripHand Left,Right;}
         private sealed class DrawnBike{public GameObject Root;public Transform Saddle,Post,Cranks;public GameObject Bag;public readonly Transform[] Wheels=new Transform[2];public float Rolled,Turned,Stands=1,Lean;}
         private readonly Dictionary<int,Worn> worn=new Dictionary<int,Worn>();
-        private static readonly Color[] Cloths={new Color(.045f,.05f,.06f),new Color(.09f,.13f,.24f),new Color(.36f,.07f,.07f),new Color(.66f,.63f,.56f),new Color(.16f,.21f,.15f),new Color(.42f,.31f,.19f),new Color(.30f,.31f,.33f),new Color(.55f,.38f,.12f)},
-            Straws={new Color(.62f,.50f,.32f),new Color(.70f,.62f,.47f),new Color(.20f,.15f,.11f),new Color(.09f,.09f,.10f)},
+        private static readonly Color[] Cloths={new Color(.06f,.065f,.075f),new Color(.10f,.14f,.23f),new Color(.24f,.10f,.11f),new Color(.56f,.53f,.47f),new Color(.16f,.20f,.17f),new Color(.34f,.26f,.19f),new Color(.24f,.25f,.27f),new Color(.42f,.34f,.24f)},
+            Straws={new Color(.56f,.47f,.34f),new Color(.62f,.55f,.43f),new Color(.22f,.17f,.13f),new Color(.10f,.10f,.11f)},
             Frames={new Color(.05f,.055f,.06f),new Color(.12f,.26f,.42f),new Color(.45f,.08f,.07f),new Color(.72f,.72f,.70f),new Color(.12f,.30f,.24f),new Color(.62f,.42f,.12f),new Color(.36f,.38f,.41f),new Color(.44f,.60f,.62f)};
         private readonly Dictionary<int,Material> thingLooks=new Dictionary<int,Material>();
         private Mesh boxMesh,packMesh,cupMesh,glassMesh,forkMesh,bikeFrame,bikeDark,bikeMetal,bikeSaddle,bikePost,bikeTyre,bikeRim,bikeCranks;

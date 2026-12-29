@@ -366,7 +366,7 @@ namespace VectorLab.Research
                     var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+(part=="opacity"?"PersonHair":"Person")):null;
                     var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name=who.Name+" "+part;materials.Add(RenderMaterials.Moving(m));parts.Add(m);
                     var picture=part=="body"&&set.Clothes>0?Resources.Load<Texture2D>("People/"+who.Name+"_body_color_"+(set.Clothes+1)):null;if(picture==null)picture=Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_color");foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&m.HasProperty(slot))m.SetTexture(slot,picture);
-                    if(part=="opacity")continue;
+                    if(part=="opacity"){if(m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.14f);continue;}
                     if(saved!=null)m.SetTexture("_NormalMap",Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_normal"));
                     if(part=="head"&&m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.36f);
                 }

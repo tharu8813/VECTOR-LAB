@@ -315,10 +315,10 @@ namespace VectorLab.Research
         {
             if(!CityMap)return false;const float x=28;float y=h-28-MapTall;
             if(Painting)mapDeep=Deepen(mapDeep,MapBelow,motion.Still);
-            mapPicture=Sized(mapPicture,"Small map",MapWide,MapTall);
+            mapPicture=Sized(mapPicture,"Small map",MapWide,MapTall,false);
             var me=DrawnPlace;var up=MapForward;float metres=SmallMetres();var centre=new Vector2((float)me.X,(float)me.Z)+up*(MapTall*.2f*metres);
-            Onto(mapPicture,()=>PaintTown(0,0,MapWide,MapTall,centre,up,metres,false));
-            GUI.DrawTexture(Scaled(x,y,MapWide,MapTall),mapPicture,ScaleMode.StretchToFill,false,0,new Color(1,1,1,uiAlpha),0,3*menuScale);UiOutline(x,y,MapWide,MapTall,MapRim,12,1.5f);
+            if(Painting)Onto(mapPicture,()=>PaintTown(0,0,MapWide,MapTall,centre,up,metres,false));
+            GUI.DrawTexture(Scaled(x,y,MapWide,MapTall),mapPicture,ScaleMode.StretchToFill,true,0,new Color(1,1,1,uiAlpha),0,3*menuScale);UiOutline(x,y,MapWide,MapTall,MapRim,12,1.5f);
             // North on the rim.
             var n=new Vector2(up.x==0&&up.y==0?0:-up.x,up.y);float k=Mathf.Min((MapWide*.5f-12)/Mathf.Max(.01f,Mathf.Abs(n.x)),(MapTall*.5f-12)/Mathf.Max(.01f,Mathf.Abs(n.y)));
             float nx=x+MapWide*.5f+n.x*k,ny=y+MapTall*.5f-n.y*k;uiGlides=true;UiBox(nx-9,ny-9,18,18,new Color(.05f,.06f,.08f,.85f),9);UiLabel(Scaled(nx-9,ny-9,18,17),"N",unitStyle,UiText);uiGlides=false;

@@ -1130,7 +1130,7 @@ namespace VectorLab.Research
                 if(spatialDrivingMode&&KeyPressed(DriveKey.TimeOfDay))SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));
                 if(KeyPressed(DriveKey.Hud))showDrivingHud=!showDrivingHud;
                 if(KeyPressed(DriveKey.Camera))CycleDrivingCamera();
-                if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){StopVirtualFeedback("Quit");Application.Quit();return;}
+                if(menu==null&&!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){StopVirtualFeedback("Quit");Application.Quit();return;}
                 if(KeyPressed(DriveKey.Mute)){soundMuted=!soundMuted;if(soundMuted)drivingAudio?.Stop();}
                 if((menu==null||!spatialDrivingMode)&&Input.GetKeyDown(KeyCode.F3))CycleDevelopmentHud();
                 if(Input.GetKeyDown(KeyCode.F9))SaveDrivingDiagnostic("manual",null);
