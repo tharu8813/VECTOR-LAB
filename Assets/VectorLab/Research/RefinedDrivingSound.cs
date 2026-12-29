@@ -20,7 +20,7 @@ namespace VectorLab.Research
             if(dt<=0||double.IsNaN(dt)||double.IsInfinity(dt))return 0;
             return (float)(.32*Math.Sqrt(Unit(energyPerTick/dt/18000))*Unit(Math.Abs(speed)/2));
         }
-        public static float ImpactGain(double impulse)=>impulse<45?0:(float)(.8*Math.Sqrt(Unit(impulse/2400)));
+        public static float ImpactGain(double impulse)=>impulse<14?0:(float)Math.Min(1,.18+.82*Math.Sqrt(Unit((impulse-14)/1400)));
         public static double Seconds(Kind kind)=>kind==Kind.Knock?.4:kind==Kind.Crash?1.3:kind==Kind.Crush?1.5:kind==Kind.Shift?.16:kind==Kind.GlassCrack?.35:kind==Kind.GlassBreak?1.4:
             kind==Kind.RelayOn||kind==Kind.RelayOff?.09:kind==Kind.Lever?.14:kind==Kind.Ratchet?.42:kind==Kind.Wiper?.62:kind==Kind.Kerb?.32:kind==Kind.Starter?CarControls.CrankSeconds+.05:
             kind==Kind.Reverse?.75:kind==Kind.SensorRear||kind==Kind.SensorFront?.085:kind==Kind.Chime?.85:kind==Kind.Buckle?.12:kind==Kind.Notice?.6:kind==Kind.Alert?.95:kind==Kind.Collision?.8:
@@ -62,9 +62,9 @@ namespace VectorLab.Research
             switch(kind)
             {
                 case Kind.Knock:
-                    Strike(0,92,17,1,0,.6);Strike(0,310,38,.5,.7);Strike(.002,1250,70,.3,.9);Strike(.02,640,32,.16,.4);break;
-                case Kind.Crash:Wreck(46,.42,52,.15);break;
-                case Kind.Crush:Wreck(80,.75,41,.11);break;
+                    Strike(0,68,14,1.2,0,.7);Strike(0,185,28,.75,.55,.35);Strike(.002,980,58,.48,.9);Strike(.016,520,28,.24,.45);break;
+                case Kind.Crash:Wreck(54,.48,48,.18);break;
+                case Kind.Crush:Wreck(88,.80,38,.14);break;
                 case Kind.Shift:Strike(0,140,48,1,.2,.3);Strike(.004,620,90,.35,.6);Strike(.045,210,70,.4,.4);break;
                 case Kind.GlassCrack:Strike(0,2900,130,1,.8);for(int i=0;i<9;i++)Strike(Between(0,.09),Between(2600,8200),Between(60,160),Between(.15,.5),.3);break;
                 case Kind.GlassBreak:

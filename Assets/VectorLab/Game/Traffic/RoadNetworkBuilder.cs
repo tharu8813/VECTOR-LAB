@@ -54,16 +54,18 @@ namespace VectorLab.Game.Traffic
                     RoadLane[] incoming=entry.B==n?entry.FromA:entry.FromB;
                     int exits=0;foreach(var r in roads)if(r!=entry&&(r.A==n||r.B==n))exits++;
                     if(exits==0){TurnAround(network,x,incoming,entry.B==n?entry.FromB:entry.FromA,entry.Priority,loops.TryGetValue(n,out var loop)?loop:(0,default));continue;}
-                    bool divided=controls[n]!=IntersectionControl.Signal&&widest>=DividedLanes&&exits>1,straight=false,left=false;int leftLanes=1;
+                    bool divided=controls[n]!=IntersectionControl.Signal&&widest>=DividedLanes&&exits>1,straight=false,left=false,right=false;int leftLanes=1;
                     foreach(var exit in roads)
                     {
                         if(exit.A!=n&&exit.B!=n||exit==entry)continue;var to=exit.A==n?exit.FromA:exit.FromB;var kind=TurnOf(incoming[0],to[0]);
-                        straight|=kind==TurnKind.Straight;if(kind==TurnKind.Left){left=true;leftLanes=to.Length;}
+                        straight|=kind==TurnKind.Straight;if(kind==TurnKind.Left){left=true;leftLanes=to.Length;}right|=kind==TurnKind.Right;
                     }
                     // Many lanes that end at another road part to both sides.
                     int parts=!straight&&incoming.Length>=DividedLanes?Math.Max(1,Math.Min(leftLanes,incoming.Length-incoming.Length/3)):0;
                     // The inner lane is for left turns alone where these have their own green.
                     int first=greens[n].Left>0&&left&&straight&&incoming.Length>=DividedLanes?1:0;
+                    // On wide signalized boulevards (>= 4 lanes each way), the outermost lane is right-turn-only when straight and right both exist.
+                    bool rightOnly=controls[n]==IntersectionControl.Signal&&right&&straight&&incoming.Length>=4;
                     foreach(var exit in roads)
                     {
                         if(exit.A!=n&&exit.B!=n||exit==entry)continue;
@@ -80,7 +82,7 @@ namespace VectorLab.Game.Traffic
                                 else Join(network,x,incoming[incoming.Length-1-i],outgoing[Math.Max(0,outgoing.Length-1-i)],turn,entry.Priority);
                             continue;
                         }
-                        int count=all?Math.Max(incoming.Length,1):1;
+                        int count=all?Math.Max(incoming.Length-(turn==TurnKind.Straight&&rightOnly?1:0),1):1;
                         for(int i=turn==TurnKind.Straight?first:0;i<count;i++)
                         {
                             int from=all?i:turn==TurnKind.Left?0:incoming.Length-1;

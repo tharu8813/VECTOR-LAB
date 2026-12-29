@@ -176,21 +176,22 @@ namespace VectorLab.Research
         private sealed class Passing
         {
             public readonly Ears Ears=new Ears();public int Id;
-            public double Gain,To,Speed,Pace,Rpm=900,Shift=1,Cut=.5,Air,Phase,Low,Roll;public Filter Hum;
+            public double Gain,To,Speed,Pace,Rpm=900,Shift=1,Pitch=1,Cut=.5,Air,Phase,Low,Low2,Roll;public Filter Hum;
         }
         private readonly Passing[] passing=new Passing[3];
         private void Aim(Passing p,in Passer car,double delay)
         {
             // Somebody else takes this place only when the one before has died away.
-            if(p.Id!=car.Id){p.To=0;if(p.Gain>.0004)return;p.Id=car.Id;p.Ears.Clear();p.Speed=car.Speed;p.Shift=1;p.Gain=0;}
+            if(p.Id!=car.Id){p.To=0;if(p.Gain>.0004)return;p.Id=car.Id;p.Ears.Clear();p.Speed=car.Speed;p.Shift=1;p.Pitch=car.Pitch>0?car.Pitch:1;p.Gain=0;}
             if(car.Id==0){p.To=0;return;}
             double d=Hear(car.Right,car.Ahead,out double side,out double behind);
-            // Half as loud at twice the distance, as from any small source in the open.
-            p.To=2.6/(d+.7);p.Ears.Aim(side,behind,1,delay);
+            // Clearly audible urban traffic presence, falling off naturally with distance.
+            p.To=4.6/(d+1.1);p.Ears.Aim(side,behind,1,delay);
             p.Speed+=(car.Speed-p.Speed)*.02;p.Shift+=(1/(1-car.Closing/Sound)-p.Shift)*.05;
+            p.Pitch=car.Pitch>0?car.Pitch:1;
             // The air takes the high part first.
             p.Cut=1-Math.Exp(-2*Math.PI*Math.Min(rate*.3,9500/(1+d/22))/rate);
-            p.Pace=Math.Pow(Math.Min(1.3,p.Speed/45),1.05);double turns=p.Speed*118;for(int g=0;g<4&&turns>2500;g++)turns*=.68;p.Rpm+=(Math.Max(850,turns)-p.Rpm)*.004;
+            p.Pace=Math.Pow(Math.Min(1.3,p.Speed/45),1.05);double turns=p.Speed*118;for(int g=0;g<4&&turns>2500;g++)turns*=.68;p.Rpm+=(Math.Max(820,turns)-p.Rpm)*.004;
         }
         private double Traffic(ref double left,ref double right)
         {
@@ -200,9 +201,14 @@ namespace VectorLab.Research
                 var p=passing[k];if(p.Id==0||p.To<=0&&p.Gain<1e-6){p.Gain=0;continue;}
                 p.Gain+=(p.To-p.Gain)*swell;double n=Noise(),pace=p.Pace;
                 p.Roll+=(n-p.Roll)*.045;p.Hum.Step(n,.118,.9);
-                // Four cylinders, soft: only the note under its bonnet is left.
-                p.Phase+=p.Rpm*p.Shift/30/rate;if(p.Phase>=1)p.Phase-=1;double w=p.Phase;w=w<.2?w*5:(1-w)*1.25;p.Low+=((w-.5)*(1+.35*n)-p.Low)*.05;
-                double x=(p.Roll*.62+p.Hum.Band*.085+n*.012)*pace*(1.1+.6*water)+p.Low*(.010+.012*Math.Min(1,p.Speed/12));
+                // Multi-harmonic engine firing note + exhaust warmth + tire pass-by swoosh.
+                p.Phase+=p.Rpm*p.Pitch*p.Shift/30/rate;if(p.Phase>=1)p.Phase-=1;
+                double w=p.Phase,pulse=(w<.22?w/.22:(1-w)/.78)-.5;
+                double harm=Math.Sin(2*Math.PI*w)*.45+Math.Sin(4*Math.PI*w)*.30+pulse*.55;
+                p.Low+=(harm*(1+.35*n)-p.Low)*.085;p.Low2+=(p.Low-p.Low2)*.04;
+                double engine=(p.Low*.65+p.Low2*.55)*(.052+.068*Math.Min(1,p.Speed/11));
+                double tyres=(p.Roll*.88+p.Hum.Band*.14+n*.022)*pace*(1.15+.65*water);
+                double x=tyres+engine;
                 p.Air+=(x*p.Gain-p.Air)*p.Cut;p.Ears.Add(p.Air,ref left,ref right);all+=p.Air;
             }
             return all;

@@ -669,7 +669,11 @@ namespace VectorLab.Research
                 foreach(int s in new[]{-1,1})
                 {
                     if(lanes>2)WideLines(l,s,Line,list);
-                    else if(lanes>1)for(double a=from+2;a+3<to;a+=8)Line(s*wide,a,a+3,.12,white);
+                    else
+                    {
+                        if(lanes>1)for(double a=from+2;a+3<to;a+=8)Line(s*wide,a,a+3,.12,white);
+                        if(l.Kind!=SpatialCity.Road.Lane)ApproachArrows(l,s,list);
+                    }
                     Line(s*(edge-.32),from,to,.1,white);if(bay<=0)continue;
                     BaySpan(l,out double first,out int bays);for(int b=0;b<=bays;b++)Line(s*(edge+half-.25)*.5,first+b*BayLength-.05,first+b*BayLength+.05,half-edge+.2,white);
                 }

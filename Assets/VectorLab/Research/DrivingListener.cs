@@ -61,10 +61,13 @@ namespace VectorLab.Research
         private static DrivingSynth.Passer Pass(CityLife city,int id,Vector3 ear,Vector3 going,Vector3 car,Vector3 ahead,Vector3 right)
         {
             if(id<=0||id>city.Cars.Count)return default;
-            CityLife.Pose(city.Cars[id-1],city.Alpha,out var p,out _,out var v);
+            var entry=city.Cars[id-1];
+            CityLife.Pose(entry,city.Alpha,out var p,out _,out var v);
             double x=p.X-car.x,z=p.Z-car.z,ex=p.X-ear.x,ez=p.Z-ear.z,d=Math.Sqrt(ex*ex+ez*ez);
+            // Buses and vans carry a deeper diesel/commercial note; passenger cars vary slightly by unit.
+            double pitch=entry.Bus!=null?.62:entry.Kind==CityLife.Kind.Van?.82:1+((id%5)-2)*.045;
             return new DrivingSynth.Passer{Id=id,Right=x*right.x+z*right.z,Ahead=x*ahead.x+z*ahead.z,Speed=Math.Sqrt(v.X*v.X+v.Z*v.Z),
-                Closing=d<.1?0:-((v.X-going.x)*ex+(v.Z-going.z)*ez)/d};
+                Closing=d<.1?0:-((v.X-going.x)*ex+(v.Z-going.z)*ez)/d,Pitch=pitch};
         }
     }
 }

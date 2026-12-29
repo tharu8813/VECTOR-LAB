@@ -58,9 +58,20 @@ namespace VectorLab.Research
             // To wherever the directions lead, also when they change on the way; they end a little before the car is there.
             var goal=cityLife.PilotGoal;if(Guiding){if(!goal.HasValue||(goal.Value-guide.Goal).Length>1){if(!cityLife.PilotTo(guide.Goal))guide.Stop();else if(goal.HasValue)Toast(UiIcon.Mark,GoalName);}}
             else if(goal.HasValue&&guide!=null&&!guide.Arrived)cityLife.PilotTo(null);
-            int side=cityLife.Player.Indicator;if(side!=pilotSignal&&!controls.Hazards)
+            int userSide=controls.Turning==CarControls.Signal.Left?1:controls.Turning==CarControls.Signal.Right?-1:0;
+            if(userSide!=pilotSignal&&!controls.Hazards)
             {
-                var want=side>0?CarControls.Signal.Left:side<0?CarControls.Signal.Right:CarControls.Signal.Off;if(controls.Turning!=want)controls.Indicate(want==CarControls.Signal.Off?controls.Turning:want);pilotSignal=side;
+                // Player manually toggled the blinker: steer autopilot turn or guided lane change.
+                bool accepted=cityLife.PilotIndicate(userSide);
+                pilotSignal=accepted?userSide:0;
+                if(!accepted&&controls.Turning!=CarControls.Signal.Off)controls.Indicate(controls.Turning);
+            }
+            else
+            {
+                int side=cityLife.Player.Indicator;if(side!=pilotSignal&&!controls.Hazards)
+                {
+                    var want=side>0?CarControls.Signal.Left:side<0?CarControls.Signal.Right:CarControls.Signal.Off;if(controls.Turning!=want)controls.Indicate(want==CarControls.Signal.Off?controls.Turning:want);pilotSignal=side;
+                }
             }
         }
         // At the beginning of a tick: the pedals and the wheel are the autopilot's, unless the player takes them.

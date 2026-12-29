@@ -26,8 +26,8 @@ namespace VectorLab.Research
             else if(u.Brake>0&&v<.35){sum=0;brake=.35f;}
             else
             {
-                // Feels what the car does with it and corrects the foot.
-                sum=TrafficMath.Clamp(sum+(wanted-Measured)*dt*.25,-.25,.35);
+                // Feels what the car does with it and corrects the foot; pause integral windup during brief shift torque cuts.
+                if(!(wanted>.2&&Measured<-.5))sum=TrafficMath.Clamp(sum+(wanted-Measured)*dt*.25,-.25,.35);
                 double can=TrafficMath.Clamp(spec.PowerPerMass*.8/Math.Max(v,1),1.2,spec.PullForce*1.1);
                 if(wanted>-.45)gas=(float)TrafficMath.Clamp((wanted+.25)/can+sum,0,1);
                 else brake=(float)TrafficMath.Clamp((-wanted-.3)/spec.BrakeForce-sum,0,1);

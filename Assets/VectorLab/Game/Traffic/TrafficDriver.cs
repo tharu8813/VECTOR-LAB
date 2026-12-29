@@ -46,6 +46,9 @@ namespace VectorLab.Game.Traffic
         public bool Drawn=true;
         // The car drives by itself: awake at every light, and on the line in the middle of its lane.
         public bool Alert;
+        // Player blinker request while autopilot is active (+1 left, -1 right, 0 none).
+        public int ManualLaneChange;
+        private double lastSteer;
         // Metres a second somebody set for it, 0: as fast as the road allows. Turns stay turns.
         public double Pace;
         private double Limit(RoadLane l)=>Math.Min(Ease,Pace>0&&!(l.IsConnector&&l.Turn!=TurnKind.Straight)?Pace:l.SpeedLimit*Personality.SpeedFactor);
@@ -119,7 +122,7 @@ namespace VectorLab.Game.Traffic
         // After an accident: forgets what was going on and looks for the way again.
         internal void Restart()
         {
-            Errand=null;Passing=passClaim=false;legs.Clear();turning=false;jam=0;changing=danger=clearing=false;wantedSide=0;dangerTime=speedIntegral=0;speedTarget=Car.Speed;for(int i=0;i<followDelay.Length;i++)followDelay[i]=0;Plan(false);
+            Errand=null;Passing=passClaim=false;legs.Clear();turning=false;jam=0;changing=danger=clearing=false;wantedSide=ManualLaneChange=0;dangerTime=speedIntegral=lastSteer=0;speedTarget=Car.Speed;for(int i=0;i<followDelay.Length;i++)followDelay[i]=0;Plan(false);
         }
         private int NextLane=>routeIndex+1<route.Count?route[routeIndex+1]:-1;
         private bool NextIsNeighbour=>NextLane>=0&&(NextLane==CurrentLane.Left||NextLane==CurrentLane.Right);
@@ -176,7 +179,19 @@ namespace VectorLab.Game.Traffic
             if(lane.IsConnector)
             {
                 Car.Indicator=lane.Turn==TurnKind.Left||lane.Turn==TurnKind.UTurn?1:lane.Turn==TurnKind.Right?-1:0;
-                wantedSide=0;return;
+                wantedSide=ManualLaneChange=0;return;
+            }
+            if(!changing&&ManualLaneChange!=0&&!Keeps&&Errand==null)
+            {
+                int targetId=ManualLaneChange>0?lane.Left:lane.Right;
+                if(targetId<0||Remaining<12){ManualLaneChange=0;}
+                else
+                {
+                    Car.Indicator=ManualLaneChange;
+                    if(wantedSide!=ManualLaneChange){wantedSide=ManualLaneChange;wantedSince=world.Time;}
+                    if(world.Time-wantedSince>=.45&&IsSafe(world.Network.Lanes[targetId],true)){int s=ManualLaneChange;ManualLaneChange=0;BeginChange(world.Network.Lanes[targetId],s);}
+                    return;
+                }
             }
             if(!changing&&NextLane>=0&&!NextIsNeighbour&&wantedSide==0)
             {
@@ -620,7 +635,9 @@ namespace VectorLab.Game.Traffic
         private double Steer()
         {
             TrafficVector rear=Car.Position-Car.Forward*(Car.Wheelbase*.5);
-            double look=OffLane||Passing?TrafficMath.Clamp(2.1+.35*Car.Speed,2.9,9):TrafficMath.Clamp(2.2+.45*Car.Speed,Math.Max(3.8,Car.Wheelbase*.85),14);
+            double look=OffLane||Passing?TrafficMath.Clamp(2.1+.35*Car.Speed,2.9,9):
+                Alert&&!CurrentLane.IsConnector?TrafficMath.Clamp(3.6+.62*Car.Speed,5.2,20):
+                TrafficMath.Clamp(2.2+.45*Car.Speed,Math.Max(3.8,Car.Wheelbase*.85),14);
             TrafficVector target=path[path.Count-1].P;bool found=false;
             for(int i=0;i<path.Count-1&&!found;i++)
             {
@@ -634,7 +651,17 @@ namespace VectorLab.Game.Traffic
             if(!found)target+=(path[path.Count-1].P-path[Math.Max(0,path.Count-2)].P).Normalized*look;
             TrafficVector to=target-rear;double distance=Math.Max(1,to.Length);
             double sine=TrafficVector.Cross(Car.Forward,to)/distance;
-            return TrafficMath.Clamp(Math.Atan(2*Car.Wheelbase*sine/distance)/Car.MaxSteer,-1,1);
+            double steer=TrafficMath.Clamp(Math.Atan(2*Car.Wheelbase*sine/distance)/Car.MaxSteer,-1,1);
+            if(Alert&&!OffLane&&!Passing)
+            {
+                // Damp lateral oscillation after lane changes and turns on the soft-body car.
+                double damp=!CurrentLane.IsConnector?TrafficMath.Clamp(Car.YawRate*.22,-.35,.35):0;
+                steer=TrafficMath.Clamp(steer-damp,-1,1);
+                lastSteer+=(steer-lastSteer)*(1-Math.Exp(-world.Dt*14));
+                return lastSteer;
+            }
+            lastSteer=steer;
+            return steer;
         }
     }
 }

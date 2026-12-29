@@ -20,23 +20,44 @@ namespace VectorLab.Research
                 for(double a=a0+2;a+3<a1;a+=8)line(s*wide*n,a,a+3,.12,white);
                 if(halts)line(s*wide*n,up?a1:from,up?to:a0,.12,white);
             }
-            if(!halts)return;
+            if(!halts&&!(ahead.Signalled&&to-from>=16))return;
             int onward=l.AlongZ?up?1:3:up?0:2;bool straight=ahead.Arm[onward],left=ahead.Arm[(onward+1)%4],right=ahead.Arm[(onward+3)%4];
             bool uturn=ahead.Arrows&&lanes>=3;
+            bool rightOnly=lanes>=4&&straight&&right;
             int parts=0;if(!straight){int into=SpatialCity.Lanes(l.AlongZ?ahead.AlongX:ahead.AlongZ);parts=Math.Max(1,Math.Min(into,lanes-lanes/3));}
             double way=up?1:-1;
             if(uturn)
             {
                 // Korean white dashed U-turn zone marking along the inner centerline edge before the stop line.
-                double zoneEnd=(up?to:from)-way*2.5,zoneStart=zoneEnd-way*14;
+                double zoneEnd=(up?to:from)-way*2.5,zoneStart=zoneEnd-way*Math.Min(14,Math.Max(4,to-from-6));
                 double lo=Math.Min(zoneStart,zoneEnd),hi=Math.Max(zoneStart,zoneEnd);
                 for(double a=lo;a+1.0<=hi;a+=2.0)line(s*.28,a,a+1.0,.15,white);
             }
-            foreach(double back in new[]{7.0,19.0})for(int n=0;n<lanes;n++)
+            var backs=to-from>=42?new[]{7.0,19.0}:new[]{7.0};
+            foreach(double back in backs)for(int n=0;n<lanes;n++)
             {
                 // As the lanes of the traffic lead on.
-                bool goes=straight&&(n>0||!left||!ahead.Arrows),toLeft=left&&(straight?n==0:n<parts),toRight=right&&(straight?n==lanes-1:n>=parts||!left);
+                bool goes=straight&&(n>0||!left||!ahead.Arrows)&&!(rightOnly&&n==lanes-1),toLeft=left&&(straight?n==0:n<parts),toRight=right&&(straight?n==lanes-1:n>=parts||!left);
                 PaintArrow(list,l,s*wide*(n+.5),(up?to:from)-way*back,way,goes,toLeft,toRight,uturn&&n==0);
+            }
+        }
+        // Directional lane arrows behind stop lines on 1- and 2-lane streets.
+        private static void ApproachArrows(SpatialCity.Link l,int s,List<RefinedDrivingTrack.Mark> list)
+        {
+            double from=l.Begin,to=l.End,wide=SpatialCity.Width(l.Kind);int lanes=SpatialCity.Lanes(l.Kind);
+            if(to-from<18)return;
+            bool up=s==(l.AlongZ?1:-1);var ahead=up?l.B:l.A;
+            int onward=l.AlongZ?up?1:3:up?0:2;
+            bool halts=ahead.Signalled||ahead.Arms==4||ahead.Arms==3&&!ahead.Arm[onward];
+            if(!halts)return;
+            bool straight=ahead.Arm[onward],left=ahead.Arm[(onward+1)%4]&&!ahead.Divided,right=ahead.Arm[(onward+3)%4];
+            if(!straight&&!left&&!right)return;
+            double way=up?1:-1;
+            var backs=to-from>=42?new[]{7.0,19.0}:new[]{7.0};
+            foreach(double back in backs)for(int n=0;n<lanes;n++)
+            {
+                bool goes=straight,toLeft=left&&n==0,toRight=right&&n==lanes-1;
+                PaintArrow(list,l,s*wide*(n+.5),(up?to:from)-way*back,way,goes,toLeft,toRight);
             }
         }
         // A green board over the outer lanes that tells where the next crossing leads. The pictures count from the east to the left.

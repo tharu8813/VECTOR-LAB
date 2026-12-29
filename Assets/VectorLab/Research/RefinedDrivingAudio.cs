@@ -54,8 +54,8 @@ namespace VectorLab.Research
         {
             if(gain<=0||impactCooldown>0)return;
             bool wreck=gain>=RefinedDrivingSound.CrashGain;
-            Play(!wreck?RefinedDrivingSound.Kind.Knock:(turn&256)==0?RefinedDrivingSound.Kind.Crash:RefinedDrivingSound.Kind.Crush,Mathf.Clamp01(gain*1.2f),.08,from,through:.45);
-            impactCooldown=wreck?.3f:.16f;
+            Play(!wreck?RefinedDrivingSound.Kind.Knock:(turn&256)==0?RefinedDrivingSound.Kind.Crash:RefinedDrivingSound.Kind.Crush,Mathf.Clamp(gain*1.45f,.18f,1.45f),.08,from,through:.65);
+            impactCooldown=wreck?.24f:.12f;
         }
         public DrivingSynth.Broadcast Station{set{if(voice!=null&&voice.Synth!=null)voice.Synth.Station=value;}}
         // The car's own loudspeaker. From behind the car the driver still has to hear it.

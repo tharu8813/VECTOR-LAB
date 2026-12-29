@@ -38,8 +38,8 @@ namespace VectorLab.Research
         public bool PedalLever;
         // R was chosen with the pedal: the forward pedal brings D back.
         public bool PedalReverse { get; private set; }
-        private double standing,released;
-        private const double PedalReverseSeconds=.25;
+        private double standing,released,upshiftHold;
+        private const double PedalReverseSeconds=.25,UpshiftHoldSeconds=1.0;
         // Friction of an engine that is not fed, at one of the two driven wheels.
         internal double CoastTorque(double throttle)=>Gear==0||Shifting||throttle>0?0:
             (Car.EngineDrag+Car.EngineDragPerRpm*EngineRpm)/Car.MassRatio*Turns(Gear)*.5;
@@ -86,12 +86,12 @@ namespace VectorLab.Research
             EngineRpm=engineRpm;WheelTorque=meanWheelTorque;
         }
         public void Reset()
-        {Lever=null;Holding=Cranking=PedalReverse=false;standing=released=0;EngineOn=true;lastWheelRpm=0;Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
+        {Lever=null;Holding=Cranking=PedalReverse=false;standing=released=upshiftHold=0;EngineOn=true;lastWheelRpm=0;Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
         // Rolling already: the gear an automatic gearbox would be in.
         internal void Engage(double speed)
         {
             double wheel=Math.Max(0,speed)/RefinedUnsprungSuspension.Radius*30/Math.PI;Gear=1;for(int g=2;g<=Car.Gears;g++)if(wheel*Car.Ratio(g)*Car.FinalDrive>1750)Gear=g;
-            ShiftRemaining=0;EngineOn=true;EngineRpm=Math.Max(IdleRpm,wheel*Car.Ratio(Gear)*Car.FinalDrive);
+            ShiftRemaining=0;upshiftHold=0;EngineOn=true;EngineRpm=Math.Max(IdleRpm,wheel*Car.Ratio(Gear)*Car.FinalDrive);
         }
         // signed speed along chassis heading; driven wheel RPM signed.
         // Fill exactly the rear-drive commands consumed by StepDriven.
@@ -155,11 +155,11 @@ namespace VectorLab.Research
         private void StepLever(double dt,double signedSpeed,double throttlePedal,double brake,double steering,RefinedTireDrive.Command[] commands)
         {
             int way=Lever==GearLever.Drive?1:Lever==GearLever.Reverse?-1:0;
-            ShiftRemaining=Math.Max(0,ShiftRemaining-dt);
-            if(way==0){if(Gear!=0){Gear=0;ShiftRemaining=Car.ShiftSeconds;}}
+            ShiftRemaining=Math.Max(0,ShiftRemaining-dt);upshiftHold=Math.Max(0,upshiftHold-dt);
+            if(way==0){if(Gear!=0){Gear=0;ShiftRemaining=Car.ShiftSeconds;upshiftHold=0;}}
             else if(Math.Sign(Gear)!=way)
             {
-                Gear=way;ShiftRemaining=Car.ShiftSeconds;
+                Gear=way;ShiftRemaining=Car.ShiftSeconds;upshiftHold=0;
                 // Back into D on the move takes the gear that fits.
                 while(way>0&&Gear<Car.Gears&&lastWheelRpm*Turns(Gear)>3500)Gear++;
             }
@@ -169,8 +169,8 @@ namespace VectorLab.Research
             {
                 double chosen=Car.GearboxRpm(lastWheelRpm,signedSpeed),turning=chosen*Turns(Gear);
                 if(Holding){if(Gear>1&&lastWheelRpm*Turns(Gear)<900){Gear--;ShiftRemaining=Car.ShiftSeconds;}}
-                else if(!braking&&(throttle>0?Car.ChangeUp(turning,throttle):Car.EasesUp(turning,released))&&Gear<Car.Gears){Gear++;ShiftRemaining=Car.ShiftSeconds;}
-                else if(!braking&&Gear>1&&Car.ChangeDown(turning,chosen*Turns(Gear-1),throttle)){Gear--;ShiftRemaining=Car.ShiftSeconds;}
+                else if(!braking&&(throttle>0?Car.ChangeUp(turning,throttle):Car.EasesUp(turning,released))&&Gear<Car.Gears){Gear++;ShiftRemaining=Car.ShiftSeconds;upshiftHold=UpshiftHoldSeconds;}
+                else if(!braking&&Gear>1&&(upshiftHold<=0||turning<IdleRpm+250||throttle>.85)&&Car.ChangeDown(turning,chosen*Turns(Gear-1),throttle)){Gear--;ShiftRemaining=Car.ShiftSeconds;upshiftHold=0;}
             }
             double linked=Gear==0?0:lastWheelRpm*Turns(Gear);
             double target=Clamp(Math.Max(linked,IdleRpm+throttle*(Gear==0?4200:1000)),IdleRpm,RedlineRpm);
@@ -198,17 +198,17 @@ namespace VectorLab.Research
             double throttle=!braking?(requested>0?throttlePedal:requested<0?reversePedal:0):0;
             released=throttle>0||braking?0:released+dt;
             double wheelRpm=Math.Abs((rearLeftRpm+rearRightRpm)*.5);
-            ShiftRemaining=Math.Max(0,ShiftRemaining-dt);
+            ShiftRemaining=Math.Max(0,ShiftRemaining-dt);upshiftHold=Math.Max(0,upshiftHold-dt);
             if(!braking&&requested!=0&&Math.Abs(signedSpeed)<=.35&&Math.Sign(Gear)!=requested)
-            {Gear=requested;ShiftRemaining=Car.ShiftSeconds;}
+            {Gear=requested;ShiftRemaining=Car.ShiftSeconds;upshiftHold=0;}
             double linked=wheelRpm*Turns(Gear);
             if(Gear>0&&!Shifting&&!braking)
             {
                 double chosen=Car.GearboxRpm(wheelRpm,signedSpeed),turning=chosen*Turns(Gear);
                 if((throttle>0?Car.ChangeUp(turning,throttle):Car.EasesUp(turning,released))&&Gear<Car.Gears)
-                {Gear++;ShiftRemaining=Car.ShiftSeconds;}
-                else if(Gear>1&&Car.ChangeDown(turning,chosen*Turns(Gear-1),throttle))
-                {Gear--;ShiftRemaining=Car.ShiftSeconds;}
+                {Gear++;ShiftRemaining=Car.ShiftSeconds;upshiftHold=UpshiftHoldSeconds;}
+                else if(Gear>1&&(upshiftHold<=0||turning<IdleRpm+250||throttle>.85)&&Car.ChangeDown(turning,chosen*Turns(Gear-1),throttle))
+                {Gear--;ShiftRemaining=Car.ShiftSeconds;upshiftHold=0;}
             }
             linked=wheelRpm*Turns(Gear);
             double target=Clamp(Math.Max(linked,IdleRpm+throttle*1000),IdleRpm,RedlineRpm);

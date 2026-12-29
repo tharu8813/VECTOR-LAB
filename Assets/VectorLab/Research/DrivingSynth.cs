@@ -46,7 +46,7 @@ namespace VectorLab.Research
             public double this[int i]{get=>i==0?A:i==1?B:i==2?C:D;set{if(i==0)A=value;else if(i==1)B=value;else if(i==2)C=value;else D=value;}}
         }
         // Another car, in the frame of the own one. Closing is how fast it comes nearer; Id 0 is nobody.
-        public struct Passer{public int Id;public double Right,Ahead,Speed,Closing;}
+        public struct Passer{public int Id;public double Right,Ahead,Speed,Closing,Pitch;}
         // Resonant filter; Band and Low are read after Step.
         private struct Filter
         {

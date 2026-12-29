@@ -48,7 +48,7 @@ namespace VectorLab.Research
             Name="Gourami",Mass=2050,DragArea=.68,FinalDrive=3.23,MaxWheelTorque=2350,ClutchCapacity=640,SpringRate=32000,Damping=3100,Cylinders=6,
             TireGrip=1.08,BrakeTorque=1250,ShiftSeconds=.12,knowsRoadSpeed=true,SteeringLock=35,
             ratios=new[]{4.17,2.34,1.52,1.14,.87,.69},reverse=3.4,torque=TurboSix,
-            EngineDrag=57,EngineDragPerRpm=.001,upLight=2400,upEased=3600,upFull=5900,downLight=1500,downFull=3000,downBelow=5300
+            EngineDrag=57,EngineDragPerRpm=.001,upLight=2400,upEased=3600,upFull=5900,downLight=1200,downFull=2600,downBelow=5300
         };
         // Any road car by what a brochure says: kg, m2, cylinders, Nm held from one engine speed to another. Brake: how hard the pedal can brake, in g.
         // Up: engine speed for changing up floored; pull: how much of the first gear the wheels are given.
@@ -57,7 +57,7 @@ namespace VectorLab.Research
             Name=name,Mass=mass,DragArea=dragArea,FinalDrive=finalDrive,MaxWheelTorque=newtonMetres*gears[0]*finalDrive*.5*pull,ClutchCapacity=newtonMetres*1.3,SpringRate=spring,Damping=damping,Cylinders=cylinders,
             TireGrip=grip,BrakeTorque=brake*FrameMass*9.81*RefinedUnsprungSuspension.Radius*.25,ShiftSeconds=shift,knowsRoadSpeed=true,SteeringLock=turn,
             ratios=gears,reverse=gears[0]*.85,torque=rpm=>newtonMetres*(rpm<from?.55+.45*Clamp((rpm-850)/(from-850),0,1):rpm<to?1:to/rpm),
-            EngineDrag=16+newtonMetres*.075,EngineDragPerRpm=.001,upLight=up*.41,upEased=up*.61,upFull=up,downLight=up*.25,downFull=up*.5,downBelow=up*.9
+            EngineDrag=16+newtonMetres*.075,EngineDragPerRpm=.001,upLight=up*.41,upEased=up*.61,upFull=up,downLight=up*.20,downFull=up*.44,downBelow=up*.9
         };
         // What the pedals can do, m/s2 and W/kg: the same numbers for whoever has to know them without driving it.
         public double BrakeForce=>BrakeTorque*4/(RefinedUnsprungSuspension.Radius*FrameMass);
@@ -85,6 +85,6 @@ namespace VectorLab.Research
         // Foot off: the gearbox does not hold the gear it was floored in for ever, but keeps one the engine can brake in.
         internal bool EasesUp(double rpm,double released)=>knowsRoadSpeed&&released>=1&&rpm>upEased;
         internal bool ChangeDown(double rpm,double lowerGearRpm,double pedal)=>
-            rpm<downLight+(downFull-downLight)*pedal&&lowerGearRpm<Math.Min(downBelow,.9*(upLight+(upFull-upLight)*pedal));
+            rpm<downLight+(downFull-downLight)*pedal&&lowerGearRpm<Math.Min(downBelow,.82*(upLight+(upFull-upLight)*pedal));
     }
 }

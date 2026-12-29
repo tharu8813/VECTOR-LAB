@@ -88,10 +88,11 @@ namespace VectorLab.Research
             if(pilotLane<0){Ahead();return false;}PilotGoal=goal;d.Head(pilotLane);return true;
         }
         // Without a place to go to: on along the road as straight as it leads.
-        private void Ahead()
+        private void Ahead()=>AheadFrom(Player.Lane);
+        private void AheadFrom(int startLane)
         {
-            var d=Player.Driver;if(d==null||Player.Lane<0)return;var lanes=World.Network.Lanes;int lane=Player.Lane;double far=0;pilotNear=false;
-            for(int i=0;i<60&&(far<900||lanes[lane].IsConnector||lane==Player.Lane);i++)
+            var d=Player.Driver;if(d==null||startLane<0)return;var lanes=World.Network.Lanes;int lane=startLane;double far=0;pilotNear=false;
+            for(int i=0;i<60&&(far<900||lanes[lane].IsConnector||lane==startLane);i++)
             {
                 var l=lanes[lane];int next=-1;double least=9;
                 // Of this lane and those beside it, what leads on with the least turning.
@@ -100,6 +101,60 @@ namespace VectorLab.Research
                 if(next<0)break;far+=l.Length;lane=next;
             }
             if(lane!=Player.Lane&&!lanes[lane].IsConnector)d.Head(lane);
+        }
+        // Player toggled a turn signal while autopilot is active (+1 left, -1 right, 0 off).
+        // Without a destination: steers the next intersection turn/U-turn or changes lane.
+        // With a destination: performs an automatic lane change if the adjacent lane still keeps the route.
+        public bool PilotIndicate(int side)
+        {
+            if(!PilotOn||Player.Driver==null||Player.Lane<0)return false;
+            var d=Player.Driver;
+            if(side==0){d.ManualLaneChange=0;return false;}
+            var lanes=World.Network.Lanes;var cur=lanes[Player.Lane];
+            if(cur.IsConnector)return false;
+            int adj=side>0?cur.Left:cur.Right;
+            if(PilotGoal.HasValue&&pilotLane>=0)
+            {
+                if(adj<0)return false;
+                double now=World.Router.Find(Player.Lane,pilotLane,pilotWay,true);
+                double then=World.Router.Find(adj,pilotLane,pilotWay,true);
+                if(double.IsInfinity(then)||then>now+18)return false;
+                d.ManualLaneChange=side;Player.Indicator=side;return true;
+            }
+            // No destination: check for a matching turn (Left/UTurn for +1, Right for -1) across this road's lanes.
+            int chosenExit=-1;
+            int scan=Player.Lane;
+            for(int step=0;step<6&&scan>=0;step++)
+            {
+                var sl=lanes[scan];
+                foreach(int c in sl.Successors)
+                {
+                    var t=lanes[c].Turn;
+                    if(side>0&&t==TurnKind.Left||side<0&&t==TurnKind.Right){chosenExit=lanes[c].Successors[0];break;}
+                }
+                if(chosenExit>=0)break;
+                scan=side>0?sl.Left:sl.Right;
+            }
+            // If left blinker was used and no left turn exists, allow U-turn when permitted.
+            if(chosenExit<0&&side>0)
+            {
+                scan=Player.Lane;
+                for(int step=0;step<6&&scan>=0;step++)
+                {
+                    var sl=lanes[scan];
+                    foreach(int c in sl.Successors)if(lanes[c].Turn==TurnKind.UTurn){chosenExit=lanes[c].Successors[0];break;}
+                    if(chosenExit>=0)break;
+                    scan=sl.Left;
+                }
+            }
+            if(chosenExit>=0)
+            {
+                AheadFrom(chosenExit);
+                if(adj>=0&&cur.Length-Player.LaneDistance>35)d.ManualLaneChange=side;
+                Player.Indicator=side;return true;
+            }
+            if(adj>=0){d.ManualLaneChange=side;Player.Indicator=side;return true;}
+            return false;
         }
         // After every step of the traffic.
         private void StepPilot()

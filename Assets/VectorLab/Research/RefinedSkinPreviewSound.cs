@@ -16,7 +16,8 @@ namespace VectorLab.Research
         private float scraping,skidding;
         private long sparksHeard=-1;
         private int windowsGone;
-        private Vector3 heardCenter,heardHeading=Vector3.forward,earBefore;
+        private Vector3 heardCenter,heardHeading=Vector3.forward,earBefore,lastTickCenter,lastTickVelocity;
+        private int tickVelStage;
         private bool heardBefore;
         // How far a side window is let down, 0 to 1: driver's, passenger's, rear left, rear right.
         private float WindowDown(int which)=>controls.Window(which);
@@ -35,6 +36,28 @@ namespace VectorLab.Research
             // What stood in the way is on the side the car was pushed away from.
             var box=solver.BoxContactImpulse-impulseBefore;float wheel=hub.magnitude;
             if(solver.BoxContactImpulseCount>hitsBefore||wheel>0)NoteImpact(RefinedDrivingSound.ImpactGain(box.magnitude+wheel),(box+hub)*-1);
+            // Catch sudden horizontal velocity jolts (e.g. colliding with civilian traffic or barriers) even when single-tick box impulse is spread out.
+            if(spatialSession!=null)
+            {
+                var pos=spatialSession.Center;pos.y=0;
+                if(tickVelStage>0)
+                {
+                    var delta=pos-lastTickCenter;
+                    if(delta.sqrMagnitude<25f)
+                    {
+                        var vel=delta*(1f/RefinedSpatialDrivingSession.Dt);
+                        if(tickVelStage>1)
+                        {
+                            var dv=vel-lastTickVelocity;float jolt=dv.magnitude;
+                            if(jolt>.55f)NoteImpact(RefinedDrivingSound.ImpactGain(jolt*1500f*.35f),-dv);
+                        }
+                        lastTickVelocity=vel;tickVelStage=2;
+                    }
+                    else tickVelStage=1;
+                }
+                else tickVelStage=1;
+                lastTickCenter=pos;
+            }
             // A pole that comes down rings, fainter from further away.
             if(cityLife!=null&&cityLife.Poles.Clang>0)
             {
@@ -61,7 +84,7 @@ namespace VectorLab.Research
         }
         private void ForgetSounds(){pendingImpact=0;pendingFrom=default;pendingShift=false;Array.Clear(pendingKerb,0,4);}
         private void ResetSounds()
-        {ForgetSounds();soundEvents.Reset();soundListener.Reset();soundCaptions.Clear();tireSoundGain=scraping=skidding=0;sparksHeard=-1;windowsGone=0;heardBefore=false;}
+        {ForgetSounds();soundEvents.Reset();soundListener.Reset();soundCaptions.Clear();tireSoundGain=scraping=skidding=0;sparksHeard=-1;windowsGone=0;heardBefore=false;tickVelStage=0;}
         private void UpdateDrivingAudio()
         {
             float dt=Time.unscaledDeltaTime;bool going=running&&!failed&&solver!=null;
