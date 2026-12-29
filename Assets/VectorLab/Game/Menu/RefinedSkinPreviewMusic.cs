@@ -66,7 +66,7 @@ namespace VectorLab.Research
             bool full=Time.unscaledTime-screenTouched<6;
             if(musicOn&&(full||!CityMap)){DrawMusicPage(wide,tall);return;}
             if(!CityMap){DrawTrip(wide,tall);return;}
-            const float map=186;var me=MapPlace;var up=MapForward;float metres=MapMetres(Mathf.Abs(DrivingForwardSpeed))*.95f;
+            const float map=186;var me=DrawnPlace;var up=MapForward;float metres=MapMetres(Mathf.Abs(DrivingForwardSpeed))*.95f;
             PaintTown(0,0,map,tall,new Vector2((float)me.X,(float)me.Z)+up*(tall*.22f*metres),up,metres,false);
             UiBox(map,0,wide-map+4,tall,new Color(.035f,.042f,.055f),0);UiBox(map,0,2,tall,UiLine,0);float x=map+14,w=wide-map-26;
             if(Guiding)

@@ -17,6 +17,8 @@ namespace VectorLab.Research
         void ApplyMirror(Camera mirror,Camera camera);
         // Daylight thrown around in the cabin.
         void CabinLight(Light light,float candela);
+        // On foot only what moves blurs, not the ground because the view turns or walks over it.
+        bool Walks { set; }
         // What paint and glass mirror follows this place, in the world.
         void Surround(Vector3 at,float dt);
         // Whether this computer can trace reflections.
@@ -108,6 +110,7 @@ namespace VectorLab.Research
                 float measured=gpuMs>0?gpuMs:(running&&Time.timeScale>0?Mathf.Min(dt*1000f,100f):0);
                 if(autoScale.Next(measured,dt,1000f/target,gameSettings.Picture.Scale))GraphicsRenderer?.SetScale(autoScale.Scale);
             }
+            if(GraphicsRenderer!=null)GraphicsRenderer.Walks=OnFoot;
             if(drivingCamera!=null)GraphicsRenderer?.Surround(SurroundedAt(),dt);
             countedTime+=dt;countedFrames++;if(gpuMs>0){shownGpu+=gpuMs;countedGpu++;}
             if(countedTime<.5f)return;

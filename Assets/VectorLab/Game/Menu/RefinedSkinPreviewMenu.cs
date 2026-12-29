@@ -290,10 +290,13 @@ namespace VectorLab.Research
             else
             {
                 padQuiet+=Time.unscaledDeltaTime;
+                // A free mouse counts by where it is: at many frames a second each step of it is small, and it stayed hidden.
+                bool shifted=!mouseHeld&&padQuiet>.3f&&(Input.mousePosition-freeMouse).sqrMagnitude>4;if(shifted)menuPadUsed=false;
                 if(Input.anyKeyDown||padQuiet>.6f&&Mathf.Abs(Input.GetAxisRaw("Mouse X"))+Mathf.Abs(Input.GetAxisRaw("Mouse Y"))>1.5f)menuPadUsed=false;
             }
-            if(!mouseHeld)Cursor.visible=!menuPadUsed;
+            if(!mouseHeld)Cursor.visible=!menuPadUsed;if(mouseHeld||padQuiet<=.3f||(Input.mousePosition-freeMouse).sqrMagnitude>4)freeMouse=Input.mousePosition;
         }
+        private Vector3 freeMouse;
         private void ReadPadAxes(float[] values){for(int i=0;i<values.Length;i++)values[i]=PadAxis(0,i);}
         private int PressedPadButton()
         {
@@ -370,8 +373,8 @@ namespace VectorLab.Research
             if(HandsOff){lookEase.Reset();return;}
             // The mouse is the finger while the hand is at the screen of the car.
             if(touchHeld){lookEase.Reset();HoldMouse(false);return;}
-            // And it points at things while the bag or shop UI is open.
-            if(BagOpen||ShopUiOpen){lookEase.Reset();HoldMouse(false);return;}
+            // And it points at things while the bag, a till or a question is open.
+            if(InShop||ShopUiOpen){lookEase.Reset();HoldMouse(false);return;}
             HoldMouse(PlayerInstruments&&Application.isFocused);
             float dt=Mathf.Min(Time.unscaledDeltaTime,.1f),speed=gameSettings.CameraSpeed,over=gameSettings.InvertCamera?-1:1;
             float x=wheelBusy?0:LookAxis(LookX),y=wheelBusy?0:LookAxis(LookY);

@@ -170,7 +170,7 @@ namespace VectorLab.Research
         {
             if(footWorld==null)
             {
-                footGround=FootGround;
+                footGround=FootGround;eyeGround=EyeGround;
                 footWorld=new FootWorld(FootLevel,spatialSession.ObstacleField,CrashAreaActive?track?.Obstacles:null,cityLife);
                 if(track!=null){footWorld.MaxX=track.BoundHalfWidth-1;footWorld.MinX=-footWorld.MaxX;footWorld.MinZ=track.BoundMinZ+1;footWorld.MaxZ=track.BoundMaxZ-1;}
                 footSight=(a,b)=>{if(BusAboard)return InBus(a,b);float free=footWorld.Sight(a,b);return CityActive?Mathf.Min(free,Mathf.Min(OffBus(a,b),SpatialCityParking.Sight(a,b,.12f))):free;};
@@ -185,6 +185,12 @@ namespace VectorLab.Research
         // As it is drawn: the kerbs of the town are steps.
         private double FootGround(double x,double z)
         {if(BusAboard)return BusModel.Under(x,z);double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=SpatialCityEntrances.Floor(x,footY,z);return double.IsNaN(inside)?OpenGround(x,z):inside;}
+        // What the view is held above. Under the town there is no street to climb to when it gets out over the tracks.
+        private Func<double,double,double> eyeGround;
+        private double EyeGround(double x,double z)
+        {
+            if(!Below||BusAboard)return FootGround(x,z);double inside=indoor!=null?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&CityActive)inside=SpatialCityEntrances.Floor(x,footY,z);return double.IsNaN(inside)?footY:inside;
+        }
         private double OpenGround(double x,double z)=>CityActive&&!SpatialCityParking.Inside(x,z)&&!SpatialCityHill.Around(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):OpenLevel(x,z);
         private bool LeaveCar(bool boarding=false)
         {
@@ -278,7 +284,7 @@ namespace VectorLab.Research
             RideLift();HoldPhone();footView.Body=foot.Body;float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,UmbrellaOut,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise,foot.Steps,a,lookYaw,lookPitch,lift,foot.Dip);LayNozzle(dt);CarryPhone();
             // Down, the view stays over the hips, wherever the feet are.
             var at=new Vector3((float)p.X,body-.55f*(float)lying,(float)p.Z);if(foot.Flesh!=null){float k=(float)Math.Min(1,lying);at.x+=(footView.Hip.x-at.x)*k;at.z+=(footView.Hip.z-at.z)*k;}
-            ShopView(dt);footCamera.Step(dt,at,foot.State==FootPlayer.Doing.Upright?heading:Math.PI*.5-footCamera.Yaw*Math.PI/180,speed,footSight,footGround,footView.Eyes);
+            ShopView(dt);footCamera.Step(dt,at,foot.State==FootPlayer.Doing.Upright?heading:Math.PI*.5-footCamera.Yaw*Math.PI/180,speed,footSight,eyeGround,footView.Eyes);
         }
         private bool viewInside;
         private bool PlaceFootCamera()

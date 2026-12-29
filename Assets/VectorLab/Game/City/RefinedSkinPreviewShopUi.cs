@@ -166,7 +166,7 @@ namespace VectorLab.Research
             shopUiIsOrder=isOrder;
             shopUiToGo=false;
             shopUiIsPhoto=isPhoto;
-            shopUiThing=t;
+            shopUiThing=t;RestUiMouse();
             FootNoise(FootSound.Kind.Click,.18f);
         }
         private void CloseShopUi()
@@ -234,7 +234,7 @@ namespace VectorLab.Research
         private float shopUiSide,shopUiRise;
         private void StepShopUi(bool pressed)
         {
-            footWish=default;footRun=false;
+            footWish=default;footRun=false;ReadUiMouse();
             bool pad=gamepadEnabled&&gamepadArmed&&!padProfile.ExplicitDevices&&PadFocus;
             if(Input.GetKeyDown(KeyCode.Escape)||pad&&PadButtonDown(0,1))
             {
@@ -250,7 +250,7 @@ namespace VectorLab.Research
                 shopUiSide=side;shopUiRise=rise;
                 if(dx!=0||dy!=0){shopUiCursor=(shopUiCursor+dx+dy*cols+n*4)%n;FootNoise(FootSound.Kind.Soft,.1f);}
                 if(pressed||pad&&PadButtonDown(0,0))ShopUiAdd(shopUiCursor,1);
-                if(Input.GetKeyDown(KeyCode.Backspace)||Input.GetKeyDown(KeyCode.Minus)||pad&&PadButtonDown(0,2))ShopUiAdd(shopUiCursor,-1);
+                if(Input.GetKeyDown(KeyCode.Backspace)||Input.GetKeyDown(KeyCode.Minus)||Input.GetKeyDown(KeyCode.KeypadMinus)||pad&&PadButtonDown(0,2))ShopUiAdd(shopUiCursor,-1);
                 if((Input.GetKeyDown(KeyCode.T)||pad&&PadButtonDown(0,3))&&shopUiIsOrder){shopUiToGo=!shopUiToGo;FootNoise(FootSound.Kind.Soft,.12f);}
                 if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)||pad&&PadButtonDown(0,5))ShopUiCheckout(false);
                 else if(shopUiMode==ShopUiMode.Counter&&pad&&PadButtonDown(0,4))ShopUiCheckout(true);
@@ -264,19 +264,31 @@ namespace VectorLab.Research
 
         // ---- Rendering Reworked Shop Window & 3 Kiosk Brands ----
 
+        // The mouse as it was when the frame began: where it points, whether it moved, and which button went down.
+        private Vector2 uiMouseAt;private Vector3 uiMouseBefore;private bool uiMouseMoved;private int uiMouseButton=-1;
+        private void ReadUiMouse()
+        {
+            if(menuCheck)return;var at=Input.mousePosition;if((at-uiMouseBefore).sqrMagnitude>4)uiMouseMoved=true;uiMouseBefore=at;uiMouseAt=new Vector2(at.x,Screen.height-at.y);
+            if(Input.GetMouseButtonDown(0))uiMouseButton=0;else if(Input.GetMouseButtonDown(1))uiMouseButton=1;
+        }
+        // What was open before is not clicked on any more.
+        private void RestUiMouse(){uiMouseButton=-1;uiMouseMoved=false;uiMouseBefore=Input.mousePosition;}
+        private void UiPlaced(Rect r,string text,GUIStyle style,Color colour,TextAnchor at){var was=style.alignment;style.alignment=at;UiLabel(r,text,style,colour);style.alignment=was;}
+        private void UiMiddle(Rect r,string text,GUIStyle style,Color colour)=>UiPlaced(r,text,style,colour,TextAnchor.MiddleCenter);
+        private void UiLeft(Rect r,string text,GUIStyle style,Color colour)=>UiPlaced(r,text,style,colour,TextAnchor.MiddleLeft);
+        private bool UiPoints(float x,float y,float w,float h)=>uiMouseMoved&&Painting&&Scaled(x,y,w,h).Contains(uiMouseAt);
         private bool UiClick(float x,float y,float w,float h,out bool right)
         {
-            var r=Scaled(x,y,w,h);bool over=r.Contains(Event.current.mousePosition);
-            right=over&&Event.current.type==EventType.MouseDown&&Event.current.button==1;
-            if(over&&Event.current.type==EventType.MouseDown&&Event.current.button==0){Event.current.Use();return true;}
-            if(right)Event.current.Use();
-            return false;
+            right=false;if(uiMouseButton<0||!Painting||!Scaled(x,y,w,h).Contains(uiMouseAt))return false;
+            right=uiMouseButton==1;uiMouseButton=-1;return !right;
         }
         private void DrawShopUi(float w,float h)
         {
             if(!ShopUiOpen||shopUiItems==null)return;
             if(shopUiMode==ShopUiMode.Kiosk)DrawKioskBrandUi(w,h);
             else DrawReworkedCounterUi(w,h);
+            // A click beside everything does nothing.
+            if(Painting){uiMouseButton=-1;uiMouseMoved=false;}
         }
 
         // Reworked two-column purchase window for clerk counter shopping/ordering.
@@ -298,10 +310,10 @@ namespace VectorLab.Research
                 Color bg=sel?new Color(.24f,.30f,.40f,1):new Color(1,1,1,.06f);
                 UiBox(cx,cy,cw,ch,bg,10);
                 if(cnt>0)UiBox(cx+cw-42,cy+8,34,24,UiMark,6);
-                UiLabel(Scaled(cx+12,cy+10,cw-58,28),Fit(shopUiItems[i].Name(PlayerKorean),menuValue,cw-60),menuValue,UiText);
+                UiLeft(Scaled(cx+12,cy+10,cw-58,28),Fit(shopUiItems[i].Name(PlayerKorean),menuValue,cw-60),menuValue,UiText);
                 UiLabel(Scaled(cx+12,cy+40,cw-24,24),Won(shopUiItems[i].Won),menuLabel,sel?UiMark:UiMuted);
                 if(cnt>0)UiLabel(Scaled(cx+cw-42,cy+10,34,20),"×"+cnt,menuValue,UiInk);
-                if(UiClick(cx,cy,cw,ch,out bool rclick)){shopUiCursor=i;ShopUiAdd(i,1);}
+                if(UiPoints(cx,cy,cw,ch))shopUiCursor=i;if(UiClick(cx,cy,cw,ch,out bool rclick)){shopUiCursor=i;ShopUiAdd(i,1);}
                 else if(rclick){shopUiCursor=i;ShopUiAdd(i,-1);}
             }
             // Right column: live cart & payment panel.
@@ -351,6 +363,11 @@ namespace VectorLab.Research
             if(shopUiBrand==0)DrawKioskKOrder(x,y,kw,kh);
             else if(shopUiBrand==1)DrawKioskEasyPay(x,y,kw,kh);
             else DrawKioskSmartTouch(x,y,kw,kh);
+            // The keys, under the frame where there is room; the gamepad has them on the screen of the kiosk.
+            if(menuPadUsed||h-(y+kh+14)<30)return;
+            string Key(DriveKey k)=>MenuText.KeyLabel(gameSettings.Key(k),PlayerKorean);string moves=Key(DriveKey.Forward)+Key(DriveKey.Left)+Key(DriveKey.Reverse)+Key(DriveKey.Right),takes=Key(DriveKey.Foot);
+            string keys=Say("마우스 클릭 담기, 우클릭 빼기  ·  "+moves+" 고르기  ·  "+takes+" 담기  ·  - 빼기"+(shopUiIsOrder?"  ·  T 매장/포장":"")+"  ·  Enter 결제  ·  Esc 닫기","Click adds, right click removes  ·  "+moves+" pick  ·  "+takes+" add  ·  - remove"+(shopUiIsOrder?"  ·  T option":"")+"  ·  Enter pay  ·  Esc close");
+            float wide=Mathf.Min(w-24,stateStyle.CalcSize(new GUIContent(keys)).x/menuScale+28);UiBox(w*.5f-wide*.5f,y+kh+19,wide,24,UiPanel,8);UiLabel(Scaled(w*.5f-wide*.5f,y+kh+19,wide,23),keys,stateStyle,UiText);
         }
 
         // Brand 0: K-ORDER (Dark charcoal + bold orange/yellow fast-food tile kiosk)
@@ -360,8 +377,8 @@ namespace VectorLab.Research
             UiBox(x,y,kw,kh,bg,12);
             UiBox(x,y,kw,58,accent,12);
             UiLabel(Scaled(x+20,y+12,kw-140,34),"K-ORDER  ·  "+shopUiTitle,menuCard,Color.white);
-            UiBox(x+kw-102,y+13,86,32,new Color(0,0,0,.32f),8);UiLabel(Scaled(x+kw-102,y+13,86,32),Say("취소","Cancel"),menuLabel,Color.white);
-            if(UiClick(x+kw-102,y+13,86,32,out _)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);}
+            UiBox(x+kw-102,y+13,86,32,new Color(0,0,0,.32f),8);UiMiddle(Scaled(x+kw-102,y+13,86,32),Say("취소","Cancel"),menuLabel,Color.white);
+            if(UiClick(x+kw-102,y+13,86,32,out _)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return;}
             // Large Dine-in / Take-out tabs.
             float ty=y+70;
             if(shopUiIsOrder)
@@ -374,23 +391,23 @@ namespace VectorLab.Research
                 ty+=50;
             }
             // 2-column bold tiles.
-            float cw=(kw-54)*.5f,ch=76;
+            float cw=(kw-54)*.5f,ch=Mathf.Clamp((y+kh-96-ty)/Mathf.Max(1,(shopUiItems.Length+1)/2)-12,68,76);
             for(int i=0;i<shopUiItems.Length;i++)
             {
-                float cx=x+20+(i%2)*(cw+14),cy=ty+(i/2)*(ch+12);if(cy+ch>y+kh-104)break;
+                float cx=x+20+(i%2)*(cw+14),cy=ty+(i/2)*(ch+12);if(cy+ch>y+kh-88)break;
                 bool sel=i==shopUiCursor;int cnt=shopUiCounts[i];
                 UiBox(cx,cy,cw,ch,sel?new Color(.24f,.18f,.14f,1):new Color(.17f,.17f,.20f,1),10);
                 if(sel)UiBox(cx,cy,6,ch,accent,3);
                 UiLabel(Scaled(cx+16,cy+12,cw-70,28),Fit(shopUiItems[i].Name(PlayerKorean),menuCard,cw-72),menuCard,Color.white);
-                UiLabel(Scaled(cx+16,cy+44,cw-70,24),Won(shopUiItems[i].Won),menuValue,gold);
+                UiLeft(Scaled(cx+16,cy+44,cw-70,24),Won(shopUiItems[i].Won),menuValue,gold);
                 if(cnt>0){UiBox(cx+cw-46,cy+22,36,32,accent,8);UiLabel(Scaled(cx+cw-46,cy+22,36,32),"×"+cnt,menuValue,Color.white);}
-                if(UiClick(cx,cy,cw,ch,out bool rc)){shopUiCursor=i;ShopUiAdd(i,1);}else if(rc){shopUiCursor=i;ShopUiAdd(i,-1);}
+                if(UiPoints(cx,cy,cw,ch))shopUiCursor=i;if(UiClick(cx,cy,cw,ch,out bool rc)){shopUiCursor=i;ShopUiAdd(i,1);}else if(rc){shopUiCursor=i;ShopUiAdd(i,-1);}
             }
             // Bottom yellow/orange payment bar.
             UiBox(x,y+kh-84,kw,84,new Color(.16f,.16f,.19f,1),12);
             UiLabel(Scaled(x+22,y+kh-68,360,24),menuPadUsed?Say("A 담기 · X 빼기 · Y 매장/포장 · B 닫기","A Add · X Remove · Y Option · B Close"):Say("선택 수량: ","Items: ")+ShopUiCount()+Say("개",""),menuLabel,UiMuted);
             UiLabel(Scaled(x+22,y+kh-40,260,30),Won(ShopUiTotal()),menuCard,gold);
-            UiBox(x+kw-210,y+kh-66,190,48,accent,10);UiLabel(Scaled(x+kw-210,y+kh-66,190,48),menuPadUsed?Say("결제하기 (RB)","PAY (RB)"):Say("결제하기","PAY NOW"),menuCard,Color.white);
+            UiBox(x+kw-210,y+kh-66,190,48,accent,10);UiMiddle(Scaled(x+kw-210,y+kh-66,190,48),menuPadUsed?Say("결제하기 (RB)","PAY (RB)"):Say("결제하기","PAY NOW"),menuCard,Color.white);
             if(UiClick(x+kw-210,y+kh-66,190,48,out _))ShopUiCheckout(false);
         }
 
@@ -402,8 +419,8 @@ namespace VectorLab.Research
             UiBox(x,y,kw,54,Color.white,12);
             UiBox(x+18,y+12,110,30,blue,7);UiLabel(Scaled(x+18,y+12,110,30),"EasyPay",menuValue,Color.white);
             UiLabel(Scaled(x+140,y+13,kw-260,28),shopUiTitle,menuCard,ink);
-            UiBox(x+kw-96,y+12,80,30,new Color(.88f,.90f,.93f,1),7);UiLabel(Scaled(x+kw-96,y+12,80,30),Say("닫기","Close"),menuLabel,ink);
-            if(UiClick(x+kw-96,y+12,80,30,out _)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);}
+            UiBox(x+kw-96,y+12,80,30,new Color(.88f,.90f,.93f,1),7);UiMiddle(Scaled(x+kw-96,y+12,80,30),Say("닫기","Close"),menuLabel,ink);
+            if(UiClick(x+kw-96,y+12,80,30,out _)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return;}
             // Left: clean vertical menu list.
             float lx=x+18,ly=y+68,lw=kw*.57f-18;
             for(int i=0;i<shopUiItems.Length;i++)
@@ -412,10 +429,10 @@ namespace VectorLab.Research
                 bool sel=i==shopUiCursor;int cnt=shopUiCounts[i];
                 UiBox(lx,cy,lw,50,sel?new Color(.86f,.93f,1f,1):Color.white,9);
                 UiBox(lx+8,cy+10,8,30,cnt>0?blue:new Color(.78f,.84f,.90f,1),4);
-                UiLabel(Scaled(lx+24,cy+12,lw-160,26),Fit(shopUiItems[i].Name(PlayerKorean),menuValue,lw-164),menuValue,ink);
+                UiLeft(Scaled(lx+24,cy+12,lw-160,26),Fit(shopUiItems[i].Name(PlayerKorean),menuValue,lw-164),menuValue,ink);
                 UiLabel(Scaled(lx+lw-130,cy+13,78,24),Won(shopUiItems[i].Won),menuRight,muted);
                 UiBox(lx+lw-42,cy+10,32,30,blue,7);UiLabel(Scaled(lx+lw-42,cy+10,32,30),cnt>0?"×"+cnt:"+",menuValue,Color.white);
-                if(UiClick(lx,cy,lw,50,out bool rc)){shopUiCursor=i;ShopUiAdd(i,1);}else if(rc){shopUiCursor=i;ShopUiAdd(i,-1);}
+                if(UiPoints(lx,cy,lw,50))shopUiCursor=i;if(UiClick(lx,cy,lw,50,out bool rc)){shopUiCursor=i;ShopUiAdd(i,1);}else if(rc){shopUiCursor=i;ShopUiAdd(i,-1);}
             }
             // Right: white paper receipt panel.
             float rx=x+kw*.59f,ry=y+68,rw=kw*.41f-18,rh=kh-86;
@@ -433,7 +450,7 @@ namespace VectorLab.Research
             if(shopUiIsOrder)
             {
                 UiBox(rx+14,ry+rh-136,rw-28,30,new Color(.90f,.94f,.98f,1),7);
-                UiLabel(Scaled(rx+14,ry+rh-136,rw-28,30),shopUiToGo?Say("포장 선택됨 (클릭 변경)","Take-out (Click)"):Say("매장 선택됨 (클릭 변경)","Dine-in (Click)"),menuLabel,blue);
+                UiMiddle(Scaled(rx+14,ry+rh-136,rw-28,30),shopUiToGo?Say("포장 선택됨 (클릭 변경)","Take-out (Click)"):Say("매장 선택됨 (클릭 변경)","Dine-in (Click)"),menuLabel,blue);
                 if(UiClick(rx+14,ry+rh-136,rw-28,30,out _)){shopUiToGo=!shopUiToGo;FootNoise(FootSound.Kind.Soft,.1f);}
             }
             UiLabel(Scaled(rx+14,ry+rh-96,rw-28,28),Say("결제 금액","Total"),menuLabel,muted);
@@ -449,8 +466,8 @@ namespace VectorLab.Research
             UiBox(x,y,kw,kh,bg,12);
             UiBox(x,y,kw,56,green,12);
             UiLabel(Scaled(x+20,y+12,kw-160,32),"SmartTouch  |  "+shopUiTitle,menuCard,new Color(.96f,.94f,.88f,1));
-            UiBox(x+kw-98,y+12,82,32,new Color(1,1,1,.14f),8);UiLabel(Scaled(x+kw-98,y+12,82,32),Say("종료","Exit"),menuLabel,Color.white);
-            if(UiClick(x+kw-98,y+12,82,32,out _)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);}
+            UiBox(x+kw-98,y+12,82,32,new Color(1,1,1,.14f),8);UiMiddle(Scaled(x+kw-98,y+12,82,32),Say("종료","Exit"),menuLabel,Color.white);
+            if(UiClick(x+kw-98,y+12,82,32,out _)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return;}
             // 3-step progress indicator bar.
             float sy=y+68,sw=(kw-56)/3f;
             string[] steps={shopUiIsOrder?(shopUiToGo?Say("01 포장","01 Take-out"):Say("01 매장","01 Dine-in")):Say("01 상품","01 Browse"),Say("02 메뉴 선택","02 Select"),Say("03 결제","03 Pay")};
@@ -458,7 +475,7 @@ namespace VectorLab.Research
             {
                 bool active=(s==1&&ShopUiCount()==0)||(s==2&&ShopUiCount()>0)||(s==0&&shopUiIsOrder);
                 UiBox(x+20+s*(sw+8),sy,sw,28,active?green:new Color(.85f,.82f,.76f,1),6);
-                UiLabel(Scaled(x+20+s*(sw+8),sy,sw,28),steps[s],menuLabel,active?Color.white:ink);
+                UiMiddle(Scaled(x+20+s*(sw+8),sy,sw,28),steps[s],menuLabel,active?Color.white:ink);
                 if(s==0&&shopUiIsOrder&&UiClick(x+20,sy,sw,28,out _)){shopUiToGo=!shopUiToGo;FootNoise(FootSound.Kind.Soft,.1f);}
             }
             // 3-column warm cream cards.
@@ -469,10 +486,10 @@ namespace VectorLab.Research
                 bool sel=i==shopUiCursor;int cnt=shopUiCounts[i];
                 UiBox(cx,cy,cw,ch,sel?Color.white:new Color(.99f,.98f,.95f,1),10);
                 if(sel)UiBox(cx,cy,cw,5,gold,2);
-                UiLabel(Scaled(cx+10,cy+14,cw-20,30),Fit(shopUiItems[i].Name(PlayerKorean),menuValue,cw-22),menuValue,ink);
+                UiLeft(Scaled(cx+10,cy+14,cw-20,30),Fit(shopUiItems[i].Name(PlayerKorean),menuValue,cw-22),menuValue,ink);
                 UiLabel(Scaled(cx+10,cy+46,cw-20,24),Won(shopUiItems[i].Won),menuLabel,green);
-                if(cnt>0){UiBox(cx+cw-40,cy+ch-30,32,22,green,6);UiLabel(Scaled(cx+cw-40,cy+ch-30,32,22),"×"+cnt,menuLabel,Color.white);}
-                if(UiClick(cx,cy,cw,ch,out bool rc)){shopUiCursor=i;ShopUiAdd(i,1);}else if(rc){shopUiCursor=i;ShopUiAdd(i,-1);}
+                if(cnt>0){UiBox(cx+cw-40,cy+ch-30,32,22,green,6);UiMiddle(Scaled(cx+cw-40,cy+ch-30,32,22),"×"+cnt,menuLabel,Color.white);}
+                if(UiPoints(cx,cy,cw,ch))shopUiCursor=i;if(UiClick(cx,cy,cw,ch,out bool rc)){shopUiCursor=i;ShopUiAdd(i,1);}else if(rc){shopUiCursor=i;ShopUiAdd(i,-1);}
             }
             // Bottom drawer summary + green confirm button.
             UiBox(x,y+kh-82,kw,82,new Color(.90f,.87f,.80f,1),12);

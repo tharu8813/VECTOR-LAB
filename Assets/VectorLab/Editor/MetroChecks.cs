@@ -142,6 +142,30 @@ namespace VectorLab
             Debug.Log(F($"VECTOR LAB METRO WALK PASS | {passed} times from car to car, {least*100:F0} cm between two cars at the least, {-out_*100:F0} cm to the tunnel"));Require(least>.03,F($"Two cars touch: {least:F2}"));Require(out_<-.02,F($"A car runs into the tunnel: {out_:F2}"));Aboard();
         }
         // Through every door of every edge on foot: over the sill one still belongs to that storey, which is how the game knows who gets on.
+        // The view of somebody with the back to the tracks, turned all round: it stays before the glass, where the floor is.
+        public static void View()
+        {
+            var was=SpatialCity.Current;int looks=0;float nearest=99;try
+            {
+                foreach(var plan in new[]{SpatialCity.Plan.Town,SpatialCity.Plan.Seoul})
+                {
+                    SpatialCity.Use(plan);var houses=new Dictionary<SpatialCityVenues.Site,Indoor>();foreach(var track in MetroTrack.All)foreach(var c in track.Calls)
+                    {
+                        if(!houses.TryGetValue(c.Site,out var house))houses[c.Site]=house=new Indoor(c.Site);float y=c.At(0,0).y;foreach(float along in new[]{4f,c.W*.5f,c.W-4})foreach(float zoom in new[]{1f,2f})
+                        {
+                            var at=c.At(along,c.Edge-.6f);var cam=new FootCamera{Hold=1e6f};cam.Magnify(zoom>1?-7:0);cam.Yaw=0;
+                            for(int k=0;k<72;k++)
+                            {
+                                cam.Turn(5,k%9==0?-20:k%9==4?20:0);cam.Step(.016f,at,0,0,(a,b)=>house.Sight(a,b,.22f),(a,b)=>{double g=house.Floor(a,y,b);return double.IsNaN(g)?99:g;});var d=cam.Eye-c.At(0,0);float b_=d.x*c.Into.x+d.z*c.Into.z;nearest=Math.Min(nearest,c.Edge-b_);looks++;
+                                Require(b_<c.Edge&&cam.Eye.y-y<3.6f,F($"The view goes to {b_:F2} of {c.Edge:F2}, {cam.Eye.y-y:F2} m up, at {MetroLine.Name(c.Station,false)} in {plan}"));
+                            }
+                        }
+                    }
+                }
+            }
+            finally{SpatialCity.Use(was);}
+            Debug.Log(F($"VECTOR LAB METRO VIEW PASS | {looks} looks, at least {nearest:F2} m before the glass"));
+        }
         // With the door shut nobody gets there.
         private static void Aboard()
         {
