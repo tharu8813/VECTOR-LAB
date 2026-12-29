@@ -109,12 +109,12 @@ namespace VectorLab
             foreach(var h in SpatialCityScenery.Buildings)
                 if(h.Solid)foreach(double x in new[]{h.X0,h.X1})foreach(double z in new[]{h.Z0,h.Z1})Require(SpatialCity.Curb(x,z,out _,out _)<(SpatialCity.BlockAt(x,z)?.Walk<3?-1.4:-4),"House clear of the road at "+x+" "+z);
             foreach(var t in SpatialCityScenery.Trees)Require(SpatialCity.Curb(t.Foot.x,t.Foot.z,out _,out _)<-.35,"Tree on the pavement at "+t.Foot);
-            foreach(var l in SpatialCityScenery.Lanterns)if(l.Tall==SpatialCityScenery.PathLamp)Require(SpatialCity.Curb(l.Foot.x,l.Foot.z,out _,out _)<-3,"Lamp in the park at "+l.Foot);else Require(SpatialCity.Curb(l.Foot.x,l.Foot.z,out _,out _)<-.35&&SpatialCity.Curb(l.Head.x,l.Head.z,out _,out _)>.2,"Lamp reaches over the road at "+l.Foot);
+            foreach(var l in SpatialCityScenery.Lanterns)if(l.Tall==SpatialCityScenery.PathLamp)Require(SpatialCity.Curb(l.Foot.x,l.Foot.z,out _,out _)<-3,"Lamp in the park at "+l.Foot);else if(OuterLand.Beyond(l.Foot.x,l.Foot.z)){double e=OuterLand.Edge(l.Foot.x,l.Foot.z,out _,out _);Require(e>.3&&OuterLand.Edge(l.Head.x,l.Head.z,out _,out _)<e-1,"Lamp reaches over the road outside at "+l.Foot);}else Require(SpatialCity.Curb(l.Foot.x,l.Foot.z,out _,out _)<-.35&&SpatialCity.Curb(l.Head.x,l.Head.z,out _,out _)>.2,"Lamp reaches over the road at "+l.Foot);
             var field=SpatialCityScenery.CreateField();var ids=new int[SpatialObstacleField.Slots];
             // The rail outside the ring has no gap all the way round.
             for(double s=0;s<SpatialCity.RingLength;s+=.1)
             {
-                SpatialCity.RingPoint(s,SpatialCity.Half(SpatialCity.Road.Ring)+SpatialCityScenery.Barrier,out double x,out double z,out _,out _);if(SpatialCityHill.Around(x,z)&&SpatialCity.Curb(x,z,out _,out _)>-1.25)continue;bool shut=false;int n=field.Select(x,z,.5f,ids);
+                SpatialCity.RingPoint(s,SpatialCity.Half(SpatialCity.Road.Ring)+SpatialCityScenery.Barrier,out double x,out double z,out _,out _);if((SpatialCityHill.Around(x,z)||OuterLand.AtGate(x,z))&&SpatialCity.Curb(x,z,out _,out _)>-1.25||OuterLand.AtGate(x,z)&&OuterLand.Edge(x,z,out _,out _)<1.25)continue;bool shut=false;int n=field.Select(x,z,.5f,ids);
                 for(int k=0;k<n;k++){var b=field.Box(ids[k]);shut|=x>b.Min.x&&x<b.Max.x&&z>b.Min.z&&z<b.Max.z&&b.Max.y>.8f;}
                 Require(shut,F($"The rail is closed at {x} {z}"));
             }
@@ -124,7 +124,8 @@ namespace VectorLab
                 for(int i=0;i<=nx;i++)for(int j=0;j<=nz;j++)
                 {
                     if(i>0&&i<nx&&j>0&&j<nz)continue;double x=b.Min.x+(b.Max.x-b.Min.x)*i/nx,z=b.Min.z+(b.Max.z-b.Min.z)*j/nz;
-                    Require(SpatialCity.Curb(x,z,out _,out _)<-.05,F($"Nothing solid on the road at {x} {z}, {b.Min} to {b.Max}"));
+                    // What stands outside has a check of its own.
+                    Require(OuterLand.Beyond(x,z)||SpatialCity.Curb(x,z,out _,out _)<-.05,F($"Nothing solid on the road at {x} {z}, {b.Min} to {b.Max}"));
                 }
             }
             Roads();
@@ -139,7 +140,7 @@ namespace VectorLab
                     Vector3 a=p.Mesh.Vertices[p.Mesh.High[k]],b=p.Mesh.Vertices[p.Mesh.High[k+1]],c=p.Mesh.Vertices[p.Mesh.High[k+2]];
                     // Modelled things are shaded round over their edges, so single corners may lean away.
                     if(p.Part==SpatialCityScenery.Part.Street){var n=p.Mesh.Normals;if(Vector3.Dot(Vector3.Cross(b-a,c-a),n[p.Mesh.High[k]]+n[p.Mesh.High[k+1]]+n[p.Mesh.High[k+2]])<0)turned++;}
-                    else if(p.Part!=SpatialCityScenery.Part.Leaves&&p.Part!=SpatialCityScenery.Part.TreeLine)Require(Vector3.Dot(Vector3.Cross(b-a,c-a),p.Mesh.Normals[p.Mesh.High[k]])>=-1e-4f,"Faces point outward: "+p.Part+" at "+a);
+                    else if(p.Part!=SpatialCityScenery.Part.Leaves&&p.Part!=SpatialCityScenery.Part.Clump&&p.Part!=SpatialCityScenery.Part.TreeLine)Require(Vector3.Dot(Vector3.Cross(b-a,c-a),p.Mesh.Normals[p.Mesh.High[k]])>=-1e-4f,"Faces point outward: "+p.Part+" at "+a);
                 }
                 Require(turned<=p.Mesh.High.Length/3*.02f,"Modelled things point outward: "+turned+" of "+p.Mesh.High.Length/3);
             }

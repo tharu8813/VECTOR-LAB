@@ -228,7 +228,11 @@ namespace VectorLab.Research
             }
             return (float)Math.Sqrt(best);
         }
-        public bool Contains(Vector3 point)=>Math.Abs(point.x)<=BoundHalfWidth&&point.z>=BoundMinZ&&point.z<=BoundMaxZ;
+        public bool Contains(Vector3 point)
+        {
+            if(Scenario==Mode.City&&OuterLand.Here&&(point.x>OuterLand.RingEast+15||point.x<OuterLand.RingWest-15))return OuterLand.Open(point.x,point.z);
+            return Math.Abs(point.x)<=BoundHalfWidth&&point.z>=BoundMinZ&&point.z<=BoundMaxZ;
+        }
     }
 
     // Observational telemetry: no forces, rewards, lap counting or steering.

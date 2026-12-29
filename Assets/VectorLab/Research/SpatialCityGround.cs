@@ -135,12 +135,18 @@ namespace VectorLab.Research
                 var inner=new List<(double,double,double,double)>();SpatialCity.RingAt(g.Out.X,g.Out.Z,out double s0,out _,out _);SpatialCity.RingAt(h.Out.X,h.Out.Z,out double s1,out _,out _);if(s1<s0)s1+=SpatialCity.RingLength;
                 Along(inner,s0+g.Half+r,s1-h.Half-r,-ring,-1);Line(inner,3,Part.Grass);
             }
-            var outer=new List<(double,double,double,double)>();double open=SpatialCityHill.Half+SpatialCityHill.Mouth;if(SpatialCityHill.Here)
+            // Open where a road goes on: up the hill and into the land outside, with round corners.
+            var ways=new List<(double At,double Room)>();if(SpatialCityHill.Here){SpatialCity.RingAt(SpatialCityHill.GateX,SpatialCityHill.GateZ,out double at,out _,out _);ways.Add((at,SpatialCityHill.Half+SpatialCityHill.Mouth));}
+            foreach(var n in OuterLand.Nodes)if(n.Gate>=0){SpatialCity.RingAt(n.X,n.Z,out double at,out _,out _);double half=0;foreach(var w in OuterLand.Ways)if(w.A==n||w.B==n)half=w.Half;ways.Add((at,half+OuterLand.Mouth));}
+            ways.Sort((a,b)=>a.At.CompareTo(b.At));if(ways.Count==0)ways.Add((0,0));
+            for(int k=0;k<ways.Count;k++){var a=ways[k];var b=ways[(k+1)%ways.Count];double to=b.At+(k+1==ways.Count?SpatialCity.RingLength:0);var outer=new List<(double,double,double,double)>();Along(outer,a.At+a.Room,to-b.Room,ring,1);Line(outer,3,Part.Grass);}
+            // Round into the two roads that lead out, and along them until the city ends.
+            foreach(var w in OuterLand.Ways)if(w.A.Gate>=0)foreach(int q in new[]{-1,1})
             {
-                // Open where the road goes up the hill, with round corners.
-                SpatialCity.RingAt(SpatialCityHill.GateX,SpatialCityHill.GateZ,out double at,out _,out _);Along(outer,at+open,at+SpatialCity.RingLength-open,ring,1);
+                const double turn=OuterLand.Mouth;double way=w.Points[0].Dx;var edge=new List<(double,double,double,double)>();
+                for(int i=0;i<=8;i++){double t=Math.PI*i/16,nx=Math.Cos(t),nz=Math.Sin(t);edge.Add((w.A.X+way*(ring+turn-turn*nx),w.A.Z+q*(w.Half+turn-turn*nz),way*nx,q*nz));}
+                edge.Add((w.A.X+way*(OuterLand.Rim+3),w.A.Z+q*w.Half,0,q));Line(edge,3,Part.Grass);
             }
-            else Along(outer,0,SpatialCity.RingLength,ring,1);Line(outer,3,Part.Grass);
         }
         // Grass on all land outside the town, in squares that get smaller towards the kerbs.
         private static void Turf(Func<Part,float,float,MapBuilder> on)
@@ -150,7 +156,7 @@ namespace VectorLab.Research
             {
                 float half=size*.5f,mx=x+half,mz=z+half,reach=half*1.4143f;
                 if(x>=SpatialCity.MinX&&x+size<=SpatialCity.MaxX&&z>=SpatialCity.MinZ&&z+size<=SpatialCity.MaxZ)return;
-                if(NearHill(mx,mz,reach)){if(size<3||SpatialCity.RingAt(mx,mz,out _,out _,out _)>44)return;foreach(float a in new[]{0,half})foreach(float b in new[]{0,half})Lay(x+a,z+b,half);return;}
+                if(NearHill(mx,mz,reach)&&!OuterLand.AtGate(mx,mz)){if(size<3||SpatialCity.RingAt(mx,mz,out _,out _,out _)>44)return;foreach(float a in new[]{0,half})foreach(float b in new[]{0,half})Lay(x+a,z+b,half);return;}
                 double d=SpatialCity.Curb(mx,mz,out _,out _);if(d>reach)return;
                 if(d>-1&&size<2)return;
                 if(SpatialCity.RingAt(mx,mz,out _,out _,out _)>62+reach)return;
@@ -190,6 +196,7 @@ namespace VectorLab.Research
             for(int j=0;j<nz;j++)for(int i=0;i<nx;i++)
             {
                 float x=ox+(i+.5f)*cell,z=oz+(j+.5f)*cell;if(SpatialCity.RingAt(x,z,out _,out _,out _)<44-cell*.71f)continue;
+                if(OuterOwns(x,z))continue;
                 if(NearHill(x,z,cell)){FineHill(on,ox+i*cell,oz+j*cell,cell,(u,w)=>NearHill(u,w,cell));continue;}
                 on(HillCover(x,z),x,z).Smooth(at[i,j],at[i,j+1],at[i+1,j+1],at[i+1,j],up[i,j],up[i,j+1],up[i+1,j+1],up[i+1,j]);
             }

@@ -168,6 +168,7 @@ namespace VectorLab.Research
                 for(int i=14;i<points.Length-9;i+=2)way.Add(new TrafficVector(points[i].X,points[i].Z));
                 int top=b.Node(end.X,end.Z,IntersectionControl.None);b.Loop(top,30,new TrafficVector(SpatialCityHill.PeakX,SpatialCityHill.PeakZ));b.Connect(gate,top,8.3,1,0,0,SpatialCityHill.Lane,way.ToArray());
             }
+            OuterRoads(b);
             return b.Build();
         }
         // As many as the town needs when no number is given.

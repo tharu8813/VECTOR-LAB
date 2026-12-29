@@ -1972,6 +1972,10 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.WallStucco,"SeoulStucco",stone,new Color(.60f,.58f,.54f));Add(SpatialCityScenery.Part.WallPlaster,"SeoulPlaster",stone,new Color(.86f,.85f,.83f));Add(SpatialCityScenery.Part.WallGranite,"SeoulGranite",stone,new Color(.86f,.86f,.86f));
             // The same walls in other colours.
             Add(SpatialCityScenery.Part.WallDarkBrick,"SeoulRedBrick",stone,new Color(.84f,.77f,.75f));Add(SpatialCityScenery.Part.WallBrownTile,"SeoulLongTile",stone,new Color(.62f,.46f,.36f));Add(SpatialCityScenery.Part.WallWhiteTile,"SeoulSquareTile",stone,new Color(.70f,.71f,.70f));
+            // The land outside.
+            Add(SpatialCityScenery.Part.Crop,"Grass",new Color(.24f,.42f,.12f),new Color(.86f,1.22f,.62f));Add(SpatialCityScenery.Part.Ripe,"Grass",new Color(.55f,.46f,.17f),new Color(2.3f,1.62f,.72f));Add(SpatialCityScenery.Part.Sea,null,new Color(.028f,.062f,.072f),null,.90f);
+            Add(SpatialCityScenery.Part.White,null,new Color(.78f,.79f,.80f),null,.55f);Add(SpatialCityScenery.Part.Orange,"Paint",new Color(.80f,.27f,.05f),new Color(.88f,.30f,.06f));Add(SpatialCityScenery.Part.Cladding,"Cladding",new Color(.66f,.67f,.68f),new Color(.80f,.81f,.82f));
+            Add(SpatialCityScenery.Part.Blue,null,new Color(.05f,.16f,.42f),null,.4f);Add(SpatialCityScenery.Part.Clump,"LeafClump",new Color(.17f,.34f,.14f));
             var pane=Resources.Load<Shader>("VectorLabShopGlass");var panes=pane!=null&&pane.isSupported?new Material(pane){name="Town ShopGlass"}:null;
             if(panes!=null){mapMaterials.Add(panes);look.Add(SpatialCityScenery.Part.ShopGlass,panes);}
             var owned=new System.Collections.Generic.List<(Renderer Drawn,SpatialCityScenery.Piece Piece)>();

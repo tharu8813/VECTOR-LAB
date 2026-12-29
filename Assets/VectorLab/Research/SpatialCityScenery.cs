@@ -33,7 +33,9 @@ namespace VectorLab.Research
             // Earth round the trees.
             Soil,
             // Red paint on the wood of the palace, and boards with the names of the great places.
-            Lacquer, CitySign }
+            Lacquer, CitySign,
+            // The land outside: young and ripe rice, the sea, white and orange paint, sheets of steel, blue, bunches of leaves.
+            Crop, Ripe, Sea, White, Orange, Cladding, Blue, Clump }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -193,7 +195,7 @@ namespace VectorLab.Research
             foreach(var c in SpatialCity.Crossings)if(c.Signalled)Signals(c);
             Nest();CloseFronts();
             foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,h.Foot,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));
-            Machines();PutOutside();Clutter();Rebuild();Volatile.Write(ref buildings,houses);
+            Machines();PutOutside();Clutter();Rebuild();OuterThings();Volatile.Write(ref buildings,houses);
         }
         // What stands on something wider begins a storey below its roof; inside the lower house are the rooms of the shops.
         private static void Nest()
@@ -345,10 +347,12 @@ namespace VectorLab.Research
             public Part Part;public SpatialDrivingRoadPreset.SurfaceMesh Mesh;public bool Far;public List<Share> Shares;
             // Small things are not worth drawing from further away than this from the middle of their tile.
             public float Reach;public Vector3 Center;
+            // Belongs to the land outside.
+            public bool Outer;
             // Metres to which its shadow is drawn: far away only the bodies of the houses throw one.
             public float Cast=>Part==Part.Leaves||Part==Part.Bark?220:Part==Part.Shop||Part==Part.Panel?150:float.IsPositiveInfinity(Reach)?Reach:110;
             public bool House=>Part>=Part.Office&&Part<=Part.Wall||Part>=Part.OfficeTwo&&Part<=Part.ApartmentTwo||Part>=Part.WallLongTile&&Part<=Part.WallWhiteTile;
-            public bool Flat=>Far&&!House||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite&&Part<Part.WallLongTile||Part==Part.Sand||Part==Part.Water||Part==Part.Soil;
+            public bool Flat=>Far&&!House||Part==Part.Crop||Part==Part.Ripe||Part==Part.Sea||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite&&Part<Part.WallLongTile||Part==Part.Sand||Part==Part.Water||Part==Part.Soil;
         }
         private const float Tile=120;
         // A tile full of leaves or shop fronts is cut in four, and again in four, so that the camera and each shadow
@@ -414,7 +418,7 @@ namespace VectorLab.Research
                 for(int k=from;k<list.Count;k++)foreach(var v in list[k].Mesh.Vertices){lo=new Vector3(Math.Min(lo.x,v.x),0,Math.Min(lo.z,v.z));hi=new Vector3(Math.Max(hi.x,v.x),0,Math.Max(hi.z,v.z));}
                 for(int k=from;k<list.Count;k++){var p=list[k];p.Part=part;p.Far=far;p.Center=(lo+hi)*.5f;p.Reach=far?float.PositiveInfinity:ReachOf(part);}
             }
-            return list;
+            list.AddRange(CreateOuter());return list;
             void Gather(MapBuilder[] cells,int u,int v,int wide)
             {
                 int triangles=0;for(int j=v;j<v+wide;j++)for(int i=u;i<u+wide;i++)triangles+=cells[i+Cuts*j]?.Triangles??0;

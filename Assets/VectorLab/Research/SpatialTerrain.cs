@@ -154,6 +154,7 @@ namespace VectorLab.Research
         {
             if(Hills)return SpatialMeadow.Grip(x,z);
             if(Racing)return Circuit.Grip(x,z);
+            if(City&&OuterLand.Beyond(x,z))return OuterLand.Grip(x,z);
             if(paved.Length==0)return 1;
             foreach(var area in paved)if(area.Contains(x,z))return 1;
             return offGrip;

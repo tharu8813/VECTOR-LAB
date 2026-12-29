@@ -9,7 +9,7 @@ namespace VectorLab.Research
     public static partial class SpatialCityScenery
     {
         // Within so many metres of the kerb of that road or of the place.
-        private static bool NearHill(double x,double z,double room)=>SpatialCityHill.Around(x,z)&&SpatialCityPeak.Paved(x,z)+SpatialCityHill.Verge<room;
+        private static bool NearHill(double x,double z,double room)=>OuterLand.NearRoad(x,z,room)||SpatialCityHill.Around(x,z)&&SpatialCityPeak.Paved(x,z)+SpatialCityHill.Verge<room;
         // A square of the slope in small pieces, sunk a little where the road covers it.
         private static void FineHill(Func<Part,float,float,MapBuilder> on,float x0,float z0,float size,Func<float,float,bool> fine)
         {
