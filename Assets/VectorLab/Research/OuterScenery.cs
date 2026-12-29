@@ -98,6 +98,9 @@ namespace VectorLab.Research
             // The land in strips side by side.
             int i0=(int)Math.Floor(OuterLand.West/LandTile),i1=(int)Math.Ceiling(OuterLand.East/LandTile);var strips=new OuterBuild[i1-i0];Parallel.For(0,strips.Length,k=>{var b=strips[k]=new OuterBuild();Land(b,i0+k);});
             readyOuter.Clear();Course(readyOuter);
+            // Faces of all materials that lie in one plane, as in the city.
+            if(Layered){var every=new List<MapBuilder>();foreach(var b in all.Made.Values)if(b.Corners>0)every.Add(b);foreach(var s in strips)foreach(var b in s.Made.Values)if(b.Corners>0)every.Add(b);MapBuilder.Settle(every);
+                var sets=new List<FaceLayers.Set>();foreach(var p in readyOuter)sets.Add(new FaceLayers.Set(new List<Vector3>(p.Mesh.Vertices),new List<Vector3>(p.Mesh.Normals),new List<int>(p.Mesh.High)));FaceLayers.Settle(sets);for(int i=0;i<sets.Count;i++)sets[i].Points.CopyTo(readyOuter[i].Mesh.Vertices);}
             void Take(OuterBuild from,float tile)
             {
                 foreach(var pair in from.Made)
@@ -129,6 +132,8 @@ namespace VectorLab.Research
         private static double SoilAt(double x,double z)
         {
             bool bridge=OuterLand.Find(x,z,out var w,out double s,out _)&&w.OnBridge(s);double y=bridge?OuterLand.Ground(x,z):OuterLand.Rise(x,z);if(bridge)return y;
+            // A hair below the lawn of the city where both meet.
+            if(Math.Abs(z-OuterLand.GateZ)<90&&Math.Max(x-OuterLand.RingEast,OuterLand.RingWest-x)<46)y-=.008*(1-OuterLand.Smooth((Math.Max(x-OuterLand.RingEast,OuterLand.RingWest-x)-30)/14));
             // Below everything that is paved it dips away, so that it never shows through.
             double d=OuterLand.Edge(x,z,out _,out _);if(d<0)y-=Math.Min(.4,.05+.12*-d);
             if(OuterLand.OnCircuit(x,z)){OuterLand.ToCircuit(x,z,out double lx,out double lz);if(Circuit.InPit(lx,lz)||Circuit.Nearest(lx,lz,out var at)&&Math.Abs(at.Side)<10)y-=.14;}
@@ -137,10 +142,16 @@ namespace VectorLab.Research
         // The verge of the ring belongs to the city.
         private const double RingVerge=11.8;
         private static bool AtRing(double x,double z,double size)=>x-size*.5<OuterLand.RingEast+RingVerge&&x+size*.5>OuterLand.RingEast||x+size*.5>OuterLand.RingWest-RingVerge&&x-size*.5<OuterLand.RingWest;
-        private static bool Finer(double x,double z,double size)
+        private static bool Finer(double x,double z,double size,int kind)
         {
             if(size<=2.3)return false;if(AtRing(x,z,size))return true;bool bridge=OuterLand.Find(x,z,out var w,out double s,out _)&&w.OnBridge(s);double d=OuterLand.Edge(x,z,out _,out _);if(!bridge&&Math.Abs(d)<size*.72+1.5)return true;
             if(size>4.6&&OuterLand.OnCircuit(x,z)){OuterLand.ToCircuit(x,z,out double lx,out double lz);if(Circuit.Nearest(lx,lz,out var at)&&Math.Abs(at.Side)<20+size*.7)return true;}
+            // The edges of fields and of woods, the shore and the rim of the reservoir are round.
+            if(size>4.6&&!bridge)
+            {
+                if(kind>0&&Math.Abs(d-6)<size*.72)return true;double h=size*.5;if(size>9.1||x<-1100){var one=Cover(x-h,z-h,d,kind);if(Cover(x+h,z-h,d,kind)!=one||Cover(x-h,z+h,d,kind)!=one||Cover(x+h,z+h,d,kind)!=one)return true;}
+                if(Math.Abs(Math.Sqrt((x-OuterLand.PondX)*(x-OuterLand.PondX)+(z-OuterLand.PondZ)*(z-OuterLand.PondZ))-OuterLand.PondR-2)<size*.72)return true;
+            }
             // Where the hills bend.
             if(size>9.1&&(x>2400||x<-760&&x>-1300)&&!bridge)            {
                 double h=size*.5,a=OuterLand.Rise(x-h,z-h),b=OuterLand.Rise(x+h,z-h),c=OuterLand.Rise(x-h,z+h),e=OuterLand.Rise(x+h,z+h);
@@ -163,7 +174,7 @@ namespace VectorLab.Research
                 c=(new Vector3((float)x,(float)y,(float)z),new Vector3((float)(-ax/6),1,(float)(-az/6)).normalized);known.Add(key,c);return c;
             }
             bool Split(double x0,double z0,double size)
-            {var key=((int)Math.Round((x0-ox)*8),(int)Math.Round((z0-oz)*8),(int)Math.Round(size*8));if(!splits.TryGetValue(key,out bool b))splits.Add(key,b=Finer(x0+size*.5,z0+size*.5,size));return b;}
+            {var key=((int)Math.Round((x0-ox)*8),(int)Math.Round((z0-oz)*8),(int)Math.Round(size*8));if(!splits.TryGetValue(key,out bool b))splits.Add(key,b=Finer(x0+size*.5,z0+size*.5,size,FieldNear(x0+size*.5,z0+size*.5)));return b;}
             for(int i=c0;i<c1;i++)for(int j=From(OuterLand.South,oz);j<=From(OuterLand.North,oz);j++)
             {
                 float x=ox+i*LandCell,z=oz+j*LandCell,mx=x+LandCell*.5f,mz=z+LandCell*.5f;if(mx<OuterLand.West||mx>OuterLand.East)continue;
@@ -178,12 +189,14 @@ namespace VectorLab.Research
                 if(Split(x0,z0,size)){double h=size*.5;Lay(x0,z0,h,kind,true);Lay(x0+h,z0,h,kind,true);Lay(x0,z0+h,h,kind,true);Lay(x0+h,z0+h,h,kind,true);return;}
                 if(AtRing(mx,mz,size))return;bool bridge=OuterLand.Find(mx,mz,out var w,out double s,out _)&&w.OnBridge(s);double d=OuterLand.Edge(mx,mz,out _,out _);if(!bridge&&d<-size*.75)return;
                 var a=Corner(x0,z0);var b=Corner(x0,z0+size);var c=Corner(x0+size,z0+size);var e=Corner(x0+size,z0);var part=Cover(mx,mz,d,kind);on.On(part,See.Always,(float)mx,(float)mz,LandTile).Smooth(a.At,b.At,c.At,e.At,a.Up,b.Up,c.Up,e.Up);
-                if(!below)return;
+
                 // Beside a larger square the edge gets a hem that hangs down.
                 double big=size*2,px=ox+Math.Floor((x0-ox)/big+1e-6)*big,pz=oz+Math.Floor((z0-oz)/big+1e-6)*big;bool west=x0-px<.1,south=z0-pz<.1;
-                void Hem(Vector3 u,Vector3 v,Vector3 way){var down=Vector3.up*-.5f;on.On(part,See.Always,(float)mx,(float)mz,LandTile).Quad(u,v,v+down,u+down,way);}
-                if(west?!Split(px-big,pz,big):!Split(px+big,pz,big)){if(west)Hem(a.At,b.At,Vector3.left);else Hem(e.At,c.At,Vector3.right);}
-                if(south?!Split(px,pz-big,big):!Split(px,pz+big,big)){if(south)Hem(a.At,e.At,Vector3.back);else Hem(b.At,c.At,Vector3.forward);}
+                bool Differs(int i,int j)=>size>2.3&&Split(x0+i*size,z0+j*size,size)||below&&(i<0?west:i>0?!west:j<0?south:!south)&&!Split(px+i*big,pz+j*big,big);
+                // Lit like the ground above it, so that one does not see it.
+                void Hem((Vector3 At,Vector3 Up) u,(Vector3 At,Vector3 Up) v,Vector3 way)
+                {var down=Vector3.up*-.5f;on.On(part,See.Always,(float)mx,(float)mz,LandTile).Hem(u.At,v.At,v.At+down,u.At+down,way,u.Up,v.Up);}
+                if(Differs(-1,0))Hem(a,b,Vector3.left);if(Differs(1,0))Hem(e,c,Vector3.right);if(Differs(0,-1))Hem(a,e,Vector3.back);if(Differs(0,1))Hem(b,c,Vector3.forward);
             }
         }
         // 0 no field, 1 rice, 2 ripe rice, 3 rows of vegetables, 4 glass houses.
@@ -194,6 +207,7 @@ namespace VectorLab.Research
             // Fields of a kind lie together, with a wood here and there between them.
             double wild=Math.Sin(x/173+1)*Math.Sin(z/151+2)+.5*Math.Sin((x-z)/97);if(wild<-.55)return 0;int q=Math.Abs((i/2)*7919^(j/3)*104729)%20;return q<11?1:q<15?2:q<18?3:4;
         }
+        internal static int FieldNear(double x,double z){HillGrid(out float ox,out float oz,out _,out _);int i=(int)Math.Floor((x-ox)/LandCell),j=(int)Math.Floor((z-oz)/LandCell);return FieldAt(i,j,ox+(i+.5)*LandCell,oz+(j+.5)*LandCell);}
         private static Part Cover(double x,double z,double edge,int kind)
         {
             if(x<-1100)
@@ -201,7 +215,7 @@ namespace VectorLab.Research
                 double y=OuterLand.Ground(x,z);if(OuterLand.IslandEdge(x,z)<20)return y<-.6?Part.Sand:Part.Grass;return y<.12?Part.Sand:y>7?Part.Forest:Part.Grass;
             }
             if(kind>0&&edge>6)return kind==1?Part.Crop:kind==2?Part.Ripe:kind==3?Part.Soil:Part.Grass;
-            double d=Math.Sqrt((x-OuterLand.PondX)*(x-OuterLand.PondX)+(z-OuterLand.PondZ)*(z-OuterLand.PondZ));if(d<OuterLand.PondR+6)return Part.Soil;
+            double d=Math.Sqrt((x-OuterLand.PondX)*(x-OuterLand.PondX)+(z-OuterLand.PondZ)*(z-OuterLand.PondZ));if(d<OuterLand.PondR+2)return Part.Soil;
             double high=OuterLand.Ground(x,z);return high>13&&!OuterLand.OnCircuit(x,z)?Part.Forest:Part.Grass;
         }
         // The banks between the fields, and what grows on them.
@@ -309,7 +323,7 @@ namespace VectorLab.Research
         private static void Paving(OuterBuild on,OuterLand.Pad p)
         {
             // In squares of the tiles; the round corners are cut in slices.
-            float x0=(float)p.X0,x1=(float)p.X1,z0=(float)p.Z0,z1=(float)p.Z1,r=(float)p.Round;var part=p.Name=="Runway"||p.Name=="FarRunway"||p.Name=="Taxiway"||p.Name=="Apron"&&false?Part.Road:p.Name=="Apron"||p.Name=="Forecourt"?Part.Yard:Part.Road;float up=p.Sloped?Asphalt+.004f:Asphalt+.002f;
+            float x0=(float)p.X0,x1=(float)p.X1,z0=(float)p.Z0,z1=(float)p.Z1,r=(float)p.Round;var part=p.Name=="Runway"||p.Name=="FarRunway"||p.Name=="Taxiway"||p.Name=="Apron"&&false?Part.Road:p.Walk?Part.Pavement:p.Name=="Apron"?Part.Yard:Part.Road;float up=p.Sloped?Asphalt+.004f:Asphalt+.002f;
             Vector3 P(float x,float z)=>new Vector3(x,(p.Sloped?(float)OuterLand.Rise(x,z):Lift0)+up,z);float step=p.Sloped?6:OuterTile;
             void Fill(float a0,float a1,float b0,float b1)
             {
@@ -428,6 +442,9 @@ namespace VectorLab.Research
         private static void Course(List<Piece> list)
         {
             list.AddRange(readyRamps);readyRamps.Clear();float cx=(float)OuterLand.CircuitX,cz=(float)OuterLand.CircuitZ;
+            // Its boards at the side of the course.
+            var signs=CourseSigns.Racing();Part[] looks={Part.Metal,Part.LineYellow,Part.Dark,Part.White,Part.Forest,Part.Red};
+            foreach(CourseSigns.Part part in Enum.GetValues(typeof(CourseSigns.Part)))Moved(list,signs.CreateMesh(part),looks[(int)part],v=>new Vector3(cx-v.x,v.y+Lift0,cz-v.z),n=>new Vector3(-n.x,n.y,-n.z),See.Middle,keep:v=>!Cleared(v.x,v.z));
             foreach(var p in CircuitScenery.CreateMeshes())
             {
                 if(p.Part==CircuitScenery.Part.Grass)continue;Part part;See see=See.Middle;
@@ -435,7 +452,7 @@ namespace VectorLab.Research
                 {
                     case CircuitScenery.Part.Verge:part=Part.Grass;break;case CircuitScenery.Part.Road:part=Part.Road;see=See.Wide;break;case CircuitScenery.Part.Gravel:part=Part.Sand;break;case CircuitScenery.Part.White:part=Part.LineWhite;break;case CircuitScenery.Part.Red:part=Part.Red;break;
                     case CircuitScenery.Part.Yellow:part=Part.LineYellow;break;case CircuitScenery.Part.Black:case CircuitScenery.Part.Tyre:part=Part.Dark;break;case CircuitScenery.Part.Concrete:part=Part.Curb;see=See.Wide;break;case CircuitScenery.Part.Cladding:part=Part.Cladding;see=See.Wide;break;case CircuitScenery.Part.Roof:part=Part.RoofTile;see=See.Wide;break;
-                    case CircuitScenery.Part.Glass:part=Part.TowerGlazing;break;case CircuitScenery.Part.Steel:part=Part.Metal;break;case CircuitScenery.Part.Blue:part=Part.Blue;break;case CircuitScenery.Part.Lamp:part=Part.Lamp;break;case CircuitScenery.Part.Trunk:part=Part.Bark;see=See.Near;break;default:part=Part.Clump;break;
+                    case CircuitScenery.Part.Glass:part=Part.LitGlass;break;case CircuitScenery.Part.Steel:part=Part.Metal;break;case CircuitScenery.Part.Blue:part=Part.Blue;break;case CircuitScenery.Part.Lamp:part=Part.Lamp;break;case CircuitScenery.Part.Trunk:part=Part.Bark;see=See.Near;break;default:part=Part.Clump;break;
                 }
                 bool tree=p.Part==CircuitScenery.Part.Trunk||p.Part==CircuitScenery.Part.Leaves,verge=p.Part==CircuitScenery.Part.Verge;
                 Moved(list,p.Mesh,part,v=>new Vector3(cx-v.x,v.y+Lift0,cz-v.z),n=>new Vector3(-n.x,n.y,-n.z),see,p.Flat,tree?v=>!Cleared(v.x,v.z)&&OuterLand.Edge(v.x,v.z,out _,out _)>3.5:verge?v=>OuterLand.Edge(v.x,v.z,out _,out _)>.05:(Func<Vector3,bool>)null);

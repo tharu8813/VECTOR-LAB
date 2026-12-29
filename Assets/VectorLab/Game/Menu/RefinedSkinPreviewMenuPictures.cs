@@ -32,7 +32,7 @@ namespace VectorLab.Research
                 var p=line.Split(new[]{' ','\t'},StringSplitOptions.RemoveEmptyEntries);if(p.Length!=13||p[0][0]=='#')continue;
                 float N(int i)=>float.Parse(p[i],CultureInfo.InvariantCulture);
                 gameSettings.LastMap=p[1];gameSettings.LastCar=p[2];gameSettings.LastTime=p[3];gameSettings.LastWeather=p[4];
-                if(MapName(spatialMap)!=p[1]||carName!=p[2]){ChangeSceneBehindMenu();while(BuildingScene)yield return null;}
+                if(PlaceNow!=p[1]||carName!=p[2]){ChangeSceneBehindMenu();while(BuildingScene)yield return null;}
                 FollowMenuSky();menuShoot=(new Vector3(N(6),N(7),N(8)),new Vector3(N(9),N(10),N(11)),N(12),p[5]=="W");
                 // Shadows, exposure and reflections settle.
                 for(int i=0;i<90;i++)yield return null;

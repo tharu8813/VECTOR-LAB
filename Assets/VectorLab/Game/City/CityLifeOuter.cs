@@ -7,6 +7,15 @@ namespace VectorLab.Research
     // The roads outside of the city as lanes.
     public sealed partial class CityLife
     {
+        // Cars that stand before the airport, at the circuit and at the proving ground.
+        private void LayOuterCars(int seed)
+        {
+            if(!OuterLand.Here)return;var dice=new TrafficRandom(seed+1700);foreach(var bay in SpatialCityScenery.OuterBays())
+            {
+                if(dice.Next()>.5)continue;double t=dice.Next();var kind=t<.42?Kind.Saloon:t<.86?Kind.Sedan:Kind.Van;var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.25,.25);
+                var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.02,.02),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
+            }
+        }
         private static void OuterRoads(RoadNetworkBuilder b)
         {
             if(!OuterLand.Here)return;var of=new int[OuterLand.Nodes.Count];

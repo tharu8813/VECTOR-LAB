@@ -73,7 +73,7 @@ namespace VectorLab.Research
             }
             // As if they had been under way for a while.
             foreach(var run in BusRuns)for(int k=5+rides.Index(7);k>0;k--){var p=Idle_();if(p!=null)Sits_(p,run);}
-            foreach(var stop in BusStops.All)for(int k=rides.Index(4);k>0;k--){var p=Idle_();if(p!=null)Waits_(p,stop);}
+            foreach(var stop in BusStops.All)if(!stop.Outer)for(int k=rides.Index(4);k>0;k--){var p=Idle_();if(p!=null)Waits_(p,stop);}
         }
         // Somebody the player cannot see who has nothing in mind.
         private Person Idle_()
@@ -82,11 +82,13 @@ namespace VectorLab.Research
         }
         private void Ticket(Person p,BusStops.Stop stop,int line)
         {
-            Unplan(p);var l=BusStops.Lines[line];int n=l.Stops.Count,from=l.Index(stop);p.Trip=new BusTrip{Line=line,From=from,To=(from+2+rides.Index(Math.Max(1,n/2)))%n,Stop=stop,Since=World.Time,Asks=rides.Range(85,150)};p.Cab=BusRuns[line*2].Car;
+            Unplan(p);var l=BusStops.Lines[line];int n=l.Stops.Count,from=l.Index(stop);p.Trip=new BusTrip{Line=line,From=from,To=InTown(l,(from+2+rides.Index(Math.Max(1,n/2)))%n),Stop=stop,Since=World.Time,Asks=rides.Range(85,150)};p.Cab=BusRuns[line*2].Car;
         }
+        // Out in the country only the player gets on and off.
+        private static int InTown(BusStops.Line l,int stop){for(int k=0;k<l.Stops.Count&&l.Stops[stop].Outer;k++)stop=(stop+1)%l.Stops.Count;return stop;}
         private void Sits_(Person p,BusRun run)
         {
-            if(run.Free<=1)return;int n=run.Line.Stops.Count,from=(run.Next+n-1)%n;Ticket(p,run.Line.Stops[from],run.Line.Id);var t=p.Trip;t.To=(run.Next+rides.Index(n-2))%n;t.Now=BusTrip.Part.Rides;t.Run=run;Takes(t,p,run);
+            if(run.Free<=1)return;int n=run.Line.Stops.Count,from=(run.Next+n-1)%n;Ticket(p,run.Line.Stops[from],run.Line.Id);var t=p.Trip;t.To=InTown(run.Line,(run.Next+rides.Index(n-2))%n);t.Now=BusTrip.Part.Rides;t.Run=run;Takes(t,p,run);
             var (x,z)=Placed(t);t.X=t.XBefore=x;t.Z=t.ZBefore=z;t.Seat=t.SeatBefore=t.Place>=0?1:0;t.Heading=t.HeadingBefore=t.Place>=0?Math.PI/2:-Math.PI*.1;Within_(p,run);
         }
         private void Waits_(Person p,BusStops.Stop stop)
@@ -116,7 +118,7 @@ namespace VectorLab.Research
         private bool ToBus(Person p,bool corner)
         {
             if(BusRuns.Count==0||p.With!=null||p.Tours||p.Within||p.Friend!=null||p.Mate!=null||p.Ride!=null||p.Trip!=null||p.Cab!=null||p.Bike!=null||p.Runner||p.Hurt!=null||p.Load==Load.Box)return false;BusStops.Stop best=null;double least=330;
-            foreach(var s in BusStops.All){if((s.Kerb-p.Position).SquareLength>260*260)continue;int there=0;foreach(var q in held[s.Id])if(q!=null)there++;if(there>=held[s.Id].Length-1)continue;double d=Far_(p,WayTo(s),corner)*rides.Range(.8,1.2);if(d<least){least=d;best=s;}}
+            foreach(var s in BusStops.All){if(s.Outer||(s.Kerb-p.Position).SquareLength>260*260)continue;int there=0;foreach(var q in held[s.Id])if(q!=null)there++;if(there>=held[s.Id].Length-1)continue;double d=Far_(p,WayTo(s),corner)*rides.Range(.8,1.2);if(d<least){least=d;best=s;}}
             if(best==null)return false;var f=WayTo(best);Ticket(p,best,best.Lines[rides.Index(best.Lines.Count)]);if(Leads(p,f,corner))return true;p.Path.Clear();Drop_(p);return false;
         }
         private Field WayTo(BusStops.Stop s)=>stopWays[s.Id]??=Lay(s.Middle,s.Block,s.Side);
@@ -343,7 +345,7 @@ namespace VectorLab.Research
             which=null;double best=double.PositiveInfinity;foreach(var r in BusRuns)
             {
                 if(r.Line!=line||r.Car.Loose)continue;if(r.Next==stop&&r.Standing){which=r;return r.Shuts?1e9:-1;}
-                double near=(r.Car.Body.Position-r.Stop.Kerb).Length,far=r.Next==stop?near:near+line.Between(r.Next,stop);if(r.Next==stop&&r.Standing)far=0;double t=far/BusPace;if(t<best){best=t;which=r;}
+                double near=(r.Car.Body.Position-r.Stop.Kerb).Length,far=r.Next==stop?near:near+line.Between(r.Next,stop);if(r.Next==stop&&r.Standing)far=0;double t=far/line.Pace;if(t<best){best=t;which=r;}
             }
             return best;
         }

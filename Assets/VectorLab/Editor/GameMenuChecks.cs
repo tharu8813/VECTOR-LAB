@@ -160,7 +160,7 @@ namespace VectorLab
             public GameMenu Menu;
             public bool Resumable=true;
             public IReadOnlyList<string> Cars=>new[]{"Gourami","Sedan"};
-            public IReadOnlyList<string> Maps=>new[]{"Pad","CrashArea","Runway","Meadow","City","Circuit","Seoul"};
+            public IReadOnlyList<string> Maps=>new[]{"Seoul","Meadow","Circuit","CrashArea","Runway"};
             public IReadOnlyList<string> Weathers=>Enum.GetNames(typeof(Weather));
             public IReadOnlyList<string> Times=>new[]{"Day","Evening","Night"};
             public IReadOnlyList<(int Width,int Height)> Resolutions=>new[]{(1280,720),(1920,1080)};
@@ -241,8 +241,9 @@ namespace VectorLab
             menu.Cancel();Require(menu.Page==MenuPage.Main&&menu.Rows[menu.Focus].Id=="Car"&&GameMenu.Known(host.Cars,s.LastCar)==first,"Back without a choice");
             menu.Submit();menu.Walk(1,0);host.Calls.Clear();menu.Submit();Require(s.LastCar=="Sedan"&&menu.Page==MenuPage.Main&&menu.Rows[menu.Focus].Id=="Car"&&host.Calls.Contains("changed"),"A car is chosen");
             Go(menu,"Map");menu.Adjust(1);Require(menu.Page==MenuPage.Maps&&menu.Rows[menu.Focus].Id=="Map."+place&&menu.Note!="","Maps, by the way to the right");
-            // Seven maps in two columns: the last line has one.
-            menu.Walk(0,1);Require(menu.Focus==2,"One line down");menu.Walk(1,0);menu.Walk(0,1);menu.Walk(0,1);Require(menu.Focus==6,"The short last line");menu.Walk(0,1);Require(menu.Focus==0,"And round");menu.Walk(0,-1);Require(menu.Focus==6,"Up again");
+            // Five places in two columns: the last line has one.
+            menu.Walk(0,1);Require(menu.Focus==2,"One line down");menu.Walk(1,0);menu.Walk(0,1);Require(menu.Focus==4,"The short last line");menu.Walk(0,1);Require(menu.Focus==0,"And round");menu.Walk(0,-1);Require(menu.Focus==4,"Up again");
+            Require(GameMenu.Known(host.Maps,"Pad")=="CrashArea"&&GameMenu.Known(host.Maps,"Runway")=="Runway"&&GameMenu.Known(host.Maps,"City")=="Seoul","Names from older files");
             while(menu.Rows[menu.Focus].Id!="Map.Runway")menu.Walk(-1,0);Require(GameMenu.Known(host.Maps,s.LastMap)==place,"Still the old map");menu.Submit();Require(s.LastMap=="Runway"&&menu.Page==MenuPage.Main&&menu.Rows[menu.Focus].Id=="Map","A map is chosen");
             Go(menu,"Time");menu.Adjust(1);Require(s.LastTime=="Evening","Time of day");
             Go(menu,"Weather");menu.Adjust(1);Require(s.LastWeather=="Rain","Rain");menu.Adjust(1);Require(s.LastWeather=="Changing","Changing");menu.Adjust(1);Require(s.LastWeather=="Clear","Clear again");
@@ -445,7 +446,7 @@ namespace VectorLab
                 }
             }
             // Every car and every map of the menu can be looked at (tools/MenuPictures).
-            var pictured=new List<string>();foreach(string car in CarCatalog.Names)pictured.Add("Car."+car);foreach(string map in new[]{"Seoul","Pad","CrashArea","Runway","Meadow","Circuit"})pictured.Add("Map."+map);
+            var pictured=new List<string>();foreach(string car in CarCatalog.Names)pictured.Add("Car."+car);foreach(string map in new[]{"Seoul","CrashArea","Runway","Meadow","Circuit"})pictured.Add("Map."+map);
             foreach(string id in pictured)Require(System.IO.File.Exists("Assets/VectorLab/Game/Menu/Resources/MenuPictures/"+id+".bytes"),"Picture of "+id);
             foreach(string map in new Host().Maps)Require(MenuText.Has("Map."+map)&&MenuText.About(map,true)!="","Map text "+map);
             foreach(string car in new Host().Cars)foreach(bool korean in new[]{true,false})Require(MenuText.Has("Car."+car)&&MenuText.About(car,korean)!="","Car text "+car);

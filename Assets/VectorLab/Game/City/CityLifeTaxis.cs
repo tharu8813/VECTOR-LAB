@@ -38,7 +38,9 @@ namespace VectorLab.Research
         public static TrafficVector Rear(Car car){var s=TownFleet.Seat(car.Model);return At(car,-CarBoarding.Beside.x-s.x,CarBoarding.Beside.z+s.z+RearSeat);}
         private void LayRank(TrafficRandom dice)
         {
-            foreach(var l in World.Network.Lanes)if(l.Loops)loop=l.Id;if(loop<0)return;var round=World.Network.Lanes[loop];var places=SpatialCityPeak.Rank();rankAt=new double[rank.Length];
+            // The one before the tower: there are others outside of the city.
+            var places=SpatialCityPeak.Rank();double near=60;foreach(var l in World.Network.Lanes)if(l.Loops){var p=new TrafficVector(places[0].X,places[0].Z);double far=(l.PointAt(l.Project(p,out _))-p).Length;if(far<near){near=far;loop=l.Id;}}
+            if(loop<0)return;var round=World.Network.Lanes[loop];rankAt=new double[rank.Length];
             for(int i=0;i<rank.Length;i++){rankAt[i]=round.Project(new TrafficVector(places[i].X,places[i].Z),out double lateral);rankOut+=lateral/rank.Length;}
             int start=round.Successors[0];for(int i=0;i<3;i++)
             {

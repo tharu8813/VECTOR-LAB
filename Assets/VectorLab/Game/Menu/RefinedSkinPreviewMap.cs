@@ -33,7 +33,7 @@ namespace VectorLab.Research
             // Its picture is painted beside the game and asks the same streets.
             if(townPaint!=null){try{townPaint.Wait();}catch(AggregateException){}townPaint=null;}
             if(townMap!=null)Destroy(townMap);townMap=null;guide?.Stop();guide=null;guideLife=null;guideWish=null;townBins=null;placeNear=placeUsed=null;
-            SpatialCity.Use(plan);
+            ForgetWorldMap();SpatialCity.Use(plan);
         }
         private void UpdateGuide(float dt)
         {
@@ -48,7 +48,7 @@ namespace VectorLab.Research
                     townMap.LoadRawTextureData(townPaint.Result);townMap.Apply(false,true);townPaint=null;
                 }
             }
-            if(guideLife!=cityLife)
+            ReadyWorldMap();if(guideLife!=cityLife)
             {
                 // A new car or map: the way goes on from where it stands now.
                 bool on=Guiding;var goal=guide!=null?guide.Goal:default;guideLife=cityLife;guide=new TownGuide(cityLife.World.Network){Ways=new FootWays(cityLife){MetroTime=()=>MetroNow},Transit=GuideTransit};if(on)GuideTo(goal);
@@ -76,7 +76,7 @@ namespace VectorLab.Research
         }
         private void ReleaseMap()
         {
-            foreach(var item in new UnityEngine.Object[]{townMap,mapArrow,mapPicture,movePicture})if(item!=null)Destroy(item);
+            foreach(var item in new UnityEngine.Object[]{townMap,mapArrow,mapPicture,movePicture})if(item!=null)Destroy(item);ForgetWorldMap();
             townMap=mapArrow=null;mapPicture=movePicture=null;
         }
 
@@ -168,7 +168,7 @@ namespace VectorLab.Research
         }
         private static List<string> TownIds()
         {
-            var ids=new List<string>{"Car","Tower","Terminal","CityHall","Square","Palace","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");foreach(var d in SpatialCityVenues.Designs)if(d.Sort!=SpatialCityVenues.Sort.Cafe&&d.Sort!=SpatialCityVenues.Sort.Books)ids.Add(d.Sort.ToString());return ids;
+            var ids=new List<string>{"Car","Tower","Terminal","CityHall","Square","Palace","Airport","Circuit","Proving","Village","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");foreach(var d in SpatialCityVenues.Designs)if(d.Sort!=SpatialCityVenues.Sort.Cafe&&d.Sort!=SpatialCityVenues.Sort.Books)ids.Add(d.Sort.ToString());return ids;
         }
         // For the menu: every kind of place with the way to the nearest one.
         public bool HasTown=>CityActive&&cityLife!=null&&CanResume;
@@ -201,14 +201,14 @@ namespace VectorLab.Research
         {
             if(mapArrow==null)mapArrow=PaintArrow();
             float px=menuScale/metres;var middle=new Vector2(x+wide*.5f,y+tall*.5f)*menuScale;var right=new Vector2(up.y,-up.x);
-            float reach=new Vector2(wide,tall).magnitude*.5f*metres+4;float across=(float)(TownPicture.Width/TownPicture.Metre),high=(float)(TownPicture.Height/TownPicture.Metre);
+            float reach=new Vector2(wide,tall).magnitude*.5f*metres+4;
             Vector2 At(double mx,double mz){var d=new Vector2((float)mx-centre.x,(float)mz-centre.y);return middle+new Vector2(Vector2.Dot(d,right),-Vector2.Dot(d,up))*px;}
             // Beyond the picture there is only open country.
             if(!BigOpenNow)HudFill(new Rect(x*menuScale,y*menuScale,wide*menuScale,tall*menuScale),new Color(MapLand.r,MapLand.g,MapLand.b,uiAlpha));
-            float ax=Mathf.Max(centre.x-reach,(float)TownPicture.X0),bx=Mathf.Min(centre.x+reach,(float)TownPicture.X0+across),az=Mathf.Max(centre.y-reach,(float)TownPicture.Z0),bz=Mathf.Min(centre.y+reach,(float)TownPicture.Z0+high);
+
             var matrix=GUI.matrix;GUIUtility.RotateAroundPivot(-Mathf.Atan2(up.x,up.y)*Mathf.Rad2Deg,middle);
-            if(bx>ax&&bz>az)GUI.DrawTextureWithTexCoords(new Rect(middle.x+(ax-centre.x)*px,middle.y-(bz-centre.y)*px,(bx-ax)*px,(bz-az)*px),townMap,
-                new Rect((ax-(float)TownPicture.X0)/across,(az-(float)TownPicture.Z0)/high,(bx-ax)/across,(bz-az)/high));GUI.matrix=matrix;
+            // The land around first, the finer picture of the streets over it.
+            if(worldMap!=null)LayPicture(worldMap,OuterPicture.X0,OuterPicture.Z0,OuterPicture.Metre,middle,centre,reach,px);LayPicture(townMap,TownPicture.X0,TownPicture.Z0,TownPicture.Metre,middle,centre,reach,px);GUI.matrix=matrix;PaintOuterRoads(At,centre,reach,px);
             // Under the ground the streets are only a hint of where one is.
             float deep=BigOpenNow?bigDeep:mapDeep;if(deep>0){var earth=DeepEarth;earth.a=.88f*deep*uiAlpha;HudFill(new Rect(x*menuScale,y*menuScale,wide*menuScale,tall*menuScale),earth);PaintBelow(At,middle,reach,px,metres,deep,BigOpenNow);}
             if(Guiding&&(deep<.5f||guide.Legs.Count>0))

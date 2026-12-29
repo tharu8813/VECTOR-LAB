@@ -410,7 +410,10 @@ namespace VectorLab.Research
         private readonly bool[] detached=new bool[4];
         private readonly Vector3[] detachedForward=new Vector3[4];
         private readonly SpatialWheelPose[] detachedVisualPose=new SpatialWheelPose[4];
-        public bool Breakable { get; }
+        private readonly bool guidesOn;
+        public bool Breakable { get; private set; }
+        // Hubs may tear off here, or no longer. What has begun to break stays breakable.
+        internal void MayBreak(bool on){if(on==Breakable||on&&!guidesOn)return;if(!on)for(int i=0;i<4;i++)for(int slot=0;slot<2;slot++)if(guideFailures[i,slot].Cause!=FailureCause.None)return;Breakable=on;}
         public bool ExperimentalCamberTraction { get; }
         public bool ExperimentalLoadSensitivity { get; }
         public bool ExperimentalTireRelaxation { get; }
@@ -835,7 +838,7 @@ namespace VectorLab.Research
                 throw new ArgumentOutOfRangeException(nameof(guideStiffnessScale));
             GuideStiffnessScale=guideStiffnessScale;
             guideStiffness=GuideStiffness*guideStiffnessScale;guideDamping=GuideDamping*(float)Math.Sqrt(guideStiffnessScale);
-            Breakable=breakable;
+            Breakable=breakable;guidesOn=guided;
             if(initialRoad!=null&&groundContact)throw new ArgumentException("Road spawn cannot use flat body plane");
             if(settleInitialRoad&&(initialRoad==null||!guided||initialRoad.Shape==RefinedSpatialRoad.Profile.Flat||initialRoad.Shape==RefinedSpatialRoad.Profile.Curb))
                 throw new ArgumentException("Static road settlement requires guided nonflat road spawn");

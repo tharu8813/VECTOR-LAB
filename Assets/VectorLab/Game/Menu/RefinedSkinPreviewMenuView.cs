@@ -181,7 +181,7 @@ namespace VectorLab.Research
                 float a=Entered(0);Dim(.68f);UiShade(Scaled(0,0,760,h),.70f*a);
                 string title=menu.Text(failed?"PauseFailed":outsideTrack?"PauseOutside":"Pause");var ink=failed||outsideTrack?UiCaution:UiText;
                 UiLabel(Scaled(MenuLeft+Aside(a),h*.5f-206,700,56),title,placeStyle,new Color(ink.r,ink.g,ink.b,a));
-                UiLabel(Scaled(MenuLeft+2+Aside(a),h*.5f-150,600,26),menu.Text("Map."+MapName(spatialMap))+"   ·   "+menu.Text("Time."+TimeNames[(int)TimeOfDay])+"   ·   "+menu.Text("Car."+carName),menuLabel,new Color(UiMuted.r,UiMuted.g,UiMuted.b,a));
+                UiLabel(Scaled(MenuLeft+2+Aside(a),h*.5f-150,600,26),menu.Text("Map."+PlaceNow)+"   ·   "+menu.Text("Time."+TimeNames[(int)TimeOfDay])+"   ·   "+menu.Text("Car."+carName),menuLabel,new Color(UiMuted.r,UiMuted.g,UiMuted.b,a));
                 FocusBar(MenuLeft-18,y+menu.Focus*pitch,width+18,pitch-4);
             }
             for(int i=0;i<menu.Rows.Count;i++,y+=pitch)

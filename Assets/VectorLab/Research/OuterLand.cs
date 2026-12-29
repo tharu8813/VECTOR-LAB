@@ -40,7 +40,7 @@ namespace VectorLab.Research
         // Paved ground beside the roads: car parks, runways, aprons, the asphalt of the proving ground.
         public sealed class Pad
         {
-            public string Name;public double X0,X1,Z0,Z1,Round;
+            public string Name;public double X0,X1,Z0,Z1,Round;public bool Walk;
             // Lies on the land as it is instead of being level.
             public bool Sloped;
         }
@@ -72,7 +72,7 @@ namespace VectorLab.Research
         // Water of the reservoir between the fields.
         public const double PondX=3760,PondZ=-300,PondR=120,PondLevel=-1.1;
 
-        private static double Smooth(double t){t=t<0?0:t>1?1:t;return t*t*(3-2*t);}
+        internal static double Smooth(double t){t=t<0?0:t>1?1:t;return t*t*(3-2*t);}
         internal static void Forget(){Here=false;nodes=Array.Empty<Node>();ways=Array.Empty<Way>();pads=Array.Empty<Pad>();near=null;}
         // The places where the boulevard meets the ring in the east and in the west.
         internal static void Lay(double ringEast,double ringWest,double z0)
@@ -132,7 +132,7 @@ namespace VectorLab.Research
             Paved("Apron",TaxiX+5,TerminalX0-1,-640,760,16);
             Paved("Apron",TerminalX0-10,-5242,600,760,16);
             Paved("CarPark",-5236,-4884,40,392,8);Paved("CarPark",-5236,-4884,-392,-40,8);Paved("ParkWay",-5046,-5034,-420,-388,2);
-            Paved("Forecourt",TerminalX1-6,-5258,-330,330,4);
+            Paved("Forecourt",TerminalX1-6,-5262-w.Find(r=>r.Name=="Terminal").Half,-330,330,4);p[p.Count-1].Walk=true;
             pads=p.ToArray();Here=true;
             near=new Dictionary<(int,int),List<(int,int)>>();
             // Heights: every road follows the land, evenly, and all of them meet level at a crossing.
@@ -185,7 +185,7 @@ namespace VectorLab.Research
             if(way.Name!="Bridge")
             {
                 // Level at both ends, then over to the height of the land.
-                for(int i=0;i<n;i++){double s=i*way.Pace,run=Math.Min(130,way.Length*.35);y[i]=way.A.Y+(y[i]-way.A.Y)*Smooth((s-level)/run);y[i]=way.B.Y+(y[i]-way.B.Y)*Smooth((way.Length-s-level)/run);}
+                for(int i=0;i<n;i++){double s=i*way.Pace,run=Math.Min(130,way.Length*.35);y[i]=way.A.Y+(y[i]-way.A.Y)*Smooth((s-(way.A.Gate>=0?Rim+8:0)-level)/run);y[i]=way.B.Y+(y[i]-way.B.Y)*Smooth((way.Length-s-level)/run);}
                 double most=steep*way.Pace;for(int i=hold+1;i<n-hold-1;i++)y[i]=Math.Max(y[i-1]-most,Math.Min(y[i-1]+most,y[i]));for(int i=n-hold-2;i>hold;i--)y[i]=Math.Max(y[i+1]-most,Math.Min(y[i+1]+most,y[i]));
             }
             for(int pass=0;pass<120;pass++){var q=(double[])y.Clone();double Q(int i)=>i<0?way.A.Y:i>=n?way.B.Y:q[i];for(int i=0;i<n;i++)y[i]=(Q(i-2)+2*Q(i-1)+2*Q(i)+2*Q(i+1)+Q(i+2))/8;}
@@ -283,7 +283,10 @@ namespace VectorLab.Research
             if(qx>0&&qz>0){double l=Math.Sqrt(qx*qx+qz*qz);gx=sx*qx/l;gz=sz*qz/l;return l-r;}if(qx>qz){gx=sx;gz=0;return qx-r;}gx=0;gz=sz;return qz-r;
         }
         // Metres to the edge of what is paved, negative on it, with the way in which that grows.
-        public static double Edge(double x,double z,out double gx,out double gz)
+        public static double Edge(double x,double z,out double gx,out double gz)=>Edge(x,z,false,out gx,out gz);
+        // Where cars drive only: the paving before the terminal belongs to those on foot.
+        public static double Kerb(double x,double z,out double gx,out double gz)=>Edge(x,z,true,out gx,out gz);
+        private static double Edge(double x,double z,bool cars,out double gx,out double gz)
         {
             double best=Reach;gx=1;gz=0;if(!Here)return best;
             if(near.TryGetValue(((int)Math.Floor(x/Cell),(int)Math.Floor(z/Cell)),out var list))for(int k=0;k<list.Count;)
@@ -297,7 +300,7 @@ namespace VectorLab.Research
             }
             foreach(var p in pads)
             {
-                if(x<p.X0-Reach||x>p.X1+Reach||z<p.Z0-Reach||z>p.Z1+Reach)continue;double e=Of(p,x,z,out double nx,out double nz);Join(ref best,ref gx,ref gz,e,nx,nz,8);
+                if(cars&&p.Walk||x<p.X0-Reach||x>p.X1+Reach||z<p.Z0-Reach||z>p.Z1+Reach)continue;double e=Of(p,x,z,out double nx,out double nz);Join(ref best,ref gx,ref gz,e,nx,nz,8);
             }
             return best;
         }

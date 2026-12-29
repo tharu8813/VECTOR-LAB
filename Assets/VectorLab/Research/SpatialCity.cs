@@ -326,7 +326,7 @@ namespace VectorLab.Research
         // Land around the town up to the ring, and beyond it: positive there.
         private static double Outskirts(double x,double z,out double gx,out double gz)
         {
-            if(OuterLand.Beyond(x,z))return OuterLand.Edge(x,z,out gx,out gz);
+            if(OuterLand.Beyond(x,z))return OuterLand.Kerb(x,z,out gx,out gz);
             // Up on the hill only its own road counts.
             if(z>SpatialCityHill.GateZ+45&&SpatialCityHill.Around(x,z)){double road=SpatialCityHill.Edge(x,z,out gx,out gz);if(road<4)return road;}
             double a=Rounded(x,z,MinX,MaxX,MinZ,MaxZ,OuterCorner,out gx,out gz);

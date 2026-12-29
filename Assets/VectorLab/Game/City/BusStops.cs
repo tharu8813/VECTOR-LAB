@@ -25,11 +25,13 @@ namespace VectorLab.Research
             public int Id,Lane,Block,Side;
             // Where the middle of the bus stands on that lane, how far beside its line, and the kerb at the front door.
             public double S,Off;public TrafficVector Kerb,Way,In;
+            // Outside of the city, where nobody but the player waits; there it has a name of its own. How high its pavement lies.
+            public bool Outer;public string Korean,English;public double Ground=SpatialCity.CurbHeight;
             // From the kerb to the back of the shelter.
             public double Back;
             public SpatialCityVenues.Site Near;public SpatialCitySights.Sight Sight;
             // Named after what one sees from it; the station has one on either side of its middle.
-            public string Name(bool ko)=>Sight!=null?Sight.Id=="Terminal"?ko?Kerb.X<Sight.X?"서울역 서편":"서울역 동편":Kerb.X<Sight.X?"Seoul Station West":"Seoul Station East":Sight.Name(ko):Near!=null?SpatialCityNames.Of(Near,ko):(ko?"정류장 ":"Stop ")+(Id+1);
+            public string Name(bool ko)=>Korean!=null?ko?Korean:English:Sight!=null?Sight.Id=="Terminal"?ko?Kerb.X<Sight.X?"서울역 서편":"서울역 동편":Kerb.X<Sight.X?"Seoul Station West":"Seoul Station East":Sight.Name(ko):Near!=null?SpatialCityNames.Of(Near,ko):(ko?"정류장 ":"Stop ")+(Id+1);
             public readonly List<int> Lines=new List<int>();
             // Places to wait: seats first, then those under the roof, then outside.
             public readonly List<Spot> Spots=new List<Spot>();
@@ -43,6 +45,8 @@ namespace VectorLab.Research
         public readonly struct Spot{public readonly TrafficVector At;public readonly Kind Kind;public Spot(TrafficVector at,Kind kind){At=at;Kind=kind;}}
         public sealed class Line
         {
+            // Metres a second with lights and stops.
+            public double Pace=CityLife.BusPace;
             public int Id;public string Number;public readonly List<Stop> Stops=new List<Stop>();
             // Once round, from the first stop back to it, and how far along it each stop lies.
             public readonly List<TrafficVector> Path=new List<TrafficVector>();public readonly List<double> Along=new List<double>();public double[] At;public double Length;
@@ -100,7 +104,17 @@ namespace VectorLab.Research
                     begun+=to-from;found.Sort((x,y)=>x.At.CompareTo(y.At));
                 }
             }
+            foreach(var (number,pace,calls) in outside)
+            {
+                if(!OuterLand.Here)break;var line=new Line{Id=lines.Count,Number=number,Pace=pace};foreach(var c in calls)
+                {
+                    var s=c.Korean==null?Known(c.X,c.Z,c.Dx):stops.Find(q=>q.Korean==c.Korean)??Outer(net,c);if(s==null||line.Stops.Contains(s))continue;if(!stops.Contains(s)){s.Id=stops.Count;stops.Add(s);Build(s,solids);}line.Stops.Add(s);
+                }
+                if(line.Stops.Count<4)continue;Round(line);lines.Add(line);foreach(var s in line.Stops)s.Lines.Add(line.Id);
+            }
             p.Lines=lines.ToArray();p.Stops=stops.ToArray();p.Solids=solids.ToArray();return p;
+            // The stop of another line nearest to that place on that side of the boulevard.
+            Stop Known(double x,double z,double dx){Stop best=null;double least=170;foreach(var s in stops){if(s.Outer||s.Way.X*dx<.9||Math.Abs(s.Kerb.Z-z)>40)continue;double d=Math.Abs(s.Kerb.X-x);if(d<least){least=d;best=s;}}return best;}
             void Round(Line line)
             {
                 int n=line.Stops.Count;line.At=new double[n];double far=0;void Add(TrafficVector q){int k=line.Path.Count;if(k>0){double d=(q-line.Path[k-1]).Length;if(d<.05)return;far+=d;}line.Path.Add(q);line.Along.Add(far);}
@@ -115,6 +129,24 @@ namespace VectorLab.Research
                 }
                 line.Length=far;
             }
+        }
+        // The lines that leave the city: the village bus to the country in the east, the airport bus over the long bridge. Without a name
+        // it is a stop of the city near that place, else a place beside a road outside and the way the bus drives there.
+        private static (double X,double Z,double Dx,double Dz,string Korean,string English) C(double x,double z,double dx,double dz,string korean=null,string english=null)=>(x,z,dx,dz,korean,english);
+        private static readonly (string Number,double Pace,(double X,double Z,double Dx,double Dz,string Korean,string English)[] Calls)[] outside=
+        {
+            ("51",9.5,new[]{C(1718,-165,1,0),C(2199,-165,1,0),C(3402,190,0,1,"들녘 입구","Field Road"),C(3450,779,1,.2,"햇살마을","Sunny Village"),C(3700,560,.5,-.85,"과수원 고개","Orchard Hill"),C(4790,430,0,1,"레이싱 서킷","Racing Circuit"),C(4550,-285,0,-1,"주행·충돌 시험장","Proving Ground"),
+                C(4060,-400,0,-1,"저수지 동편","Reservoir East"),C(3500,-708,-1,0,"솔밭마을","Pine Village"),C(3310,-340,0,1,"저수지 서편","Reservoir West"),C(2048,127,-1,0),C(1808,127,-1,0)}),
+            ("601",15,new[]{C(2048,127,-1,0),C(1808,127,-1,0),C(1447,127,-1,0),C(432,127,-1,0),C(-5120,420,-1,0,"인만공항 주차장","Airport Car Park"),C(-5262,150,0,-1,"인만공항 북측","Inman Airport North"),C(-5262,-150,0,-1,"인만공항 남측","Inman Airport South"),
+                C(-159,-165,1,0),C(341,-165,1,0),C(848,-165,1,0),C(1242,-165,1,0),C(1718,-165,1,0),C(2199,-165,1,0)}),
+        };
+        private static Stop Outer(RoadNetwork net,(double X,double Z,double Dx,double Dz,string Korean,string English) c)
+        {
+            var at=new TrafficVector(c.X,c.Z);var to=new TrafficVector(c.Dx,c.Dz).Normalized;RoadLane best=null;double least=60,s=0;foreach(var l in net.Lanes)
+            {if(l.IsConnector||l.Right>=0||l.Loops||!l.Near(at,60))continue;double q=TrafficMath.Clamp(l.Project(at,out _),30,l.Length-24);if(q<30)continue;double d=(l.PointAt(q)-at).Length;if(d<least&&TrafficVector.Dot(l.DirectionAt(q),to)>.6){least=d;best=l;s=q;}}
+            if(best==null)return null;var p=best.PointAt(s);var way=best.DirectionAt(s);var into=way.Left*-1;double room=0;while(room<6&&OuterLand.Kerb(p.X+into.X*room,p.Z+into.Z*room,out _,out _)<0)room+=.05;
+            var stop=new Stop{Outer=true,Korean=c.Korean,English=c.English,Lane=best.Id,S=s,Off=-Math.Max(0,room-BusModel.Half-.30),Kerb=p+into*room+way*Front,Way=way,In=into,Back=2.7,Block=-1};var foot=stop.Middle;stop.Ground=OuterLand.Rise(foot.X,foot.Z);
+            for(int i=0;i<Seats;i++)stop.Spots.Add(new Spot(stop.At(Left+.75+i*.78,stop.Back-.93),Kind.Seat));foreach(var (a,w) in new[]{(Right-.45,1.15),(Right-1.3,1.05),(Left+.5,1.0)})stop.Spots.Add(new Spot(stop.At(a,w),Kind.Under));foreach(double a in new[]{.75,1.6,2.45,3.3})stop.Spots.Add(new Spot(stop.At(a,1.1),Kind.Outside));return stop;
         }
         // The place on that lane nearest to its middle where a stop fits.
         private static Stop Find(RoadLane l,SpatialObstacleField field,bool[] reached)
@@ -169,7 +201,13 @@ namespace VectorLab.Research
         public const double Sign=.95;
         private static void Build(Stop s,List<StaticBoxContact> list)
         {
-            float y=SpatialCityScenery.Base;list.Add(Box(s,Left,Right,s.Back-.05,s.Back+.05,y,y+High));list.Add(Box(s,Left+.35,Left+.35+Seats*.78,s.Back-.56,s.Back-.12,y,y+Bench));
+            float y=(float)s.Ground;if(s.Outer)
+            {
+                // Beside roads that lie at any angle its boxes are turned.
+                void Turned(double a0,double a1,double w0,double w1,float y0,float y1){var m=s.At((a0+a1)*.5,(w0+w1)*.5);list.Add(StaticBoxContact.Turned(new Vector3((float)m.X,(y0+y1)*.5f,(float)m.Z),new Vector3((float)(a1-a0)*.5f,(y1-y0)*.5f,(float)(w1-w0)*.5f),new Vector3((float)s.Way.X,0,(float)s.Way.Z)));}
+                Turned(Left,Right,s.Back-.05,s.Back+.05,y,y+High);Turned(Left+.35,Left+.35+Seats*.78,s.Back-.56,s.Back-.12,y,y+Bench);foreach(double a in new[]{(double)Left,Right})Turned(a-.05,a+.05,s.Back-.75,s.Back+.05,y,y+High);Turned(Sign-.05,Sign+.05,Post-.05,Post+.05,y,y+2.9f);return;
+            }
+            list.Add(Box(s,Left,Right,s.Back-.05,s.Back+.05,y,y+High));list.Add(Box(s,Left+.35,Left+.35+Seats*.78,s.Back-.56,s.Back-.12,y,y+Bench));
             foreach(double a in new[]{(double)Left,Right})list.Add(Box(s,a-.05,a+.05,s.Back-.75,s.Back+.05,y,y+High));list.Add(Box(s,Sign-.05,Sign+.05,Post-.05,Post+.05,y,y+2.9f));
         }
     }

@@ -909,7 +909,7 @@ namespace VectorLab.Research
                         RunwayActive?RefinedDrivingTrack.Mode.Runway:MeadowActive?RefinedDrivingTrack.Mode.Meadow:CityActive?RefinedDrivingTrack.Mode.City:CircuitActive?RefinedDrivingTrack.Mode.Circuit:RefinedDrivingTrack.Mode.Free;
                     bool advancedTires=spatialTireMode!=0;
                     var assists=new SpatialAssistSettings(advancedTires,spatialAbs,spatialAssistOptions);
-                    bool driftReady=!OpenMapActive&&spatialDriftLab&&advancedTires&&spatialDifferential==RefinedAxleDifferential.Mode.LimitedSlip&&
+                    bool driftReady=(!OpenMapActive||FromProving)&&spatialDriftLab&&advancedTires&&spatialDifferential==RefinedAxleDifferential.Mode.LimitedSlip&&
                         spatialTcs&&assists.Has(SpatialAssistOptions.Esc);
                     int townBodies=TownBodies;
                     var making=Beside(staged,()=>
@@ -950,6 +950,7 @@ namespace VectorLab.Research
                     if(FreeSpeed(driftReady)){spatialSession.Powertrain.ReverseLimit=8;spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
                     // As the player left it: a new car after a spin still slides.
                     if(driftKept&&!spatialSession.Rig.ExperimentalDriftMode)spatialSession.SetDriftMode(true);
+                    StandAtStart();
                     model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
                     spatialSnapshots=new SpatialRenderSnapshots(solver.NodeCount);
                     drivingSubsteps=spatialSession.Substeps;
@@ -970,9 +971,10 @@ namespace VectorLab.Research
                 // Test roads with a shape of their own end with their small pad.
                 track=new RefinedDrivingTrack(drivingScenario,course,spatialSession!=null&&!OpenMapActive&&(spatialSession.Road==null||spatialSession.Road.Terrain!=null));
                 driftMetrics=course!=RefinedDrivingTrack.DriftCourse.None?new SpatialDriftMetrics():null;
+                if(worldCourse!=null)driftMetrics=new SpatialDriftMetrics();
                 RestartLap();driftPractice.Restart();drivingAlerts.Clear();cameraLead.Reset();cameraSwing.Reset();departed=false;
                 outsideTrack=false;
-                powertrain.Reset();steering=0;driveHeading=Vector3.forward;cameraSnap=true;Array.Clear(wheelAngles,0,4);
+                powertrain.Reset();steering=0;driveHeading=InWorld?spatialSession.Heading:Vector3.forward;cameraSnap=true;Array.Clear(wheelAngles,0,4);
             }
             else
             {
@@ -1260,7 +1262,7 @@ namespace VectorLab.Research
                 double tireLoss,frontLoad=0,rearLoad=0,curbImpulse=0;bool absActive=false;
                 if(spatialSession!=null)
                 {
-                    var tick=tickResult;StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
+                    var tick=tickResult;StepWorld();StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
                     if(tickGear.HasValue)NoteShift();
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                     hubHit=tick.ObstacleHubImpulse;wheelHit=hubHit.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
@@ -1270,9 +1272,9 @@ namespace VectorLab.Research
                         var rig=spatialSession.Rig;var heading=spatialSession.Heading;
                         var v=rig.Solver.Momentum()/rig.SprungMass;
                         driftMetrics.Sample(Dt,spatialSession.DriftModeActive,Vector3.Dot(v,heading),
-                            Vector3.Dot(v,Vector3.Cross(Vector3.up,heading)),track.CourseDistance(spatialSession.Center),
+                            Vector3.Dot(v,Vector3.Cross(Vector3.up,heading)),worldCourse!=null?worldCourse.CourseDistance(spatialSession.Center-worldCourseAt):track.CourseDistance(spatialSession.Center),
                             rig.DetachedWheelCount==0&&rig.BrokenGuideCount==0&&track.Contains(spatialSession.Center));
-                        driftPractice.Sample(Dt,track.Course,spatialSession.DriftModeActive,driftMetrics.LastQualified);
+                        driftPractice.Sample(Dt,(worldCourse??track).Course,spatialSession.DriftModeActive,driftMetrics.LastQualified);
                     }
                 }
                 else
@@ -1956,7 +1958,7 @@ namespace VectorLab.Research
             foreach(var part in new[]{SpatialCityScenery.Part.Office,SpatialCityScenery.Part.Brick,SpatialCityScenery.Part.Tile,SpatialCityScenery.Part.Glass,SpatialCityScenery.Part.Apartment})Add(part,part.ToString(),stone,part==SpatialCityScenery.Part.Office?new Color(.79f,.78f,.755f):part==SpatialCityScenery.Part.Apartment?new Color(.86f,.85f,.83f):(Color?)null);
             Add(SpatialCityScenery.Part.OfficeTwo,"Office",stone,new Color(.86f,.82f,.76f));Add(SpatialCityScenery.Part.BrickTwo,"Brick",stone,new Color(.78f,.86f,.95f));Add(SpatialCityScenery.Part.TileTwo,"Tile",stone,new Color(.84f,.73f,.61f));
             // A continuous pane behind the tower fins and lift, without the tiled office windows.
-            Add(SpatialCityScenery.Part.TowerGlazing,null,new Color(.115f,.22f,.26f),null,.87f,.34f);
+            Add(SpatialCityScenery.Part.TowerGlazing,null,new Color(.115f,.22f,.26f),null,.87f,.34f);Add(SpatialCityScenery.Part.LitGlass,null,new Color(.115f,.22f,.26f),null,.87f,.34f);windowMaterial=look[SpatialCityScenery.Part.LitGlass];
             Add(SpatialCityScenery.Part.GlassTwo,"Glass",stone,new Color(1.12f,1.06f,.98f));Add(SpatialCityScenery.Part.ApartmentTwo,"Apartment",stone,new Color(.97f,.93f,.86f));
             Add(SpatialCityScenery.Part.Wall,"Concrete",stone,new Color(.95f,.92f,.86f));Add(SpatialCityScenery.Part.Trim,"Concrete",new Color(.55f,.54f,.51f),new Color(1.12f,1.10f,1.05f));Add(SpatialCityScenery.Part.Dark,null,new Color(.10f,.105f,.11f),null,.45f);
             Add(SpatialCityScenery.Part.Shop,"Shop",new Color(.4f,.38f,.33f),new Color(.12f,.12f,.12f));Add(SpatialCityScenery.Part.Storefront,"Storefront",new Color(.4f,.4f,.4f),new Color(.90f,.90f,.89f));Add(SpatialCityScenery.Part.Letters,"Letters",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.WindowText,"WindowText",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Sign,"Sign",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Banner,"Banner",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.VenueSign,"VenueSign",new Color(.7f,.7f,.7f));
@@ -1973,7 +1975,7 @@ namespace VectorLab.Research
             // The same walls in other colours.
             Add(SpatialCityScenery.Part.WallDarkBrick,"SeoulRedBrick",stone,new Color(.84f,.77f,.75f));Add(SpatialCityScenery.Part.WallBrownTile,"SeoulLongTile",stone,new Color(.62f,.46f,.36f));Add(SpatialCityScenery.Part.WallWhiteTile,"SeoulSquareTile",stone,new Color(.70f,.71f,.70f));
             // The land outside.
-            Add(SpatialCityScenery.Part.Crop,"Grass",new Color(.24f,.42f,.12f),new Color(.86f,1.22f,.62f));Add(SpatialCityScenery.Part.Ripe,"Grass",new Color(.55f,.46f,.17f),new Color(2.3f,1.62f,.72f));Add(SpatialCityScenery.Part.Sea,null,new Color(.028f,.062f,.072f),null,.90f);
+            Add(SpatialCityScenery.Part.Crop,"Grass",new Color(.24f,.42f,.12f),new Color(.80f,.98f,.62f));Add(SpatialCityScenery.Part.Ripe,"Grass",new Color(.55f,.46f,.17f),new Color(1.55f,1.18f,.66f));Add(SpatialCityScenery.Part.Sea,null,new Color(.028f,.062f,.072f),null,.90f);
             Add(SpatialCityScenery.Part.White,null,new Color(.78f,.79f,.80f),null,.55f);Add(SpatialCityScenery.Part.Orange,"Paint",new Color(.80f,.27f,.05f),new Color(.88f,.30f,.06f));Add(SpatialCityScenery.Part.Cladding,"Cladding",new Color(.66f,.67f,.68f),new Color(.80f,.81f,.82f));
             Add(SpatialCityScenery.Part.Blue,null,new Color(.05f,.16f,.42f),null,.4f);Add(SpatialCityScenery.Part.Clump,"LeafClump",new Color(.17f,.34f,.14f));
             var pane=Resources.Load<Shader>("VectorLabShopGlass");var panes=pane!=null&&pane.isSupported?new Material(pane){name="Town ShopGlass"}:null;
@@ -2001,7 +2003,7 @@ namespace VectorLab.Research
             townPieces=meshes;townPlan=SpatialCity.Current;
             yield return new Loading("Life",.76f);
             cityView=new CityView(cityLife,roadObject.transform,(name,color)=>MakeMaterial(name,color),DaytimeRenderer,look);
-            foreach(var o in owned){cityView.Own(o.Drawn,o.Piece.Shares);cityView.Limit(o.Drawn,o.Piece.Center,o.Piece.Reach,o.Piece.Cast);}
+            foreach(var o in owned){cityView.Own(o.Drawn,o.Piece.Shares);cityView.Limit(o.Drawn,o.Piece.Center,OuterLand.Here&&!o.Piece.Outer&&float.IsInfinity(o.Piece.Reach)?4000:o.Piece.Reach,o.Piece.Cast);}
         }
         private void CreateMapLights(Color[] colors)
         {

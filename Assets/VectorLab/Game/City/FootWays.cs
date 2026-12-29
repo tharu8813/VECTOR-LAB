@@ -68,8 +68,8 @@ namespace VectorLab.Research
                 {
                     var stop=stops[at];foreach(int k in stop.Lines)
                     {
-                        var l=BusStops.Lines[k];int from_=l.Index(stop),count=l.Stops.Count;double every=l.Length/CityLife.BusPace/2,wait=life.Due(l,from_,out _);if(double.IsInfinity(wait)||wait>1e8)wait=every;wait=Math.Max(0,wait);while(wait<t)wait+=every;wait-=t;
-                        for(int j=1;j<count;j++){int to=(from_+j)%count;double ride=l.Between(from_,to)/CityLife.BusPace;Try(at,l.Stops[to].Id,t+wait+ride,worth[at]+wait+ride+Bother,new Leg{Kind=Kind.Bus,Line=k,Board=from_,Off=to,Stops=j,Seconds=wait+ride,Ride=ride});}
+                        var l=BusStops.Lines[k];int from_=l.Index(stop),count=l.Stops.Count;double every=l.Length/l.Pace/2,wait=life.Due(l,from_,out _);if(double.IsInfinity(wait)||wait>1e8)wait=every;wait=Math.Max(0,wait);while(wait<t)wait+=every;wait-=t;
+                        for(int j=1;j<count;j++){int to=(from_+j)%count;double ride=l.Between(from_,to)/l.Pace;Try(at,l.Stops[to].Id,t+wait+ride,worth[at]+wait+ride+Bother,new Leg{Kind=Kind.Bus,Line=k,Board=from_,Off=to,Stops=j,Seconds=wait+ride,Ride=ride});}
                     }
                 }
                 else
@@ -128,15 +128,19 @@ namespace VectorLab.Research
             }
             return best;
         }
+        private const int OpenLand=-2;private const double OpenWalk=4000;
         // Ways to a place from every corner of the city; null when it lies beside no pavement.
         internal Field WalkTo(TrafficVector goal,double most)
         {
+            // Out in the open one walks as one likes.
+            if(OuterLand.Beyond(goal.X,goal.Z))return new Field{Block=OpenLand,Side=goal.X>0?0:1,At=goal};
             var on=Pavement(goal);var b=SpatialCity.BlockAt(on.X,on.Z);return (on-goal).Length<70&&b!=null&&SideOf(b.Id,on,1e3,out int side)?Lay(on,b.Id,side,most):null;
         }
         private static bool Stood(TrafficVector p,out TrafficVector on,out int block,out int side)
         {on=Pavement(p);side=block=-1;var b=SpatialCity.BlockAt(on.X,on.Z);if(b==null||(on-p).Length>120||!SideOf(b.Id,on,1e3,out side))return false;block=b.Id;return true;}
         internal double WalkFar(TrafficVector from,Field f)
         {
+            bool open=OuterLand.Beyond(from.X,from.Z);if(f!=null&&(open||f.Block==OpenLand))return open&&f.Block==OpenLand&&f.Side==(from.X>0?0:1)&&(from-f.At).Length<OpenWalk?(from-f.At).Length*1.2:double.PositiveInfinity;
             if(f==null||!Stood(from,out var on,out int block,out int side))return double.PositiveInfinity;double more=(on-from).Length;
             if(block==f.Block&&side==f.Side)return more+(Line(block,side,on,.5)-Line(block,side,f.At,.5)).Length;
             return more+Math.Min((CornerPoint(block,side,.5)-on).Length+f.Far[block*4+side],(CornerPoint(block,(side+1)%4,.5)-on).Length+f.Far[block*4+(side+1)%4]);
@@ -144,6 +148,14 @@ namespace VectorLab.Research
         internal bool WalkLine(TrafficVector from,TrafficVector to,Field f,List<TrafficVector> line)
         {
             void Add(TrafficVector p){if(line.Count==0||(line[line.Count-1]-p).Length>.3)line.Add(p);}
+            if(f!=null&&f.Block==OpenLand)
+            {
+                if(double.IsInfinity(WalkFar(from,f)))return false;Add(from);
+                // Along the road when both lie beside the same one, else straight across.
+                if(OuterLand.Find(from.X,from.Z,out var w,out double s,out double l)&&OuterLand.Find(to.X,to.Z,out var v,out double e,out _)&&w==v&&Math.Abs(e-s)>30)
+                    for(double q=s;Math.Abs(e-q)>10;q+=Math.Sign(e-s)*10){OuterLand.At(w,q,(l<0?-1:1)*(w.Half+1.2),out double x,out double z,out _,out _,out _);Add(new TrafficVector(x,z));}
+                Add(to);return line.Count>1;
+            }
             if(f==null||!Stood(from,out var on,out int block,out int side))return false;Add(from);Add(Line(block,side,on,.5));
             if(block!=f.Block||side!=f.Side)
             {

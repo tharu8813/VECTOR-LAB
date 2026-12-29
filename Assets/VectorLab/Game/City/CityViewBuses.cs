@@ -143,7 +143,7 @@ namespace VectorLab.Research
                 }
                 var list=new List<(MapBuilder B,Material M)>{(metal_,steel),(bench,wood),(top,roof),(panes,pane),(paper,white),(light,lamp)};for(int i=0;i<numbers.Length;i++)list.Add((numbers[i],inks[s.Lines[i]%inks.Length]));
                 var item=new GameObject("Bus stop");item.transform.SetParent(root.transform,false);
-                item.transform.localPosition=new Vector3((float)s.Kerb.X,(float)SpatialCity.CurbHeight,(float)s.Kerb.Z);item.transform.localRotation=Quaternion.LookRotation(new Vector3((float)s.In.X,0,(float)s.In.Z));
+                item.transform.localPosition=new Vector3((float)s.Kerb.X,(float)s.Ground,(float)s.Kerb.Z);item.transform.localRotation=Quaternion.LookRotation(new Vector3((float)s.In.X,0,(float)s.In.Z));
                 foreach(var (b,m) in list){var r=Item("Bus stop part",item.transform,Build(b.ToMesh()),new[]{m});Limit(r,item.transform.localPosition,m==pane?120:260,m==pane||m==lamp?0:70);if(m==pane||m==lamp)r.shadowCastingMode=ShadowCastingMode.Off;}
             }
         }

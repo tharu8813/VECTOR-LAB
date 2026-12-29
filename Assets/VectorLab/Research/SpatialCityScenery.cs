@@ -35,7 +35,9 @@ namespace VectorLab.Research
             // Red paint on the wood of the palace, and boards with the names of the great places.
             Lacquer, CitySign,
             // The land outside: young and ripe rice, the sea, white and orange paint, sheets of steel, blue, bunches of leaves.
-            Crop, Ripe, Sea, White, Orange, Cladding, Blue, Clump }
+            Crop, Ripe, Sea, White, Orange, Cladding, Blue, Clump,
+            // Glass of the airport and of the circuit, with light behind it at night.
+            LitGlass }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.

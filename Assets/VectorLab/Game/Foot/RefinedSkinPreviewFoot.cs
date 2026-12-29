@@ -185,7 +185,7 @@ namespace VectorLab.Research
         // As it is drawn: the kerbs of the town are steps.
         private double FootGround(double x,double z)
         {if(BusAboard)return BusModel.Under(x,z);double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=SpatialCityEntrances.Floor(x,footY,z);return double.IsNaN(inside)?OpenGround(x,z):inside;}
-        private double OpenGround(double x,double z)=>CityActive&&!SpatialCityParking.Inside(x,z)&&!SpatialCityHill.Around(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):OpenLevel(x,z);
+        private double OpenGround(double x,double z)=>CityActive&&!OuterLand.Beyond(x,z)&&!SpatialCityParking.Inside(x,z)&&!SpatialCityHill.Around(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):OpenLevel(x,z);
         private bool LeaveCar(bool boarding=false)
         {
             ReadyFootWorld();if(!FootPlayer.TryLeave(footWorld,out foot))return false;
@@ -231,7 +231,7 @@ namespace VectorLab.Research
         }
         private bool SoftGround(TrafficVector p)
         {
-            if(MeadowActive)return Math.Abs(p.X-SpatialMeadow.RoadX(p.Z,out _))>SpatialMeadow.RoadHalfWidth;
+            if(CityActive&&OuterLand.Beyond(p.X,p.Z))return OuterLand.Grip(p.X,p.Z)<.99f;if(MeadowActive)return Math.Abs(p.X-SpatialMeadow.RoadX(p.Z,out _))>SpatialMeadow.RoadHalfWidth;
             if(CircuitActive)return Circuit.Grip(p.X,p.Z)<1;
             if(!RunwayActive||track?.Strips==null)return false;
             foreach(var s in track.Strips)if(!s.Grass&&Math.Abs(p.X-s.Center.x)<=s.Size.x*.5f&&Math.Abs(p.Z-s.Center.z)<=s.Size.z*.5f)return false;

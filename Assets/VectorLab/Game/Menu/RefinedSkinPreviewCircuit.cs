@@ -67,12 +67,12 @@ namespace VectorLab.Research
         }
         private void StepLap()
         {
-            if(!CircuitActive||spatialSession==null)return;int laps=lapTimer.Laps;var c=spatialSession.Center;lapTimer.Sample(Dt,c.x,c.z);
+            if(!OnRaceCourse||spatialSession==null)return;int laps=lapTimer.Laps;var c=spatialSession.Center;double cx=c.x,cz=c.z;if(InWorld)OuterLand.ToCircuit(cx,cz,out cx,out cz);lapTimer.Sample(Dt,cx,cz);
             if(lapTimer.Laps!=laps&&lapTimer.Record&&menu!=null&&!menuCheck&&!scriptedDrive){PlayerPrefs.SetString(LapKey,lapTimer.Encode());PlayerPrefs.Save();}
         }
         private void DrawLap(float middle,float y)
         {
-            if(!CircuitActive)return;const float width=360;UiBox(middle-width*.5f,y,width,74,UiPanel,10);
+            if(!OnRaceCourse||OnFoot)return;const float width=360;UiBox(middle-width*.5f,y,width,74,UiPanel,10);
             bool ended=lapTimer.ShowsLap,wrong=lapTimer.WrongWay,record=ended&&lapTimer.Record;
             string big=wrong?PlayerText("Lap.Wrong"):ended?LapTimer.Text(lapTimer.LastLap)+(lapTimer.LastValid?"":"   "+PlayerText("Lap.Void")):lapTimer.Running?LapTimer.Text(lapTimer.Current):PlayerText("Lap.Wait");
             var align=menuCard.alignment;menuCard.alignment=TextAnchor.MiddleCenter;
