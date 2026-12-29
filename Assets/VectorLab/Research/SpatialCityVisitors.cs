@@ -28,10 +28,10 @@ namespace VectorLab.Research
         public static IReadOnlyList<Visitor> Visitors
         {get{var known=Volatile.Read(ref visitors);if(known!=null&&visitorsOf==SpatialCity.Seoul)return known;Lay();lock(works){if(visitors!=null&&visitorsOf==SpatialCity.Seoul)return visitors;var list=SpatialCity.Seoul?Invite():new List<Visitor>();visitorsOf=SpatialCity.Seoul;Volatile.Write(ref visitors,list);return list;}}}
         // The floor under somebody who comes from that height.
-        public static float VisitorFloor(float x,float y,float z){double f=RaisedFloor(x,y,z);return double.IsNaN(f)?Base:(float)f;}
+        public static float VisitorFloor(float x,float y,float z){if(OuterLand.Beyond(x,z))return Lift0;double f=RaisedFloor(x,y,z);return double.IsNaN(f)?Base:(float)f;}
         private static List<Visitor> Invite()
         {
-            var list=new List<Visitor>();var here=new List<StaticBoxContact>();foreach(var p in poles)if(p.Max.x>1640&&p.Min.x<2010&&p.Max.z>-345&&p.Min.z<395)here.Add(p);var random=new System.Random(20261229);double R(double a,double b)=>a+(b-a)*random.NextDouble();
+            var list=new List<Visitor>();var here=new List<StaticBoxContact>();foreach(var p in poles)if(p.Max.x>1640&&p.Min.x<2010&&p.Max.z>-345&&p.Min.z<395)here.Add(p);foreach(var p in outerSolids)if(p.Max.x>-5310&&p.Min.x<-5260)here.Add(p);var random=new System.Random(20261229);double R(double a,double b)=>a+(b-a)*random.NextDouble();
             bool Free(Vector3 at,float r){foreach(var p in here)if(p.Max.x>at.x-r&&p.Min.x<at.x+r&&p.Max.z>at.z-r&&p.Min.z<at.z+r&&p.Max.y>at.y+.30f&&p.Min.y<at.y+1.8f)return false;foreach(var t in trees)if(Math.Abs(t.Foot.x-at.x)<r+.3f&&Math.Abs(t.Foot.z-at.z)<r+.3f)return false;return !SpatialCityEntrances.Before(at.x,at.z);}
             bool Alone(Vector3 at,float r){foreach(var v in list)if(v.Way.Length==1){float o=v.Dress==Dress.Guard||v.Dress==Dress.Officer?2.6f:r;if((v.Way[0]-at).sqrMagnitude<o*o)return false;}return true;}
             void Add(Visitor v){v.Look=(int)(random.NextDouble()*99991);var lo=v.Way[0];var hi=lo;foreach(var p in v.Way){lo=new Vector3(Math.Min(lo.x,p.x),Math.Min(lo.y,p.y),Math.Min(lo.z,p.z));hi=new Vector3(Math.Max(hi.x,p.x),Math.Max(hi.y,p.y),Math.Max(hi.z,p.z));}v.Middle=(lo+hi)*.5f;v.Around=(hi-lo).magnitude*.5f;v.Far=new double[v.Way.Length];for(int k=1;k<v.Way.Length;k++)v.Far[k]=v.Far[k-1]+(v.Way[k]-v.Way[k-1]).magnitude;list.Add(v);}
@@ -85,6 +85,21 @@ namespace VectorLab.Research
                 {
                     float s1=x0+36,mx=x0+17,kz=z1-45,az=z0+24;Crowd(mx-9,mx+9,kz-16,kz-7.5f,12,mx,kz);Crowd(mx-10,mx+10,az+5.5f,kz-12,12,mx,kz);Crowd(mx-13,mx+13,z0+1.5f,az-19,7,mx,az);Crowd(mx-9.8f,mx+9.8f,kz+8,z1-3,7,mx,z1+60);
                     foreach(float o in new[]{-5.4f,-2,2.4f,5.2f})Walk(Dress.Own,mx,kz,(mx+o,az+6),(mx+o,kz-8.5f-(o+5)*.4f));foreach(float x in new[]{mx-11.6f,mx+11.4f})Walk(Dress.Own,mx,z1+60,(x,z0+3),(x,z1-3));float t=(z0+z1)*.5f;Crowd(s1+.6f,s1+3.0f,t-20,t+20,6,x1,t);Crowd(s1+5.4f,s1+9.6f,t-20,t+20,5,x0,t,0,Base+2.2f);
+                }
+            }
+            if(OuterLand.Here)
+            {
+                // Travellers and greeters along the terminal forecourt, metro entrances and bus stops at Inman Airport.
+                float tx=(float)OuterLand.TerminalX1;
+                Crowd(tx+3.5f,tx+12.2f,-220,-50,16,tx,-135,.72,Lift0);
+                Crowd(tx+3.5f,tx+12.2f,-38,52,18,tx,10,.78,Lift0);
+                Crowd(tx+3.5f,tx+12.2f,65,220,16,tx,140,.72,Lift0);
+                Crowd(tx+16.5f,tx+23.5f,-170,-125,8,tx+38,-150,.65,Lift0);
+                Crowd(tx+16.5f,tx+23.5f,125,170,8,tx+38,150,.65,Lift0);
+                foreach(float z in new[]{-195f,-155,-110,-65,-25,25,65,110,155,195})
+                {
+                    Walk(Dress.Case,tx,z,(tx+4.5f,z-18),(tx+8.5f,z),(tx+4.5f,z+18));
+                    Walk(Dress.Case,tx+30,z,(tx+20.5f,z+16),(tx+18.5f,z),(tx+20.5f,z-16));
                 }
             }
             return list;
