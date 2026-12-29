@@ -138,7 +138,7 @@ namespace VectorLab.Game.Traffic
         public void Step()
         {
             Car.Wait=WaitReason.None;Car.WaitFor=-1;
-            world.Near(Car.Position,Horizon+15,near);if(ErrandStep()||LegStep())return;EndPass();Anew();
+            world.Near(Car.Position,Horizon+15,near);if(Car.Stops&&(Errand==null||OffLane)&&legs.Count>0){legs.Clear();turning=false;}if(ErrandStep()||LegStep())return;EndPass();Anew();
             ThinkAboutLanes();
             BuildPath();if(world.Sight!=null)sight.Tidy();
             double people=MindCrosswalks();
@@ -158,7 +158,7 @@ namespace VectorLab.Game.Traffic
             }
             else if(danger&&(need<1.5||Car.Speed<.05))danger=false;
             Car.Control=Pedals(danger?-20:Car.Halts||WishesRound?Math.Min(acceleration,Car.Speed>.6?-2.2:-.8):acceleration);
-            Car.Control.Steer=Steer();MindBlocker();MindWish();
+            if(Car.Stops)Car.Control=Pedals(-6.5);Car.Control.Steer=Steer();if(!Car.Stops)MindBlocker();MindWish();
         }
 
         private double Horizon=>Math.Max(40,Car.Speed*Car.Speed/(2*Personality.Braking*.6)+Car.Speed+25);
@@ -274,9 +274,13 @@ namespace VectorLab.Game.Traffic
         private bool IsSafe(RoadLane target,bool must)
         {
             double brake=must?3:2,s=target.Project(Car.Position,out _);
+            // Somebody long needs a little of the lane beyond as well: not while others go by there.
+            int beyond=Car.Length>8&&Remaining>ChangeDistance+DecisionDistance+6?target.Left==Car.Lane?target.Right:target.Right==Car.Lane?target.Left:-1:-1;
             foreach(int id in near)
             {
                 var other=world.Vehicles[id];if(other==Car)continue;
+                if(beyond>=0&&!other.Walker&&!other.Aside&&TrafficVector.Dot(other.Forward,Car.Forward)>.7&&(other.Lane==beyond||other.Claim>=0&&world.Network.Lanes[beyond].Predecessors.Contains(other.Claim)))
+                {double d_=TrafficVector.Dot(other.Position-Car.Position,Car.Forward),dv=other.Speed-Car.Speed,r=Car.Length*.5+other.Length*.5+1;double a=d_+dv*1.5,b=d_+dv*4;if(Math.Min(a,b)<r&&Math.Max(a,b)>-r)return false;}
                 double at=target.Project(other.Position,out double lateral);
                 TrafficVector direction=target.DirectionAt(at);
                 other.HalfExtents(direction,out double along,out double across);
@@ -331,7 +335,8 @@ namespace VectorLab.Game.Traffic
             if(blend)
             {
                 double t=TrafficMath.Clamp((s-changeStart)/changeLength,0,1);
-                p+=l.DirectionIn(piece).Left*(changeOffset*(1-t*t*t*(10+t*(6*t-15))));
+                // The front of somebody long is far ahead of the axle that keeps to this: not so steep in the middle, or it swings into the lane beyond.
+                p+=l.DirectionIn(piece).Left*(changeOffset*(1-(Car.Length>8?t*t*(3-2*t):t*t*t*(10+t*(6*t-15)))));
             }
             double aside=Aside(l,s);if(aside!=0)p+=l.DirectionIn(piece).Left*aside;
             path.Add(new PathPoint{P=p,S=at,Cap=cap});

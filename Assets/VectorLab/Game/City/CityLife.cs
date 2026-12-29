@@ -315,12 +315,12 @@ namespace VectorLab.Research
             else if(last<11){car.Dents.Add((at,push));Knocks++;}
         }
         // Stands a car somewhere, for pictures of a crash.
-        public void Stand(int index,double x,double z,double heading)
-        {var car=Cars[index];LetGo(car);car.Velocity=default;car.Spin=0;car.Body.Speed=0;car.Body.Position=car.Before=new TrafficVector(x,z);car.Body.Heading=car.HeadingBefore=heading;}
+        public void Stand(int index,double x,double z,double heading,double speed=0)
+        {var car=Cars[index];LetGo(car);car.Velocity=default;car.Spin=0;car.Body.Speed=speed;car.Body.Position=car.Before=new TrafficVector(x,z);car.Body.Heading=car.HeadingBefore=heading;}
         private void LetGo(Car car)
         {
             Pose(car,Alpha,out var p,out double heading,out var v);
-            car.Loose=true;car.Velocity=v;car.Spin=car.Body.YawRate;car.Rest=0;World.Release(car.Body);
+            car.Fault=AtFault_(car,v.Length);car.Loose=true;car.Velocity=v;car.Spin=car.Body.YawRate;car.Rest=0;World.Release(car.Body);
             car.Body.Position=car.Before=p;car.Body.Heading=car.HeadingBefore=heading;
         }
         // Locked wheels: friction against the slide and the spin, and walls stop it.

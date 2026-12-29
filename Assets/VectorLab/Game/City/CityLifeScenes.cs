@@ -163,7 +163,7 @@ namespace VectorLab.Research
             }
             if(best==null)return null;best.Car.Called=true;Cab=best;return best;
         }
-        public bool BoardCab(TrafficVector goal){var c=Cab;if(c==null||c.Now!=Ride.Waits)return false;c.Goal=goal;c.Now=Ride.Rides;c.Lane=-1;c.Shut.Clear();c.Last=c.Car.Body.Position;c.Since=World.Time;Sets_(c.Car,1.6);return true;}
+        public bool BoardCab(TrafficVector goal){var c=Cab;if(c==null||c.Now!=Ride.Waits)return false;c.Goal=goal;c.Now=Ride.Rides;c.Lane=-1;c.Shut.Clear();c.Last=c.Car.Body.Position;c.Since=World.Time;c.Car.Body.Stops=c.Car.Body.Works=false;Sets_(c.Car,1.6);return true;}
         // Somewhere else, on the way.
         public bool RedirectCab(TrafficVector goal)
         {
@@ -172,7 +172,7 @@ namespace VectorLab.Research
             if(e!=null){e.Stay=1;if(e.Now==TrafficErrand.Phase.Stay)e.Until=World.Time+.5;}return true;
         }
         // Paid and out, or not wanted any more.
-        public void LeaveCab(){var c=Cab;if(c==null)return;Cab=null;c.Now=Ride.Gone;c.Car.Called=false;c.Car.Body.Works=false;var d=c.Car.Body.Driver;if(d==null)return;if(c.Pace>0)d.Personality.SpeedFactor=c.Pace;d.Early=false;d.Head(-1);Sets_(c.Car,2.5);}
+        public void LeaveCab(){var c=Cab;if(c==null)return;Cab=null;c.Now=Ride.Gone;c.Car.Called=false;c.Car.Body.Works=c.Car.Body.Stops=false;var d=c.Car.Body.Driver;if(d==null)return;if(c.Pace>0)d.Personality.SpeedFactor=c.Pace;d.Early=false;d.Head(-1);Sets_(c.Car,2.5);}
         // Their own car, which stands like that, to them. False when nobody can drive it out of there.
         public bool Fetches_(int model,TrafficVector from,double heading,TrafficVector to)
         {
@@ -191,7 +191,7 @@ namespace VectorLab.Research
         private IEnumerator<int> hands;
         private void Trips__()
         {
-            if(Units.Count>0){Rows();Aftermath();}if(hands!=null&&!hands.MoveNext())hands=null;
+            Regret();if(Units.Count>0){Rows();Aftermath();}if(hands!=null&&!hands.MoveNext())hands=null;
             if(valet!=null&&!valet.Hired&&Now(40)&&Valet==null&&hands==null&&valet.Doing==Doing.Walk&&Unseen(valet.Position,110)&&OutOfSight(valet.Position)){Unplan(valet);valet.Hired=true;valet.Ride=Own;valet.Doing=Doing.Aboard;valet.Boarding=valet.BoardingBefore=-1;valet.Position=valet.Before=Away(158);Register(valet,false);}
             if(!Now(10))return;
             if(Cab!=null)Drives(Cab);foreach(var t in new[]{Valet})

@@ -12,7 +12,10 @@ namespace VectorLab.Research
         public sealed partial class Trip_
         {
             // They want to get out as soon as there is room; how often it has turned in the street.
-            internal bool Early;public int Rounds;internal int Turned;internal double Spurt,SpurtEnds,NoTurn,Inner;internal bool Over;
+            internal bool Early;
+            // Somebody drives them for nothing, out of a bad conscience.
+            public bool Free;
+            public int Rounds;internal int Turned;internal double Spurt,SpurtEnds,NoTurn,Inner;internal bool Over;
         }
         // Whether a car may stand there to let somebody in or out: not at a bus stop and not across a way in.
         private static bool Fair(TrafficVector at)

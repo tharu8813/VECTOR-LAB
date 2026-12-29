@@ -40,7 +40,7 @@ namespace VectorLab.Research
             public bool Free=>(Now==Part.Base||Now==Part.Back)&&Load==null&&Case==null&&!Car.Loose&&Crew.Doing==Doing.Aboard;
         }
         // What the control room hears from them, for whoever called.
-        public enum Word { Sent, Busy, Arrived, Nothing, TakesOwn, Loaded, TooFar, OwnReady, Over, Calling, Protests, Settled, Refused, StepBack }
+        public enum Word { Sent, Busy, Arrived, Nothing, TakesOwn, Loaded, TooFar, OwnReady, Over, Calling, Protests, Settled, Refused, StepBack, Cares, Sorry, Thanks, GetIn, Escapes, Insured }
         public readonly struct Report{public readonly Word Word;public readonly Case Case;public readonly Unit Unit;public readonly Person Who;public Report(Word word,Case about,Unit unit,Person who=null){Who=who;Word=word;Case=about;Unit=unit;}}
         public readonly Queue<Report> Notes=new Queue<Report>();
         private void Say(Unit u,Word word){if(Notes.Count<64)Notes.Enqueue(new Report(word,u.Case,u));}

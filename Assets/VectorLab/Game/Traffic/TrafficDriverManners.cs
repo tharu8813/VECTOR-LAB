@@ -233,7 +233,7 @@ namespace VectorLab.Game.Traffic
             {
                 Car.StoppedTime=0;Car.Indicator=e.Until-world.Time<2.5?1:0;Car.Control=new TrafficControl(0,0,.5);
                 // Who stopped in the lane itself holds up those behind: they wait for it, not the other way round.
-                if(world.Time<e.Until||Car.Aside&&!Gap())return true;
+                if(world.Time<e.Until||Car.Stops||Car.Aside&&!Gap())return true;
                 e.Now=TrafficErrand.Phase.Out;e.At=0;
             }
             double stop=ErrandPath();
@@ -245,7 +245,7 @@ namespace VectorLab.Game.Traffic
             // Whoever waits before the last metres stays there.
             if(e.Now==TrafficErrand.Phase.Out)Car.Indicator=1;
             if(Car.Wait==WaitReason.Leader&&OffLane&&Car.Aside)Car.StoppedTime=Math.Min(Car.StoppedTime,20);
-            danger=need>EmergencyNeed;Car.Control=Pedals(danger?-20:Math.Min(wish,follow));Car.Control.Steer=Steer();MindBlocker();return true;
+            danger=need>EmergencyNeed;Car.Control=Pedals(danger?-20:Car.Stops?-6.5:Math.Min(wish,follow));Car.Control.Steer=Steer();if(!Car.Stops)MindBlocker();return true;
         }
         // Would somebody who goes on like that be touched by this car on its way, within so many seconds?
         internal bool Meets(TrafficVector at,TrafficVector velocity,double room,double seconds)

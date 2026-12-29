@@ -22,7 +22,7 @@ namespace VectorLab.Research
         }
         public readonly List<Incident> Incidents=new List<Incident>();
         public sealed partial class Person{public Incident Watches;internal double WatchUntil=-1e9;}
-        public sealed partial class Car{internal Incident Event;}
+        public sealed partial class Car{internal Incident Event;/* It was them who ran into the player, and not the other way round. */internal bool Fault;}
         public int Gathered{get;private set;}public int CallsForTruck{get;private set;}public int Protests{get;private set;}
         private readonly List<IEnumerator<int>> doings=new List<IEnumerator<int>>();
         private void Tells(Word word,Person who,Incident i){if(Notes.Count<64)Notes.Enqueue(new Report(word,i.Case,null,who));}
@@ -51,7 +51,8 @@ namespace VectorLab.Research
             foreach(var car in loose)
             {
                 if(car.Event!=null||car.Unit!=null||car.On!=null||car.Hidden||car.Called||car.Trouble==Trouble.None&&!(car.Rest>.5&&car.Dents.Count>0)||car.Rest>30)continue;
-                bool mine=(Player.Position-car.Body.Position).Length<car.Body.Length*.5+Player.Length*.5+9;car.Event=Happens(car.Body.Position,mine,null,car);
+                bool near=(Player.Position-car.Body.Position).Length<car.Body.Length*.5+Player.Length*.5+9,mine=near&&!car.Fault;car.Event=Happens(car.Body.Position,mine,null,car);
+                if(near&&car.Fault&&Sorry==null&&!car.Owned&&!car.Parked&&car.Body.Driver!=null&&car.Bus==null){double loss=0;foreach(var dent in car.Dents)loss+=dent.Push.magnitude;Begins_(car,false,0,(int)TrafficMath.Clamp(150000+loss*12,150000,900000)/10000*10000);}
             }
             foreach(var car in Cars)if(car.Event!=null&&!car.Loose&&!car.Hidden){car.Event=null;}
             for(int k=Incidents.Count-1;k>=0;k--){var i=Incidents[k];if(Over_(i)&&!i.Waiting){Closes(i);continue;}Goes_On(i);}
