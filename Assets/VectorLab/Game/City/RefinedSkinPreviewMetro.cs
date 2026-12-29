@@ -87,7 +87,7 @@ namespace VectorLab.Research
             int next=since<MetroLine.Stands?stop:(stop+1)%rideTrack.Calls.Length;int name=rideTrack.Calls[next].Station;double left=rideTrack.Run[stop]-(since-MetroLine.Stands);int say=since<MetroLine.Stands?stop*2:left<MetroLine.Told?next*2+1:next*2+2*MetroLine.Count;
             if(say!=rideSaid)
             {
-                if(rideSaid>=0&&since>=MetroLine.Stands){if(left<MetroLine.Told){Announce(MetroSay.This,name);Toast(UiIcon.Mark,Say("이번 역은 ","This is ")+MetroLine.Name(name,PlayerKorean)+Say("입니다 · 내리실 문은 오른쪽"," · doors open on the right")+(MetroLine.Changes(name)?Say(" · "+(2-rideTrack.Line)+"호선 갈아타는 곳"," · change to Line "+(2-rideTrack.Line)):""));}else{Announce(MetroSay.Next,name,left-MetroLine.Told);Toast(UiIcon.Mark,Say("다음 역은 ","Next stop: ")+MetroLine.Name(name,PlayerKorean)+Say("입니다",""));}}
+                if(rideSaid>=0&&since>=MetroLine.Stands){if(left<MetroLine.Told){Announce(MetroSay.This,name);Toast(UiIcon.Mark,Say("이번 역은 ","This is ")+MetroLine.Name(name,PlayerKorean)+Say("입니다 · 내리실 문은 오른쪽"," · doors open on the right")+(MetroLine.Changes(name)?Say(" · "+MetroLine.Others(name,rideTrack.Line,true)+" 갈아타는 곳"," · change to "+MetroLine.Others(name,rideTrack.Line,false)):""));}else{Announce(MetroSay.Next,name,left-MetroLine.Told);Toast(UiIcon.Mark,Say("다음 역은 ","Next stop: ")+MetroLine.Name(name,PlayerKorean)+Say("입니다",""));}}
                 rideSaid=say;
             }
             if(open&&b<-.2f&&walkTo==null&&seatOn==null)Alight(stop);
@@ -216,7 +216,7 @@ namespace VectorLab.Research
         // At the doors of the platform.
         private void TrainPanel(Indoor.Thing t)
         {
-            var c=CallAt(t.At);if(c==null)return;double since=c.Since(MetroNow);string way=Say((c.Track.Line+1)+"호선 "+MetroLine.Way(c.Track.Way,true)+" · ","Line "+(c.Track.Line+1)+", "+MetroLine.Way(c.Track.Way,false)+" · ");
+            var c=CallAt(t.At);if(c==null)return;double since=c.Since(MetroNow);string way=Say(MetroLine.Title(c.Track.Line,true)+" "+MetroLine.Way(c.Track.Line,c.Track.Way,true)+" · ",MetroLine.Title(c.Track.Line,false)+", "+MetroLine.Way(c.Track.Line,c.Track.Way,false)+" · ");
             if(MetroLine.Boards(since)){Toast(UiIcon.Mark,way+Say("문이 열렸습니다 · 안으로 걸어 들어가세요","the doors are open · walk in"));return;}
             Toast(UiIcon.Mark,way+MetroLine.Name(c.Next,PlayerKorean)+Say(" 방면 · "," · ")+Math.Ceiling(MetroLine.Wait(since,c.Track.Round)).ToString("0")+Say("초 뒤"," s"));
         }

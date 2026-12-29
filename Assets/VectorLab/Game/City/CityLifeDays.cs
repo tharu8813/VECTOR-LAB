@@ -96,7 +96,7 @@ namespace VectorLab.Research
             days=new TrafficRandom(seed+900);LayRoutes();LayGreens();
             foreach(var s in SpatialCityVenues.All)
             {
-                var aim=AimOf(s.Sort);if(aim==Aim.None)continue;var gap=s.Design.Doors[s.Design.Doors.Length>2?2:0];
+                var aim=AimOf(s.Sort);if(aim==Aim.None||s.Far)continue;var gap=s.Design.Doors[s.Design.Doors.Length>2?2:0];
                 var stairs=s.Sunk?SpatialCityEntrances.Exit(s,1):null;
                 haunts.Add(new Haunt{Site=s,Aim=aim,Block=s.Block,Side=s.Side==2?0:s.Side==1?1:s.Side==3?2:3,
                     Door=Flat(stairs?.At(0,-1)??s.At(gap.X,-1.05f)),In=Flat(stairs?.At(0,.4f)??s.At(gap.X,.75f)),Along=Flat(stairs?.Right??s.Right)});if(s.Loose&&SideOf(s.Block,haunts[haunts.Count-1].Door,1e3,out int beside))haunts[haunts.Count-1].Side=beside;

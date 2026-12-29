@@ -77,6 +77,8 @@ namespace VectorLab.Research
             public Vector3 Plot(float x,float z){float a=Turned?A1-Sides:A0+Sides,p=Plane+(Side%2==0?Front:-Front);return (Side<2?new Vector3(p,Low,a):new Vector3(a,Low,p))+Right*x+Into*z;}
             // A station right under a crossing, which has no plot of its own.
             public bool Loose;
+            // Out in the land around the city, where no street goes past.
+            public bool Far;
             // Its way down on the other side of the street; null where there is no room for one.
             public Opposite Across;
             public const float Low=SpatialCityScenery.Base+.02f;
@@ -162,11 +164,18 @@ namespace VectorLab.Research
                 :new[]{(0,-160,2),(340,-170,2),(490,80,1),(120,260,3),(-310,260,3),(-460,0,0)};
             // The schools have grounds of their own; the line is laid next in the city, and everything else around it.
             foreach(var c in SpatialCitySchools.Lay())Campus(c);
-            if(SpatialCity.Seoul)for(int turn=0;turn<MetroLine.Count;turn++)if(turn>5&&turn<9)Set(Array.Find(Designs,d=>d.Sort==Sort.Metro),turn);else Settle(Array.Find(Designs,d=>d.Sort==Sort.Metro),turn);
+            if(SpatialCity.Seoul)for(int turn=0;turn<MetroLine.Airport;turn++)if(turn>5&&turn<9)Set(Array.Find(Designs,d=>d.Sort==Sort.Metro),turn);else Settle(Array.Find(Designs,d=>d.Sort==Sort.Metro),turn);
             for(int turn=0;turn<9;turn++)foreach(var d in Designs)if(!Taught(d.Sort)&&(!SpatialCity.Seoul||d.Sort!=Sort.Metro))Settle(d,turn);
             if(SpatialCity.Seoul)foreach(var s in list)if(s.Sort==Sort.Metro){Under(s);break;}
-            foreach(var s in list)if(s.Sunk&&!s.Loose)s.Across=Beyond(s,list);
+            foreach(var s in list)if(s.Sunk&&!s.Loose)s.Across=Beyond(s,list);if(SpatialCity.Seoul)AtTerminal(Array.Find(Designs,d=>d.Sort==Sort.Metro));
             return list.ToArray();
+            // The last one lies beyond the sea, under the forecourt of the airport, with two ways down before its doors.
+            void AtTerminal(Design d)
+            {
+                const float front=-5272.5f,from=-23;var s=new Site{Design=d,Side=1,Block=-1,Walk=4,Kerb=front,X0=front-d.Deep,X1=front,Z0=from,Z1=from+d.Wide,Far=true};s.GX0=s.X0;s.GX1=front+d.Setback;s.GZ0=from;s.GZ1=s.Z1+16;
+                float z=from+Sides+34.3f;s.Across=new Opposite{X=front-2.2f,Z=z,AlongZ=true,Way=1,Corridor=26,Block=-1,X0=front-4.4f,X1=front,Z0=z-8,Z1=z+6};
+                s.Id=list.Count;s.Seed=1000+s.Id*37;foreach(var o in list)if(o.Sort==d.Sort)s.Number++;s.Board=SpatialCityNames.Board(d,s.Number);list.Add(s);
+            }
             void Campus(SpatialCitySchools.Campus c)
             {
                 var d=Array.Find(Designs,q=>q.Sort==c.Sort);var b=SpatialCity.Blocks[c.Block];Vector3 p=c.At(c.Gate-d.Wide*.5f,c.Front),q=c.At(c.Gate+d.Wide*.5f,c.Front+d.Deep),g=c.At(c.Gate-d.Wide*.5f,c.Front-d.Setback);

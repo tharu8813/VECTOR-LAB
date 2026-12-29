@@ -71,7 +71,7 @@ namespace VectorLab.Research
                 bool isFoodOrShop=s.Sort==SpatialCityVenues.Sort.Burger||s.Sort==SpatialCityVenues.Sort.Cafe||s.Sort==SpatialCityVenues.Sort.Market||s.Sort==SpatialCityVenues.Sort.Hyper||s.Sort==SpatialCityVenues.Sort.Terrace||s.Sort==SpatialCityVenues.Sort.Korean||s.Sort==SpatialCityVenues.Sort.Hospital;
                 if(delivery?isFoodOrShop:true)picks.Add(s);
             }
-            if(picks.Count==0)picks.AddRange(all);
+            if(picks.Count==0)picks.AddRange(Array.FindAll(all,s=>!s.Far));
             var pickup=picks[jobRng.Next(picks.Count)];
             var pickAt=VenueRoadPoint(pickup);
 
@@ -81,7 +81,7 @@ namespace VectorLab.Research
                 double d=(VenueRoadPoint(s)-pickAt).Length;
                 if(d>=140&&d<=620)drops.Add(s);
             }
-            if(drops.Count==0)foreach(var s in all)if(s!=pickup)drops.Add(s);
+            if(drops.Count==0)foreach(var s in all)if(s!=pickup&&!s.Far)drops.Add(s);
             if(drops.Count==0)return;
             var drop=drops[jobRng.Next(drops.Count)];
             var dropAt=VenueRoadPoint(drop);

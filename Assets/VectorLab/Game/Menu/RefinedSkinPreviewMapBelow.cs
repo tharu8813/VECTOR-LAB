@@ -23,7 +23,8 @@ namespace VectorLab.Research
         // The line with no more points than its bends need.
         private readonly Dictionary<MetroTrack,List<Vector2>> linePoints=new Dictionary<MetroTrack,List<Vector2>>();
         private static readonly Color DeepSecond=new Color(.24f,.76f,.38f);
-        private static Color LineColour(int line)=>line==0?DeepLine:DeepSecond;
+        private static readonly Color DeepRail=new Color(.10f,.74f,.78f);
+        private static Color LineColour(int line)=>line==0?DeepLine:line==1?DeepSecond:DeepRail;
         private List<Vector2> LinePoints(MetroTrack t)
         {
             if(linePoints.TryGetValue(t,out var line))return line;if(linePoints.Count>8)linePoints.Clear();line=new List<Vector2>();var from=t.At(0);var last=from;double way=0;bool fresh=true;line.Add(new Vector2(from.x,from.z));
@@ -89,7 +90,7 @@ namespace VectorLab.Research
                 track=rideTrack;track.Train(rideTrain-track.First,MetroNow,out int stop,out double since,out _);bool stands=since<MetroLine.Stands;int to=stands?stop:(stop+1)%track.Stops.Length;double left=((track.Due[to]-track.Due[stop]-since)%track.Loop+track.Loop)%track.Loop;
                 name=MetroLine.Name(track.Calls[to].Station,PlayerKorean);more=stands?Say("이번 역  ·  정차 중","This stop"):Say("다음 역  ·  "+Soon(left)+"초 뒤 도착","Next stop  ·  in "+Soon(left)+" s");
             }
-            else if(indoor?.Site!=null&&indoor.Site.Sunk){name=MetroLine.Name(MetroLine.Stop(indoor.Site),PlayerKorean);if(inRoom<1){var ways=new List<string>();foreach(var c in MetroTrack.At(indoor.Site))ways.Add((c.Track.Line+1)+"-"+MetroLine.Way(c.Track.Way,PlayerKorean));more=string.Join("  ",ways);}else{var c=CallAt(new Vector3((float)foot.Position.X,0,(float)foot.Position.Z));if(c==null)return;double wait=MetroLine.Wait(c.Since(MetroNow),c.Track.Round);string to=MetroLine.Name(c.Next,PlayerKorean);more=wait<=0?Say(to+" 방면 · 정차 중","To "+to+": here"):Say(to+" 방면  "+Soon(wait)+"초","To "+to+"  "+Soon(wait)+" s");}}
+            else if(indoor?.Site!=null&&indoor.Site.Sunk){name=MetroLine.Name(MetroLine.Stop(indoor.Site),PlayerKorean);if(inRoom<1){var ways=new List<string>();foreach(var c in MetroTrack.At(indoor.Site))ways.Add(MetroLine.Mark(c.Track.Line)+"-"+MetroLine.Way(c.Track.Line,c.Track.Way,PlayerKorean));more=string.Join("  ",ways);}else{var c=CallAt(new Vector3((float)foot.Position.X,0,(float)foot.Position.Z));if(c==null)return;double wait=MetroLine.Wait(c.Since(MetroNow),c.Track.Round);string to=MetroLine.Name(c.Next,PlayerKorean);more=wait<=0?Say(to+" 방면 · 정차 중","To "+to+": here"):Say(to+" 방면  "+Soon(wait)+"초","To "+to+"  "+Soon(wait)+" s");}}
             else{var station=StationAt(foot.Position.X,footY,foot.Position.Z);if(station==null)return;name=MetroLine.Name(MetroLine.Stop(station),PlayerKorean);more=Say("개찰구로 가는 길","Way to the gates");}
             UiBox(x,y,wide,tall,UiPanel,12);SpotSign("Metro",x+tall*.5f,y+tall*.5f,34,1);UiLabel(Scaled(x+tall,y+4,wide-tall-8,28),name,menuCard,UiText);UiLabel(Scaled(x+tall,y+31,wide-tall-8,20),Fit(more,unitLeft,wide-tall-8),unitLeft,UiMuted);
         }

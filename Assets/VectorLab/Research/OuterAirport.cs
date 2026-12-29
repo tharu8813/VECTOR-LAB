@@ -25,8 +25,19 @@ namespace VectorLab.Research
             }
         }
         private static readonly (float X0,float X1,float Z0,float Z1,float High)[] hangars={(-5760,-5680,-636,-560,24),(-5660,-5580,-636,-560,24),(-5540,-5450,-636,-576,15)};
+        // The station of the railway under the forecourt: the stairs with their roofs, and the pavement round them, a hand higher than the rest.
+        private static void AirportStation()
+        {
+            foreach(var e in SpatialCityEntrances.All)
+            {
+                if(!e.Station.Far)continue;Subway(e);const float f=SpatialCityEntrances.Front;
+                void Pave(float s0,float s1,float a0,float a1){var p=e.At(s0,f-a0);var q=e.At(s1,f-a1);Slab(p.x,q.x,-.07f,-.003f,p.z,q.z,Part.Curb,false);}
+                foreach(int s in new[]{-1,1})Pave(s*(SpatialCityEntrances.Half+.02f),s*2.5f,-4.9f,5.2f);Pave(-SpatialCityEntrances.Half-.02f,SpatialCityEntrances.Half+.02f,f-SpatialCityEntrances.From,5.2f);Pave(-SpatialCityEntrances.Half-.02f,SpatialCityEntrances.Half+.02f,-4.9f,f-SpatialCityEntrances.Open);
+            }
+        }
         private static void AirportThings()
         {
+            AirportStation();
             float x0=(float)OuterLand.TerminalX0,x1=(float)OuterLand.TerminalX1,half=(float)OuterLand.TerminalHalf;void Solid(float a0,float a1,float y0,float y1,float b0,float b1)=>outerSolids.Add(new StaticBoxContact(new Vector3(a0,y0,b0),new Vector3(a1,y1,b1)));
             Solid(x0,x1,-1,24,-half,half);Solid(PierEnd,x0,-1,13,-PierHalf,PierHalf);Solid(TowerX-5,TowerX+5,-1,TowerHigh,TowerZ-5,TowerZ+5);Solid(TowerX-14,TowerX+14,-1,9,TowerZ-11,TowerZ+11);
             foreach(var h in hangars)Solid(h.X0,h.X1,-1,h.High,h.Z0,h.Z1);for(float z=-half+15;z<half;z+=30)Solid(x1+13.6f,x1+14.4f,-1,7,z-.4f,z+.4f);

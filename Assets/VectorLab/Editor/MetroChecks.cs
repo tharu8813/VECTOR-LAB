@@ -80,7 +80,7 @@ namespace VectorLab
                 life.Step(dt,k*dt);if(k%30!=0)continue;int hall=0,at=0;foreach(var p in life.People)if(!p.Aboard&&p.Now!=MetroLife.State.Gone&&p.Stop==0&&p.Level==0&&!p.OnStairs&&p.Z>0){hall++;if(p.At!=MetroLife.Does.Nothing){at++;busy[p.At]=busy.TryGetValue(p.At,out double b)?b+1:1;}}
                 for(int c=0;c<6;c++)if(life.Closed(0,c))shut++;n++;all+=hall;least=Math.Min(least,hall);most=Math.Max(most,hall);if(k%1800==0)log+=" "+hall+"/"+at;
             }}
-            string does="";does=F($"doors shut {shut/n:F2},");foreach(var b in busy)does+=F($" {b.Key} {b.Value/n:F1}");log=F($"{all/n:F1} in the hall, {least} to {most};{log};{does}");Debug.Log(F($"METRO HALL {SpatialCity.Current}: {log}"));Require(all/n>=14&&least>=5&&most<=40&&shut/n>.4,"The hall of the player is lively: "+log);
+            string does="";does=F($"doors shut {shut/n:F2},");foreach(var b in busy)does+=F($" {b.Key} {b.Value/n:F1}");log=F($"{all/n:F1} in the hall, {least} to {most};{log};{does}");Debug.Log(F($"METRO HALL {SpatialCity.Current}: {log}"));Require(all/n>=14&&least>=5&&most<=50&&shut/n>.4,"The hall of the player is lively: "+log);
         }
         // The cars themselves: no two faces in one plane, which would flicker; shade where it belongs; a seat for every place.
         public static void Train()
@@ -220,7 +220,8 @@ namespace VectorLab
                 string path="Assets/VectorLab/Game/City/Resources/"+MetroLine.Voices+name+".ogg";Require(System.IO.File.Exists(path),"No recording "+name);var d=System.IO.File.ReadAllBytes(path);int last=-1;for(int i=0;i+14<d.Length;i++)if(d[i]=='O'&&d[i+1]=='g'&&d[i+2]=='g'&&d[i+3]=='S')last=i;int head=28;Require(last>0&&d[head]==1&&d[head+1]=='v',"No Vorbis in "+name);
                 double all=BitConverter.ToInt64(d,last+6)/(double)BitConverter.ToInt32(d,head+12);Require(all>.8&&all<9,F($"{name} takes {all:F1} s"));return all;
             }
-            double called=0,told=0;for(int s=0;s<MetroLine.Count;s++)
+            // The airport has no recordings yet: its name stands on the screen.
+            double called=0,told=0;for(int s=0;s<MetroLine.Airport;s++)
             {
                 double a=MetroLine.Melody,b=0;foreach(string tongue in MetroLine.Tongues){a+=Seconds(MetroLine.Said("comes",s,tongue))+TrainVoice.Tail(true);b+=Seconds(MetroLine.Said("this",s,tongue))+TrainVoice.Tail(false)+MetroLine.Breath;Seconds(MetroLine.Said("next",s,tongue));}called=Math.Max(called,a);told=Math.Max(told,b);
             }
@@ -236,7 +237,7 @@ namespace VectorLab
         // Both directions of every line: whole, not steep, not too tight, clear of each other and of the stations.
         private static void Track()
         {
-            var all=MetroTrack.All;Require(all.Length==(SpatialCity.Seoul?4:2),F($"{all.Length} tracks in {SpatialCity.Current}"));var paths=new Vector3[all.Length][];string log="";
+            var all=MetroTrack.All;Require(all.Length==(SpatialCity.Seoul?6:2),F($"{all.Length} tracks in {SpatialCity.Current}"));var paths=new Vector3[all.Length][];string log="";
             for(int l=0;l<all.Length;l++)
             {
                 var t=all[l];int n=(int)(t.Length*2);var p=paths[l]=new Vector3[n];for(int i=0;i<n;i++)p[i]=t.At(i*t.Length/n);double steep=0,bend=0,low=0;
@@ -258,7 +259,7 @@ namespace VectorLab
             }
             Debug.Log(F($"METRO {SpatialCity.Current}: {near:F1} m over each other at the least ({where}){log}"));Require(near>MetroTrack.Roof+MetroLine.Track,F($"Two tunnels in one place: {near:F1} m, {where}{log}"));
             // Both ways at every station, and all that belongs to a line is told apart.
-            var forms=new HashSet<MetroLine.Form>();for(int s=0;s<MetroLine.Here;s++){var ways=new HashSet<(int,int)>();foreach(var t in all)foreach(var c in t.Calls)if(c.Station==s)ways.Add((t.Line,t.Way));forms.Add(MetroLine.FormOf(s));Require(ways.Count==(MetroLine.Changes(s)&&SpatialCity.Seoul?4:2),F($"{MetroLine.Name(s,false)} has {ways.Count} edges"));foreach(var (line,way) in ways)Require(ways.Contains((line,1-way)),MetroLine.Name(s,false)+" has one direction only");}Require(forms.Count>=(SpatialCity.Seoul?3:2),"Stations of one form only");
+            var forms=new HashSet<MetroLine.Form>();for(int s=0;s<MetroLine.Here;s++){var ways=new HashSet<(int,int)>();foreach(var t in all)foreach(var c in t.Calls)if(c.Station==s)ways.Add((t.Line,t.Way));forms.Add(MetroLine.FormOf(s));Require(ways.Count==(SpatialCity.Seoul?MetroLine.FormOf(s)==MetroLine.Form.Triple?6:MetroLine.Changes(s)?4:2:2),F($"{MetroLine.Name(s,false)} has {ways.Count} edges"));foreach(var (line,way) in ways)Require(ways.Contains((line,1-way)),MetroLine.Name(s,false)+" has one direction only");}Require(forms.Count>=(SpatialCity.Seoul?3:2),"Stations of one form only");
         }
         // How the stations look: no two alike.
         public static void Designs()

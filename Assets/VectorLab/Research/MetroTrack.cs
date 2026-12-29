@@ -42,7 +42,7 @@ namespace VectorLab.Research
         // The straight piece on either side of the middle of a platform, of which the station itself takes the first part, and how
         // tight the bends may be.
         public const float Hall=MetroLine.Tunnel+MetroLine.Platform*.5f,Straight=Hall+9,Tight=53;
-        public const double Pull=1.15,Fast=19;
+        public const double Pull=1.15;public readonly double Fast;
         // The roof of a tunnel over the floor of the cars, and how much lower another one has to lie that passes below it.
         public const float Roof=3.1f,Under=4.28f,Wide=5.2f;
         private const float Grain=1;
@@ -94,10 +94,11 @@ namespace VectorLab.Research
             var list=new List<MetroTrack>();int trains=0,calls=0;for(int l=0;l<lines.Length;l++)for(int way=0;way<2;way++){var t=new MetroTrack(l,way,lines[l],stops,legs.GetRange(first[l],lines[l].Length)){First=trains};trains+=t.Trains;foreach(var c in t.Calls)c.Id=calls++;list.Add(t);}
             return list.ToArray();
         }
-        // How deep a track lies on its way: level near the stations, then down below the cellars and up again.
+        // How deep a track lies on its way: level near the stations, then down below the cellars and up again; on a long way it is down as soon as on a short one.
+        private const double Slope=700;
         private static float Deep(Leg g,int way,double run,double l,float dip)
         {
-            double s=Math.Min(1,Math.Max(0,Math.Min(run,l-run)-26)/((l-52)*.42)),u=Math.Max(0,Math.Min(1,(run-26)/(l-52)));s=s*s*(3-2*s);u=u*u*(3-2*u);return (float)(g.Y0[way]+(g.Y1[way]-g.Y0[way])*u-dip*s);
+            double s=Math.Min(1,Math.Max(0,Math.Min(run,l-run)-26)/Math.Min(Slope,(l-52)*.42)),u=Math.Max(0,Math.Min(1,(run-26)/(l-52)));s=s*s*(3-2*s);u=u*u*(3-2*u);return (float)(g.Y0[way]+(g.Y1[way]-g.Y0[way])*u-dip*s);
         }
         private static Vector3 Beside(in Dot d,double off)=>new Vector3((float)(d.X-Math.Sin(d.Way)*off),0,(float)(d.Z+Math.Cos(d.Way)*off));
         // Which bends and which dip each way takes so that no two tunnels touch and none runs through a station.
@@ -161,7 +162,7 @@ namespace VectorLab.Research
         }
         private MetroTrack(int number,int way,(int Stop,bool Turned)[] line,Dictionary<int,SpatialCityVenues.Site> stops,List<Leg> legs)
         {
-            Line=number;Way=way;int n=line.Length;Calls=new MetroCall[n];Stops=new SpatialCityVenues.Site[n];
+            Line=number;Way=way;Fast=MetroLine.Fast(number);int n=line.Length;Calls=new MetroCall[n];Stops=new SpatialCityVenues.Site[n];
             // The other way round the stops come in the opposite order, beginning with the same one.
             for(int i=0;i<n;i++){var s=line[way==0?i:(n-i)%n];bool back=s.Turned!=(way==1);Calls[i]=new MetroCall{Site=stops[s.Stop],Track=this,Station=s.Stop,Index=i,Back=back,Level=MetroLine.LevelOf(s.Stop,number,back)};Stops[i]=stops[s.Stop];}
             var marks=new double[n];var raw=new List<Vector3>();double far=0;void Add(Vector3 p){if(raw.Count>0){double d=(p-raw[raw.Count-1]).magnitude;if(d<1e-4)return;far+=d;}raw.Add(p);}
@@ -175,7 +176,7 @@ namespace VectorLab.Research
             int count=(int)Math.Ceiling(Length/Grain);grain=Length/count;double walked=0;int piece=0;for(int i=0;i<count;i++){double want=i*grain;while(piece<raw.Count-2&&walked+(raw[piece+1]-raw[piece]).magnitude<want){walked+=(raw[piece+1]-raw[piece]).magnitude;piece++;}float t=(float)((want-walked)/Math.Max(1e-6,(raw[piece+1]-raw[piece]).magnitude));points.Add(raw[piece]+(raw[piece+1]-raw[piece])*t);}
             Run=new double[n];Due=new double[n];double time=0;for(int i=0;i<n;i++){Due[i]=time;double l=(Mark[(i+1)%n]-Mark[i]+Length)%Length;Run[i]=l>Fast*Fast/Pull?l/Fast+Fast/Pull:2*Math.Sqrt(l/Pull);time+=MetroLine.Stands+Run[i];}
             // The trains of the four directions do not all come at once.
-            Loop=time;Trains=Math.Max(1,(int)Math.Round(Loop/48));Round=Loop/Trains;phase=way*Round*.5+number*Round*.27;
+            Loop=time;Trains=Math.Max(1,(int)Math.Round(Loop/MetroLine.Often(number)));Round=Loop/Trains;phase=way*Round*.5+number*Round*.27;
         }
         // Arcs with a straight line between them, from one place and way to another: one of the four there are, null when it cannot be.
         private static List<Dot> Bend(Vector3 a,Vector3 va,Vector3 b,Vector3 vb,int which,double r,out double length)

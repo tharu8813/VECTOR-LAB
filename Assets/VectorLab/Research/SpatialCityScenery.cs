@@ -400,7 +400,7 @@ namespace VectorLab.Research
                 if(!made.TryGetValue(key,out var cells))made.Add(key,cells=new MapBuilder[Cuts*Cuts]);return cells[cut]??=new MapBuilder();
             }
             Ground(On);
-            foreach(var h in buildings)Draw(h,On);foreach(var s in SpatialCityVenues.All)if(s.Loose)Underground(s);
+            foreach(var h in buildings)Draw(h,On);foreach(var s in SpatialCityVenues.All)if(s.Loose||s.Far)Underground(s);
             Worn(On);DrawExtras(On);DrawBeyond(On);DrawMachines(On);StationNames(On);DrawPlates(On);DrawWorks((part,x,z,fine)=>fine?Near_(part,x,z):On(part,x,z));TowerPeople();DrawOutside(On);DrawClutter(On);
             for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
             {

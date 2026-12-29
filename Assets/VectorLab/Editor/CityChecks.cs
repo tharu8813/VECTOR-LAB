@@ -37,7 +37,7 @@ namespace VectorLab
             {
                 double best=1e9;var p=e.At(0,-1);foreach(var c in SpatialCity.Crossings)for(int k=0;k<4;k++)if(c.Crossable(k))foreach(int s in new[]{-1,1})
                 {double m=k<2?c.CrosswalkMiddle:-c.CrosswalkMiddle;best=Math.Min(best,k%2==0?Away(c.X+m-p.x,c.Z+s*c.HalfZ-p.z):Away(c.X+s*c.HalfX-p.x,c.Z+m-p.z));}
-                Require(best<32,F($"Exit {e.Number} at {e.X:F0} {e.Z:F0} is {best:F0} m from a crossing"));foreach(var t in SpatialCityScenery.Trees)Require(!SpatialCityEntrances.Before(t.Foot.x,t.Foot.z),"A tree before an exit at "+t.Foot);
+                Require(e.Station.Far||best<32,F($"Exit {e.Number} at {e.X:F0} {e.Z:F0} is {best:F0} m from a crossing"));foreach(var t in SpatialCityScenery.Trees)Require(!SpatialCityEntrances.Before(t.Foot.x,t.Foot.z),"A tree before an exit at "+t.Foot);
             }
             double Mean(List<double> l,out double far){l.Sort();far=l[(int)(l.Count*.9)];return l[l.Count/2];}
             var metro=new List<double>();var park=new List<double>();var green=new List<double>();

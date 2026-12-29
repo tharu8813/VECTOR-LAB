@@ -34,8 +34,8 @@ namespace VectorLab.Research
         public const float Breath=.35f;public const string Voices="Voices/Metro/";
         public static string Said(string what,int stop,string tongue)=>what+"-"+stop+"-"+tongue;
         // All stations there are, and those of the town that is laid out.
-        public const int Count=11,Small=6,Lines=2;public static int Here=>SpatialCity.Seoul?Count:Small;
-        private static readonly string[] korean={"서율중앙","새솔공원","한빛시장","푸른숲","별마루","한누리대","서율","시청","경복궁","은행나무","서율대입구"},english={"Seoyul Central","Saesol Park","Hanbit Market","Pureun Forest","Byeolmaru","Hannuri Univ.","Seoyul Station","City Hall","Gyeongbokgung","Ginkgo","Seoyul Nat'l Univ."};
+        public const int Count=12,Small=6,Lines=3,Airport=11;public static int Here=>SpatialCity.Seoul?Count:Small;
+        private static readonly string[] korean={"서율중앙","새솔공원","한빛시장","푸른숲","별마루","한누리대","서율","시청","경복궁","은행나무","서율대입구","인만공항"},english={"Seoyul Central","Saesol Park","Hanbit Market","Pureun Forest","Byeolmaru","Hannuri Univ.","Seoyul Station","City Hall","Gyeongbokgung","Ginkgo","Seoyul Nat'l Univ.","Inman Airport"};
         public static string Name(int stop,bool ko)=>ko?korean[stop%Count]+"역":english[stop%Count];
         // The number of the station a house is.
         public static int Stop(SpatialCityVenues.Site s)=>s!=null&&s.Sunk?s.Number:0;
@@ -44,28 +44,38 @@ namespace VectorLab.Research
 
         // The stops of each line in the order of its first direction, against the clock. A stop is turned where that direction runs
         // against the right axis of its rooms. The first line goes on to the great station, where the second one begins its ring.
-        private static readonly (int Stop,bool Turned)[][] seoul={new[]{(0,false),(1,false),(2,false),(6,false),(3,false),(4,false),(5,false)},new[]{(6,false),(10,false),(9,false),(8,true),(7,false)}},town={new[]{(0,false),(1,false),(2,false),(3,false),(4,false),(5,false)}};
+        private static readonly (int Stop,bool Turned)[][] seoul={new[]{(0,false),(1,false),(2,false),(6,false),(3,false),(4,false),(5,false)},new[]{(6,false),(10,false),(9,false),(8,true),(7,false)},
+            // The railway to the airport: from the lowest storey of the great station under the sea, and back again.
+            new[]{(6,false),(11,false)}},town={new[]{(0,false),(1,false),(2,false),(3,false),(4,false),(5,false)}};
         public static (int Stop,bool Turned)[][] Routes=>SpatialCity.Seoul?seoul:town;
-        public static readonly int[] Colours={27,22};
-        // An island between two tracks; two platforms above each other, one for each direction; two islands above each other, one for each line.
-        public enum Form { Island, Split, Double }
-        private static readonly Form[] forms={Form.Island,Form.Island,Form.Split,Form.Island,Form.Split,Form.Island,Form.Double,Form.Split,Form.Island,Form.Split,Form.Island};
+        public static readonly int[] Colours={27,22,24};
+        // The trains to the airport run fast, and there are fewer of them.
+        public static double Fast(int line)=>line==2?33:19;public static double Often(int line)=>line==2?105:48;
+        // An island between two tracks; two platforms above each other, one for each direction; islands above each other, one for each line.
+        public enum Form { Island, Split, Double, Triple }
+        private static readonly Form[] forms={Form.Island,Form.Island,Form.Split,Form.Island,Form.Split,Form.Island,Form.Triple,Form.Split,Form.Island,Form.Split,Form.Island,Form.Island};
         public static Form FormOf(int stop)=>forms[stop%Count];
-        public static int Storeys(int stop)=>FormOf(stop)==Form.Island?1:2;
+        public static int Storeys(int stop)=>FormOf(stop)==Form.Island?1:FormOf(stop)==Form.Triple?3:2;
         // On which storey a track lies, and which edges of a storey have one.
         public static int LevelOf(int stop,int line,bool back){var f=FormOf(stop);return f==Form.Island?1:f==Form.Split?back?2:1:SpatialCity.Seoul?line+1:1;}
         public static bool Tracked(int stop,int level,bool back)=>FormOf(stop)!=Form.Split||(level==2)==back;
         // The line and the direction at an edge, for boards that hang there in any town.
         public static void Serves(int stop,int level,bool back,out int line,out int way)
         {
-            line=0;way=back?1:0;for(int l=0;l<seoul.Length;l++)foreach(var s in seoul[l])if(s.Stop==stop&&(FormOf(stop)!=Form.Double||level==l+1)){line=l;way=s.Turned!=back?1:0;}
+            line=0;way=back?1:0;for(int l=0;l<seoul.Length;l++)foreach(var s in seoul[l])if(s.Stop==stop&&(!Changes(stop)||level==l+1)){line=l;way=s.Turned!=back?1:0;}
         }
-        public static bool Changes(int stop)=>FormOf(stop)==Form.Double;
+        public static bool Changes(int stop)=>FormOf(stop)>=Form.Double;
         // Boards that name what comes before and after a stop are numbered by line, direction and place on the line.
-        public const int Slots=24;
-        public static int Slot(int line,int way,int stop){int at=Array.FindIndex(seoul[line],s=>s.Stop==stop);return (line==0?0:seoul[0].Length*2)+way*seoul[line].Length+at;}
+        public const int Slots=28;
+        public static int Slot(int line,int way,int stop){int at=Array.FindIndex(seoul[line],s=>s.Stop==stop);int first=0;for(int l=0;l<line;l++)first+=seoul[l].Length*2;return first+way*seoul[line].Length+at;}
         public static string Way(int way,bool ko)=>ko?way==0?"상행":"하행":way==0?"inner loop":"outer loop";
-        public static string Title(int line,bool ko)=>ko?(line+1)+"호선":"Line "+(line+1);
+        // The trains to the airport go there and back both ways, so their platforms are told apart by number.
+        public static string Way(int line,int way,bool ko)=>line==2?ko?(way+1)+"번 승강장":"platform "+(way+1):Way(way,ko);
+        public static string Title(int line,bool ko)=>line==2?ko?"공항철도":"Airport Railroad":ko?(line+1)+"호선":"Line "+(line+1);
+        // The other lines one can change to.
+        public static string Others(int stop,int line,bool ko){string all="";for(int l=0;l<seoul.Length;l++)if(l!=line)foreach(var s in seoul[l])if(s.Stop==stop)all+=(all==""?"":" · ")+Title(l,ko);return all;}
+        // What stands in the round sign of a line.
+        public static string Mark(int line)=>line==2?"A":(line+1).ToString();
         // All of these take the time since the train came to stand.
         public static float Open(double t){float a=Math.Min((float)(t-Opens),(float)(Shuts+1-t))/.95f;a=Math.Max(0,Math.Min(1,a));return a*a*(3-2*a);}
         public static bool Boards(double t)=>Open(t)>.98f;
