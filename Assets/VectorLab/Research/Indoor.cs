@@ -27,6 +27,8 @@ namespace VectorLab.Research
         public readonly SpatialCityVenues.Site Site;public readonly SpatialCityPlaces.Place Shop;
         public readonly float X0,X1,Z0,Z1,Top;
         private readonly List<StaticBoxContact> walls=new List<StaticBoxContact>(),lids=new List<StaticBoxContact>();
+        // The glass before the tracks: nobody's view goes round behind it, where the trains run.
+        private readonly List<StaticBoxContact> brinks=new List<StaticBoxContact>();
         // The gaps of the doors as they lie on the map: the middle, along the wall, and half the width.
         public readonly List<(Vector3 At,Vector3 Along,float Half,float High,bool Glass)> Doors=new List<(Vector3,Vector3,float,float,bool)>();
 
@@ -72,7 +74,7 @@ namespace VectorLab.Research
         {
             for(int i=1;i<Rooms.Count;i++)foreach(bool back in new[]{false,true})
             {
-                if(!MetroLine.Tracked(Site.Number,i,back))continue;var r=Rooms[i];float b=back?0:r.D-MetroLine.Edge;var doors=new List<StaticBoxContact>();edges.Add((i,back),doors);
+                if(!MetroLine.Tracked(Site.Number,i,back))continue;var r=Rooms[i];float b=back?0:r.D-MetroLine.Edge;var doors=new List<StaticBoxContact>();edges.Add((i,back),doors);brinks.Add(Box(r,-1,r.W+1,b-.06f,b+.06f,r.Corner.y-.2f,r.Corner.y+r.Tall+.2f));
                 for(int k=0;k<MetroLine.Doors;k++){float c=r.W*.5f+MetroLine.Door(k);doors.Add(Box(r,c-MetroLine.DoorHalf,c+MetroLine.DoorHalf,b-.06f,b+.06f,r.Corner.y,r.Corner.y+2.3f));}
             }
             ShutEdges(true);
@@ -152,7 +154,7 @@ namespace VectorLab.Research
                 float a=0,e=best;bool Cut(float p,float v,float lo,float hi){lo-=room;hi+=room;if(Math.Abs(v)<1e-6f)return p>lo&&p<hi;float t0=(lo-p)/v,t1=(hi-p)/v;if(t0>t1)(t0,t1)=(t1,t0);a=Math.Max(a,t0);e=Math.Min(e,t1);return a<e;}
                 if(Cut(from.x,d.x,b.Min.x,b.Max.x)&&Cut(from.y,d.y,b.Min.y,b.Max.y)&&Cut(from.z,d.z,b.Min.z,b.Max.z)&&a>0)best=a;
             }
-            foreach(var b in walls)Look(b);foreach(var b in lids)Look(b);return best;
+            foreach(var b in walls)Look(b);foreach(var b in lids)Look(b);foreach(var b in brinks)Look(b);return best;
         }
         // One for each thread: ways through a house are looked for beside the town, while others walk about in the same house.
         [ThreadStatic]private static List<StaticBoxContact> nearby;
