@@ -15,6 +15,17 @@ namespace VectorLab.Research
         private MapBuilder shapes;
         public void Shape(Vector3[] v,Vector3[] n,Vector3[] u,ushort[] t)
         {shapes??=new MapBuilder();int first=shapes.vertices.Count;shapes.vertices.AddRange(v);shapes.normals.AddRange(n);shapes.uv.AddRange(u);foreach(int i in t)shapes.triangles.Add(first+i);}
+        // A figure turned round the vertical and made larger; its pictures lie on it from the side.
+        public void Figure(SpatialCitySculpture.Skin skin,Vector3 at,float turn,float size)
+        {
+            shapes??=new MapBuilder();int first=shapes.vertices.Count;float c=(float)Math.Cos(turn),s=(float)Math.Sin(turn);Vector3 Turned(Vector3 p)=>new Vector3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);
+            for(int i=0;i<skin.Vertices.Length;i++){var p=at+Turned(skin.Vertices[i])*size;shapes.vertices.Add(p);shapes.normals.Add(Turned(skin.Normals[i]));shapes.uv.Add(new Vector3(p.x*.8f+p.z*.6f,p.y,0));}foreach(int i in skin.Triangles)shapes.triangles.Add(first+i);
+        }
+        // A bent sheet with pictures of its own, shaded smoothly and seen from one side.
+        public void Sheet(Vector3[,] p,Vector3 outward,Func<int,int,Vector3> picture)
+        {
+            shapes??=new MapBuilder();int first=shapes.vertices.Count;shapes.Sheet(p,outward);int cols=p.GetLength(1);for(int i=0;i<p.GetLength(0);i++)for(int k=0;k<cols;k++)shapes.uv[first+i*cols+k]=picture(i,k);
+        }
         // All of the other one behind what is here already.
         public void Append(MapBuilder other)
         {

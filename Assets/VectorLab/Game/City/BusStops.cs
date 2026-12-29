@@ -29,7 +29,7 @@ namespace VectorLab.Research
             public double Back;
             public SpatialCityVenues.Site Near;public SpatialCitySights.Sight Sight;
             // Named after what one sees from it; the station has one on either side of its middle.
-            public string Name(bool ko)=>Sight!=null?Sight.Id=="Terminal"?ko?Kerb.X<Sight.X?"서울역 서편":"서울역 동편":Kerb.X<Sight.X?"Seoul Station West":"Seoul Station East":Sight.Name(ko):Near!=null?SpatialCityNames.Of(Near,ko):(ko?"정류장 ":"Stop ")+(Id+1);
+            public string Name(bool ko)=>Sight!=null?Sight.Id=="Terminal"?ko?Kerb.X<Sight.X?"서율역 서편":"서율역 동편":Kerb.X<Sight.X?"Seoyul Station West":"Seoyul Station East":Sight.Name(ko):Near!=null?SpatialCityNames.Of(Near,ko):(ko?"정류장 ":"Stop ")+(Id+1);
             public readonly List<int> Lines=new List<int>();
             // Places to wait: seats first, then those under the roof, then outside.
             public readonly List<Spot> Spots=new List<Spot>();

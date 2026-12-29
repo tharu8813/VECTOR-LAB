@@ -21,15 +21,15 @@ namespace VectorLab.Research
         private static readonly string[] shops={"Haeoreum Pharmacy","Starlight Coffee","Green Convenience","Hansol Books","Moon Rabbit Snacks","Smile Dental","Blue Sea Sashimi","Uri Bakery","Sandeul Flowers","Lucky Estate Agents","Myeongga Seolleongtang","Elephant Stationery","Clear Optics","Corner Diner","Pretty Hair","Neulbom Laundry","Fresh Fruit","Cheongchun Pub","Golden Chicken","Ondal Sports","Narae Clothes","Dawn Gimbap","Keungil Mart","Daon Cafe","Bareun Clinic","Doran Teahouse","Cloud Books","Twinkle Nails","Salon de Bom","Wheatfield Bakery","Moa24","Stone Wall Ribs","Knife-cut Noodles","Onnuri Bom Pharmacy","Atelier Rin","Ocean Optics","Tonghaneun Mobile","Plant Shop Green","Mum's Dumplings","Alley Tavern","Bubble Coin Laundry","Three O'Clock","Wonjo Sundaeguk","Pureun Tax Office","Village Comics","Crispy Chicken","Warm Rice Soup","Sugar Bear","Rainbow Fancy","Alpha Print & Paper","Wagging Tail Pets","Cozy Pet Grooming","Meow & Woof","Bareun Computers","Smartphone Plaza","Fix Laptop","Soom Pilates","Bodyline Gym","Balance Yoga","Chalkak Four-Cut","That Day Studio","Film Haru","Soriullim Music","Vinyl Records","Harmony Instruments","Haru Sushi","Menya Ramen","Tokyo Udon","All-Round Hardware","Seoul Tool Supply","For Lease","Shop For Rent","Space Available","Hanbit Building","Daesung Tower","Mirae Plaza","Central Building"};
         private static readonly string[] parks={"가온주차타워","솔밭주차장","남문주차장","서편주차장","시장앞주차타워","언덕길주차장","한들주차장","서남주차장","아랫장터주차장","윗장터주차장","큰숲공원주차장","동문주차장","동북주차장","광화문주차타워","궁앞주차장","남대문주차타워","대학로주차장","동쪽끝주차장","북촌주차장"},parksEnglish={"Gaon Car Tower","Pine Field Parking","South Gate Parking","West Side Parking","Market Car Tower","Hillside Parking","Handeul Parking","South West Parking","Lower Market Parking","Upper Market Parking","Great Forest Parking","East Gate Parking","North East Parking","Gwanghwamun Car Tower","Palace Front Parking","Namdaemun Car Tower","University Road Parking","Far East Parking","Bukchon Parking"};
         // A chain is told apart by where it is.
-        private static readonly string[] branches={"중앙점","시장점","한산점","공원점","서울역점","광화문점"},branchesEnglish={"Central","Market","Hansan","Park","Seoul Station","Gwanghwamun"};
+        private static readonly string[] branches={"중앙점","시장점","한산점","공원점","서율역점","광화문점"},branchesEnglish={"Central","Market","Hansan","Park","Seoyul Station","Gwanghwamun"};
         // More of a kind than there are signs: the same house has another branch, in the new centre.
-        private static readonly string[] more_={"서울역점","광화문점","시청점","남대문점","종각점"},moreEnglish_={"Seoul Station","Gwanghwamun","City Hall","Namdaemun","Jonggak"};
+        private static readonly string[] more_={"서율역점","광화문점","시청점","남대문점","종각점"},moreEnglish_={"Seoyul Station","Gwanghwamun","City Hall","Namdaemun","Jonggak"};
         private static string Branch(SpatialCityVenues.Sort sort,int k,bool korean)
         {
             switch(sort)
             {
                 case SpatialCityVenues.Sort.Police:return korean?" 세종로지구대":" Sejongno Post";case SpatialCityVenues.Sort.Fire:return korean?" 세종로119안전센터":" Sejongno 119 Centre";
-                case SpatialCityVenues.Sort.Hospital:return korean?" 서울역분원":" Seoul Station Branch";case SpatialCityVenues.Sort.Church:return korean?" 세종로예배당":" Sejongno Chapel";
+                case SpatialCityVenues.Sort.Hospital:return korean?" 서율역분원":" Seoyul Station Branch";case SpatialCityVenues.Sort.Church:return korean?" 세종로예배당":" Sejongno Chapel";
                 case SpatialCityVenues.Sort.Flats:return korean?" "+(k+2)+"단지":" Estate "+(k+2);
             }
             return " "+(korean?more_:moreEnglish_)[k%more_.Length];
