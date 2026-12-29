@@ -133,6 +133,19 @@ namespace VectorLab.Research
                 Crowd(4759,4776,522,580,14,4790,552,0,(float)OuterLand.Rise(4768,552));
                 Crowd(4596,4606,-392,-352,8,4550,-372,0,(float)OuterLand.Rise(4600,-372));
                 Crowd(4497,4506,-392,-352,6,4550,-372,0,(float)OuterLand.Rise(4500,-372));
+                // Waiting passengers at outer village (51) and airport (601) bus stops, standing safely off the road verge.
+                var outerStops=new (float X,float Z,float Ox,float Oz,double Cases)[]
+                {
+                    (3402,190,7,0,0),(3450,779,0,-7,0),(3700,560,-6,-4,0),(4790,430,7,0,0),
+                    (4550,-285,-7,0,0),(4060,-400,-7,0,0),(3500,-708,0,7,0),(3310,-340,7,0,0),
+                    (-5120,420,0,-7,.75),
+                };
+                foreach(var st in outerStops)
+                {
+                    float bx=st.X+st.Ox,bz=st.Z+st.Oz;
+                    if(OuterLand.Edge(bx,bz,out _,out _)<1.5)continue;
+                    Crowd(bx-2.5f,bx+2.5f,bz-2.5f,bz+2.5f,2,st.X,st.Z,st.Cases,(float)OuterLand.Rise(bx,bz));
+                }
             }
             return list;
         }

@@ -7,13 +7,40 @@ namespace VectorLab.Research
     // The roads outside of the city as lanes.
     public sealed partial class CityLife
     {
-        // Cars that stand before the airport, at the circuit and at the proving ground.
+        // Cars that stand before the airport, at the circuit and at the proving ground, plus AI traffic on outer highways and country roads.
         private void LayOuterCars(int seed)
         {
             if(!OuterLand.Here)return;var dice=new TrafficRandom(seed+1700);foreach(var bay in SpatialCityScenery.OuterBays())
             {
                 if(dice.Next()>.5)continue;double t=dice.Next();var kind=t<.42?Kind.Saloon:t<.86?Kind.Sedan:Kind.Van;var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.25,.25);
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.02,.02),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
+            }
+            // Active AI traffic cruising along Inman Bridge, airport roads, and eastern country highways.
+            var outerLanes=new List<RoadLane>();
+            foreach(var l in World.Network.Lanes)
+            {
+                if(l.IsConnector||l.Loops||l.Length<180)continue;
+                var mid=l.PointAt(l.Length*.5);
+                if(OuterLand.Beyond(mid.X,mid.Z))outerLanes.Add(l);
+            }
+            if(outerLanes.Count==0)return;
+            int added=0;
+            for(int attempt=0;attempt<160&&added<24;attempt++)
+            {
+                var lane=outerLanes[dice.Index(outerLanes.Count)];
+                double s=dice.Range(35,lane.Length-35);
+                var p=lane.PointAt(s);
+                bool free=true;
+                foreach(var v in World.Vehicles)if(!v.Walker&&(v.Position-p).Length<45){free=false;break;}
+                if(!free)continue;
+                double t=dice.Next();var kind=t<.38?Kind.Saloon:t<.74?Kind.Sedan:t<.88?Kind.Van:Kind.Taxi;
+                var body=World.AddCar(lane.Id,s,lane.SpeedLimit*.65,DriverPersonality.Random(dice));
+                body.Driver.Drawn=false;
+                var car=new Car{Body=body,Kind=kind,Colour=dice.Index(8),Who=Cars.Count*37+13};
+                car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);
+                var spec=TownFleet.Models[car.Model];body.Length=spec.Length;body.Width=spec.Width;
+                car.Before=body.Position;car.HeadingBefore=body.Heading;
+                Suit(car);Cars.Add(car);added++;
             }
         }
         private static void OuterRoads(RoadNetworkBuilder b)
