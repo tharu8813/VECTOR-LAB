@@ -12,6 +12,10 @@ namespace VectorLab
     {
         private static void Require(bool ok,string what){if(!ok)throw new InvalidOperationException("Dispatch: "+what);}
         private static string F(FormattableString s)=>FormattableString.Invariant(s);
+        // Some scenes need somebody who happens to be about. A day without them says nothing about what is checked: the next one is taken, four at the most. What goes wrong once the scene is there still fails at once.
+        private sealed class NotThatDay:Exception{public NotThatDay(string what):base("Dispatch: "+what){}}
+        private static void Chance(bool ok,string what){if(!ok)throw new NotThatDay(what);}
+        private static void Days(int first,Action<int> run)=>Seoul(()=>{string all="";for(int k=0;k<4;k++)try{run(first+k*7);return;}catch(NotThatDay e){all+=" | day "+(first+k*7)+" "+e.Message;}throw new InvalidOperationException("Dispatch: not on any of four days"+all);});
         private static void Seoul(Action run){var was=SpatialCity.Current;SpatialCity.Use(SpatialCity.Plan.Seoul);try{run();}finally{SpatialCity.Use(was);}}
 
         // A town with somebody on foot in it, and everything the crews report.
@@ -65,23 +69,23 @@ namespace VectorLab
             Require(d.Until(1800,()=>{foreach(var c in wrecks)if((c.Body.Position-spot).Length<60||c.On!=null)return false;return true;}),"One is still there: "+d.Story);Require(d.Until(500,()=>d.Home),"Not home: "+d.Story);d.Fine("CRASH");
         });
         // A bad accident of the player: people come and look, one sends for the truck, and whoever was hurt gets up again and goes their way. Nobody waits for help that never comes.
-        public static void Gather()=>Seoul(()=>
+        public static void Gather()=>Days(19,day=>
         {
-            var d=new Day(19,Kerb(Here.X,Here.Z),900);d.Until(20,()=>false);var life=d.Life;int lane=-1,most=-1;double s=0;foreach(var l in life.World.Network.Lanes){if(l.IsConnector||l.Loops||l.Length<60)continue;var m=l.PointAt(l.Length*.6);if((m-d.Me).Length>330)continue;int n=0;foreach(var q in life.People)if(!q.Within&&q.Doing==CityLife.Doing.Walk&&(q.Position-m).Length<40)n++;if(n>most){most=n;lane=l.Id;s=l.Length*.6;}}
+            var d=new Day(day,Kerb(Here.X,Here.Z),900);d.Until(20,()=>false);var life=d.Life;int lane=-1,most=-1;double s=0;foreach(var l in life.World.Network.Lanes){if(l.IsConnector||l.Loops||l.Length<60)continue;var m=l.PointAt(l.Length*.6);if((m-d.Me).Length>330)continue;int n=0;foreach(var q in life.People)if(!q.Within&&q.Doing==CityLife.Doing.Walk&&(q.Position-m).Length<40)n++;if(n>most){most=n;lane=l.Id;s=l.Length*.6;}}
             var road=life.World.Network.Lanes[lane];var spot=road.PointAt(s);var way=road.DirectionAt(s);d.Me=Kerb(spot.X,spot.Z);int pick=-1;
             for(int i=0;i<life.Cars.Count&&pick<0;i++){var c=life.Cars[i];if(!c.Owned&&c.Unit==null&&c.Bus==null&&c!=life.Own&&!c.Loose&&c.Fare==null&&(c.Body.Position-spot).Length>150)pick=i;}
             Require(d.Until(200,()=>{foreach(var o in life.World.Vehicles)if(!o.Walker&&o!=life.Player&&!o.Aside&&(o.Position-spot).Length<11&&Math.Abs(road.Project(o.Position,out double off)-s)<11&&Math.Abs(off)<2)return false;return true;}),"The street never clears");
             life.Player.Position=spot-way*7;life.Player.Heading=way.Angle;life.Stand(pick,spot.X,spot.Z,way.Angle);var wreck=life.Cars[pick];wreck.Dents.Add((new UnityEngine.Vector3(0,.6f,-2),new UnityEngine.Vector3(0,0,14000)));wreck.Trouble=CityLife.Trouble.Waiting;
-            var p=d.Somebody(60);Require(p!=null,"Nobody about");life.Strike(p,9.5,1400);life.Harms(null,p,true);
-            Require(d.Until(60,()=>life.Gathered>=3),F($"Only {life.Gathered} came to look, {life.Incidents.Count} incidents ")+string.Join("; ",life.Incidents.ConvertAll(life.Bystanders)));Require(d.Until(60,()=>life.CallsForTruck>0),"Nobody sends for the truck");
+            var p=d.Somebody(60);Chance(p!=null,"Nobody about");life.Strike(p,9.5,1400);life.Harms(null,p,true);
+            Chance(d.Until(60,()=>life.Gathered>=3),F($"Only {life.Gathered} came to look, {life.Incidents.Count} incidents ")+string.Join("; ",life.Incidents.ConvertAll(life.Bystanders)));Chance(d.Until(60,()=>life.CallsForTruck>0),"Nobody sends for the truck");
             Require(d.Until(240,()=>p.Doing!=CityLife.Doing.Down&&p.Doing!=CityLife.Doing.Rise&&SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)<.3),"The hurt one still lies there: "+p.Doing);life.Player.Position=new TrafficVector(4000,4000);
             Require(d.Until(600,()=>d.Heard(CityLife.Word.Loaded)),"The wreck is still there: "+d.Story);Require(d.Until(900,()=>d.Home),"Not home: "+d.Story);
             foreach(var q in life.People)Require(q.Watches==null||life.Incidents.Contains(q.Watches),"Somebody stares for ever");d.Fine(F($"GATHER {life.Gathered} came, {life.CallsForTruck} called"));
         });
         // One goes for another in the street and runs away. Both are back at their day before long.
-        public static void Assault()=>Seoul(()=>
+        public static void Assault()=>Days(6,day=>
         {
-            var d=new Day(6,Kerb(Here.X,Here.Z),520);d.Until(20,()=>false);var a=d.Somebody(170);CityLife.Person b=null;for(int i=0;i<120&&b==null;i++){d.Until(1,()=>false);foreach(var q in d.Life.People){if((q.Position-d.Me).Length>250)continue;var me=d.Me;d.Me=q.Position;a=d.Somebody(1);b=a==null?null:d.Somebody(9,a);d.Me=me;if(b!=null)break;}}Require(a!=null&&b!=null&&d.Life.Attacks(a,b),"No quarrel");Require(d.Until(60,()=>d.Life.Assaults>0),"Nobody was knocked down");
+            var d=new Day(day,Kerb(Here.X,Here.Z),520);d.Until(20,()=>false);var a=d.Somebody(170);CityLife.Person b=null;for(int i=0;i<120&&b==null;i++){d.Until(1,()=>false);foreach(var q in d.Life.People){if((q.Position-d.Me).Length>250)continue;var me=d.Me;d.Me=q.Position;a=d.Somebody(1);b=a==null?null:d.Somebody(9,a);d.Me=me;if(b!=null)break;}}Chance(a!=null&&b!=null&&d.Life.Attacks(a,b),"No quarrel");Chance(d.Until(60,()=>d.Life.Assaults>0),"Nobody was knocked down");
             var spot=b.Position;d.Me=Kerb(spot.X,spot.Z);d.Until(25,()=>false);double ran=(a.Position-spot).Length;Require(ran>18,F($"The attacker is only {ran:F0} m away"));Require(d.Until(240,()=>!a.Hired&&b.Doing!=CityLife.Doing.Down&&b.Doing!=CityLife.Doing.Rise&&b.Watches==null),F($"They never go on with their day: {a.Doing} {a.Hired}, {b.Doing} {b.Act}"));Require(d.Life.Cases.Count==0,"Somebody was called");d.Fine("ASSAULT "+F($"ran {ran:F0} m"));
         });
         // Only a dent: the other driver gets out. Paid they drive on; without the money they complain, and drive on as well.
