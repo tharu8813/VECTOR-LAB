@@ -29,7 +29,7 @@ namespace VectorLab.Game.Traffic
         private bool FindWay(bool mayChangeFirst)
         {
             if(shut.Count>0&&world.Time>shutUntil)shut.Clear();world.Router.Shut=shut.Count>0?shut:null;
-            double cost=world.Router.Find(Car.Lane,Destination,route,mayChangeFirst,true,Rights);world.Router.Shut=null;return cost<double.PositiveInfinity;
+            if(Early)world.Router.Ahead=Math.Max(0,Remaining);double cost=world.Router.Find(Car.Lane,Destination,route,mayChangeFirst,true,Rights);world.Router.Ahead=-1;world.Router.Shut=null;return cost<double.PositiveInfinity;
         }
 
         // ---- who holds them up ----

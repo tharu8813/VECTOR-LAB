@@ -13,11 +13,13 @@ namespace VectorLab.Research
         {
             // They want to get out as soon as there is room; how often it has turned in the street.
             internal bool Early;
+            // It is the driver who has had enough; and how far it was when they got in.
+            internal bool Tired;internal double Whole;
             // Somebody drives them for nothing, out of a bad conscience.
             public bool Free;
             // Taken at a stand, where it stays if they change their mind.
             public bool Took;
-            public int Rounds;internal int Turned;internal double Spurt,SpurtEnds,NoTurn,Inner;internal bool Over;
+            public int Rounds;internal int Turned;internal double Spurt,SpurtEnds,NoTurn,Inner,NoInner;internal int Inners,InnerAt;internal bool Over;
         }
         // The player as a guest behind: on the way in, in the seat, on the way out, like anybody else who takes a taxi.
         public sealed partial class Car{public Person Guest;}
@@ -58,7 +60,7 @@ namespace VectorLab.Research
             int a=lane,b=to,over=0;while(World.Network.Lanes[a].Right>=0){a=World.Network.Lanes[a].Right;over++;}while(World.Network.Lanes[b].Right>=0)b=World.Network.Lanes[b].Right;var l=World.Network.Lanes[lane];
             // Along the same street, or once round the block when it is behind them.
             if(a==b&&!l.IsConnector)return at>s+24+over*22?(at-s)/9+over*3:70;
-            double t=World.Router.Find(lane,to,way_,true);return t-s/Math.Max(5,l.SpeedLimit)+at/12;
+            World.Router.Ahead=Math.Max(0,l.Length-s);double t=World.Router.Find(lane,to,way_,true);World.Router.Ahead=-1;return t-s/Math.Max(5,l.SpeedLimit)+at/12;
         }
         // The lane that leads back beside a place on this one.
         private RoadLane Back_(RoadLane lane,double s,out double at)
@@ -126,6 +128,8 @@ namespace VectorLab.Research
             var car=t.Car;var b=car.Body;var d=b.Driver;if(car.Loose){Cab=null;t.Now=Ride.Gone;car.Called=false;return;}
             if(t.Now==Ride.Rides){t.Metres+=(b.Position-t.Last).Length;t.Last=b.Position;}
             if(t.Now==Ride.Waits){if(t.Took){if((b.Position-You).Length>12)LeaveCab();return;}if((b.Position-You).Length<45)t.Until=Math.Max(t.Until,World.Time+90);else if(World.Time>t.Until)LeaveCab();return;}if(t.Now==Ride.There)return;
+            // Given up near the goal, but carried off by the traffic before there was a kerb: back to it after all, not out somewhere on the way.
+            if(t.Tired&&t.Early&&(b.Position-t.Goal).Length>190){t.Early=t.Tired=false;t.Lane=-1;t.Shut.Clear();t.Misses=0;}
             var goal=t.Now==Ride.Rides?t.Goal:t.At;b.Works=false;if(d.WishesRound||d.TurnsRound)return;
             if(d.Turned!=t.Turned){t.Turned=d.Turned;t.Rounds++;t.Lane=-1;t.Shut.Clear();}
             if(t.Lane<0){if(double.IsInfinity(KerbFor(t,goal))){t.Shut.Clear();d.Head(-1);return;}d.Head(t.Lane);t.Closest=t.Way=1e9;t.Asks=World.Time;}
@@ -139,9 +143,13 @@ namespace VectorLab.Research
                     // Back in the street when that is shorter, or when it stands in a queue that does not move.
                     if(World.Time>t.NoTurn&&d.Free&&(back||b.StoppedTime>25&&Back_(lane,b.LaneDistance+2,out _)!=null)){t.NoTurn=World.Time+4;if(d.TurnsBack())return;}
                     // On a wide street that works from the lane in the middle only: over there first.
-                    if(!back&&way>45&&d.Free&&lane.Left>=0&&Inner_(b,t,way)){t.Asks=World.Time+1.5;t.Inner=World.Time+7;return;}
+                    if(!back&&way>45&&d.Free&&lane.Left>=0&&World.Time>t.NoInner&&Inner_(b,t,way))
+                    {
+                        // Twice in vain: round by the crossings, instead of on and on in the middle lane past every turn.
+                        if(t.Rounds!=t.InnerAt){t.InnerAt=t.Rounds;t.Inners=0;}if(++t.Inners>=2){t.Inners=0;t.NoInner=World.Time+150;}t.Asks=World.Time+1.5;t.Inner=World.Time+7;return;
+                    }
                     // It does not work out: out at the next kerb, before they drive about for ever.
-                    if(t.Now==Ride.Rides&&!t.Early&&(t.Misses>5||World.Time>t.Since+420)&&(b.Position-goal).Length<150){t.Early=true;t.Lane=-1;t.Shut.Clear();return;}
+                    if(t.Now==Ride.Rides&&!t.Early&&(t.Misses>5||World.Time>t.Since+Math.Max(420,300+t.Whole*.4))&&(b.Position-goal).Length<150){t.Early=t.Tired=true;t.Lane=-1;t.Shut.Clear();return;}
                     // Near enough already, and still a good way to drive round to the very place.
                     if(way>32&&d.Free&&(b.Position-goal).Length<130&&KerbHere(t,goal,Math.Min(90,38+way*.6)))return;
                     if(t.Now==Ride.Comes&&way>40&&Nearer_(car,goal,t.Lane,way*.7,130)){t.Lane=-1;return;}
@@ -178,6 +186,6 @@ namespace VectorLab.Research
             return false;
         }
         // Stops at the next free kerb.
-        public void StopCab(){var c=Cab;if(c?.Now!=Ride.Rides||c.Early)return;c.Early=true;c.Goal=c.Car.Body.Position+c.Car.Body.Forward*30;c.Shut.Clear();c.Misses=0;c.Lane=-1;}
+        public void StopCab(){var c=Cab;if(c?.Now!=Ride.Rides||c.Early&&!c.Tired)return;c.Early=true;c.Tired=false;c.Goal=c.Car.Body.Position+c.Car.Body.Forward*30;c.Shut.Clear();c.Misses=0;c.Lane=-1;}
     }
 }

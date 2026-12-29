@@ -78,10 +78,20 @@
 
 ### 택시
 
+- 다가가 상호작용 버튼을 누르면 뒷문까지 걸어가 문을 열고 앉은 뒤 문을 닫습니다. 내릴 때도 같은 모습으로 내립니다. 무언가에 막혀 문까지 갈 수 없을 때만 화면이 잠깐 어두워집니다.
+- 택시는 길가의 빈 곳에만 섭니다. 버스 정류장, 횡단보도, 차고 입구 앞에는 서지 않고, 자리가 차 있으면 다음 빈자리로 갑니다. 건너뛰기나 "여기서 내려 주세요"를 골라도 같습니다.
+- 갈 곳이 반대쪽이면 오는 차가 없을 때 중앙선을 넘어 돌아갑니다. 길이 비면 가끔 제한 속도보다 20~36% 빠르게 달리고, 앞이 막히면 차로를 바꿉니다.
 - 열린 문 앞이 아니어도 택시 옆 2.4m 안이면 인도 쪽과 차도 쪽 어디서든 탈 수 있습니다. 휴대폰을 들고 있어도 됩니다.
 - 전화로 불러 목적지를 정하지 않았으면 탈 때 목적지 목록이 뜨고 지도에서 고를 수도 있습니다.
 - 지도나 휴대폰에서 목적지를 새로 정하면 부른 뒤에도, 타고 가는 중에도 택시가 그곳으로 갑니다.
 - 가까이 있으면 계속 기다리고, 멀리 있으면 4분 뒤에 떠납니다.
+
+#### 택시 승강장
+
+- 역, 병원, 큰 가게, 명소 가까이에 노란 표지와 노란 선으로 표시한 승강장이 있습니다. 큰 지도와 "가까운 곳", 휴대폰의 택시 앱에서 찾아 길 안내를 받을 수 있습니다.
+- 빈 택시가 와서 줄 맨 뒤에 섭니다. 맨 앞 택시가 손님을 태우고 떠나면 뒤의 택시가 한 칸씩 나옵니다. 시민도 여기서 탑니다.
+- 맨 앞 택시 옆에서 상호작용 버튼을 누르면 기사가 어디로 갈지 묻습니다. 길 안내를 켜 두었으면 묻지 않고 그곳으로 갑니다. 마음이 바뀌어 걸어가면 택시는 그 자리에 남습니다.
+- 휴대폰으로 부르면 승강장 맨 앞 택시가 줄에서 나와 오기도 합니다. 승강장 바로 곁에서 부르면 그 택시가 기다립니다.
 
 견인하거나 가져온 차의 파손과 연료는 그대로입니다. 수리는 따로 값을 내고 맡깁니다.
 
@@ -89,6 +99,8 @@
 
 - 사고가 나면 주위 사람들이 돌아보고 모이고, 잠시 뒤 흩어집니다. 다친 사람은 곁에서 돌봐 주는 사람과 있다가 스스로 일어나 갑니다.
 - 움직일 수 없는 차가 있으면 누군가 견인차를 부르고, 견인차가 정비소로 옮깁니다.
+- 시민의 차가 플레이어를 치면 운전자가 멈춰 내려와 사과합니다. 치료비를 받거나, 많이 다쳤으면 그 차로 병원까지 타고 가거나, 괜찮다고 보낼 수 있습니다. 대답하지 않으면 잠시 뒤 떠납니다. 백 명 가운데 일곱쯤은 달아나고 둘레 사람들이 소리칩니다.
+- 몰고 있는 차를 시민이 들이받으면 수리비를 주고, 세워 둔 차를 들이받으면 문자를 남기고 수리비를 보냅니다.
 - 작은 사고면 상대 운전자가 내려 항의합니다. 합의금을 내거나 무시할 수 있습니다. 무시하면 상대가 화를 내고 자기 차로 돌아가 떠납니다.
 - 신고한 곳에 아무 일이 없으면 확인하고 돌아갑니다. 차가 모두 나가 있으면 먼저 일을 마친 차가 옵니다. 길이 막혀 들어갈 수 없으면 가까운 곳에 세우고 걸어옵니다. 궁이나 공원처럼 길이 닿지 않는 안쪽에서 부르면 175 m까지 걸어옵니다.
 - 길에 세워 둔 내 차처럼 움직이지 않는 것 뒤에서 택시가 25초 넘게 막히고 부른 사람이 45 m 안에 있으면, 택시는 그 자리에서 태웁니다.
@@ -100,9 +112,9 @@
 dotnet run --project tools/ResearchHarness -c Release -- --check phone-os
 ```
 
-출동은 `dispatch-gather`, `dispatch-settles`, `dispatch-refuses`, `dispatch-nothing`, `dispatch-assault`, `dispatch-crash`, `dispatch-taxi`, `dispatch-valet`, `dispatch-tow`, `dispatch-skips`로 봅니다. 견인차가 길가, 비뚤게, 가로로, 반대로, 벽에 붙어 선 차를 어떻게 가져가는지는 `dispatch-tow-parked`, `-parked-wrong`, `-askew`, `-across`, `-wrong-way`, `-wall`, `-beside`가, 신호는 `dispatch-lights`가 봅니다. 가는 길에 목적지를 바꾸는 택시는 `dispatch-taxi-turns`, 작은 도시의 택시는 `dispatch-taxi-town`입니다. 여러 곳에서 택시와 내 차를 부르고 기다리는 시간은 `dispatch-waits`, `dispatch-waits-too`, `dispatch-brought`, `dispatch-brought-too`가 잽니다. 대개 30초에서 2분 사이에 옵니다. `dispatch-east`와 `dispatch-east-rides`는 도시 동쪽(서울역, 광화문광장, 대학교, 동쪽 끝, 경복궁 옆)으로 견인차와 택시, 대리 기사가 찾아오는지 봅니다. 환경 변수 `VECTOR_LAB_SEED`에 수를 주면 다른 도시로 같은 검사를 합니다.
+출동은 `dispatch-gather`, `dispatch-settles`, `dispatch-refuses`, `dispatch-nothing`, `dispatch-assault`, `dispatch-crash`, `dispatch-taxi`, `dispatch-valet`, `dispatch-tow`, `dispatch-skips`로 봅니다. 견인차가 길가, 비뚤게, 가로로, 반대로, 벽에 붙어 선 차를 어떻게 가져가는지는 `dispatch-tow-parked`, `-parked-wrong`, `-askew`, `-across`, `-wrong-way`, `-wall`, `-beside`가, 신호는 `dispatch-lights`가 봅니다. 가는 길에 목적지를 바꾸는 택시는 `dispatch-taxi-turns`, 작은 도시의 택시는 `dispatch-taxi-town`입니다. 택시를 여러 번 타 보며 길 한복판에 서는지, 길가에서 얼마나 떨어지는지, 얼마나 기다리는지는 `rides-taxi`, `rides-taxi-too`가, 승강장은 `taxi-stands`, `taxi-stands-rows`, `taxi-stands-player`가, 플레이어를 친 운전자는 `sorry-stops`, `sorry-ward`, `sorry-flees`, `sorry-twice`, `sorry-dented`가 봅니다. 여러 곳에서 택시와 내 차를 부르고 기다리는 시간은 `dispatch-waits`, `dispatch-waits-too`, `dispatch-brought`, `dispatch-brought-too`가 잽니다. 대개 30초에서 2분 사이에 옵니다. `dispatch-east`와 `dispatch-east-rides`는 도시 동쪽(서울역, 광화문광장, 대학교, 동쪽 끝, 경복궁 옆)으로 견인차와 택시, 대리 기사가 찾아오는지 봅니다. 환경 변수 `VECTOR_LAB_SEED`에 수를 주면 다른 도시로 같은 검사를 합니다.
 
-빌드한 게임에서는 가상 게임패드로 휴대폰을 조작하며 사진을 남깁니다. 마지막 값은 `apps`, `rides`, `claim` 중 하나이고 셋을 동시에 실행할 수 있습니다.
+빌드한 게임에서는 가상 게임패드로 휴대폰을 조작하며 사진을 남깁니다. 마지막 값은 `apps`, `rides`, `claim`, `hits`(차에 치이기), `stand`(택시 승강장) 중 하나이고 여럿을 동시에 실행할 수 있습니다.
 
 ```
 VectorLab.exe -vector-car Gourami -vector-render-png end.png -vector-render-city 1 -vector-render-seoul -vector-render-city-phone <폴더> apps

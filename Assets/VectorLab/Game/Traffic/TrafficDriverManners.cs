@@ -139,7 +139,7 @@ namespace VectorLab.Game.Traffic
         // long, and would drive straight on for ever along a wide street.
         public bool GetsOver(double within)
         {
-            if(FixedDestination<0||Car.Lane<0||Car.Lane==FixedDestination)return false;if(double.IsInfinity(world.Router.Find(Car.Lane,FixedDestination,other_,true)))return false;double far=-Car.LaneDistance;
+            if(FixedDestination<0||Car.Lane<0||Car.Lane==FixedDestination)return false;if(Early)world.Router.Ahead=Math.Max(0,Remaining);double cost=world.Router.Find(Car.Lane,FixedDestination,other_,true);world.Router.Ahead=-1;if(double.IsInfinity(cost))return false;double far=-Car.LaneDistance;
             for(int i=1;i<other_.Count&&far<within;i++){var l=world.Network.Lanes[other_[i-1]];if(l.Left==other_[i]||l.Right==other_[i])return true;far+=l.Length;}return false;
         }
         // Too close to a crossing they first take it as they meant to, and look for the way after it.

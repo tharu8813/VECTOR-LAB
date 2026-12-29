@@ -12,7 +12,7 @@ namespace VectorLab.Research
     {
         // 0 neither, 1 on the way to the door, 2 getting in, 3 getting out.
         private int cabStep;
-        private double cabSwing;
+        private double cabSwing,cabBegan;
         private bool cabPaid,cabThere;
         // Getting into the car or out of it is seen; there is nothing to ask for meanwhile.
         private bool CabMoves=>cabStep!=0;
@@ -53,7 +53,7 @@ namespace VectorLab.Research
                 if(lost){cabStep=0;cityLife.GuestGone();LeavesAtOnce(false);return true;}if(!cityLife.GuestSeated)return true;cabStep=0;var goal=cabGoal??FootMap;
                 if(!cityLife.BoardCab(goal)){cityLife.GuestGone();LeavesAtOnce(false);return true;}Toast(UiIcon.Mark,(cabName??Say("목적지","Destination"))+Say("(으)로 출발합니다"," it is"));if(GuideTo(goal))cabSeen=guide.Goal;return true;
             }
-            if(!lost&&!cityLife.GuestOut)return true;cabStep=0;if(lost){cityLife.GuestGone();LeavesAtOnce(cabThere);return true;}
+            if(!lost&&!cityLife.GuestOut)return true;Debug.Log(FormattableString.Invariant($"VECTOR LAB TAXI | out: lost {lost} time {was:F2} to {cabSwing:F2} guest {car?.Guest!=null} world {cityLife.World.Time:F1} began {cabBegan:F1}"));cabStep=0;if(lost){cityLife.GuestGone();LeavesAtOnce(cabThere);return true;}
             var out_=CityLife.Rear(car);cityLife.GuestGone();KeepView(.8f);Leaves_(cabThere,out_,car.Body.Heading,false);return true;
         }
         // Where somebody who gets out of a car that is not to be left by its door is put.
@@ -75,7 +75,7 @@ namespace VectorLab.Research
         private void LeaveCab(bool there)
         {
             if(cabStep==3||mending)return;var car=rideCar_;cabThere=there;if(there&&car!=null&&cityLife.Cab!=null&&CityLife.Receives(car)&&car.Guest!=null&&Beside(car,out _)&&!double.IsNaN(car.Body.Heading))
-            {if(PhoneOut)PutPhone();cabSwing=0;cabStep=3;cityLife.GuestGetsOut();if(Math.Abs(Math.IEEERemainder((90-footCamera.Yaw)*Math.PI/180-car.Body.Heading,2*Math.PI))<.2){KeepView(1);LooksOn(car);}return;}
+            {if(PhoneOut)PutPhone();cabSwing=0;cabBegan=cityLife.World.Time;cabStep=3;cityLife.GuestGetsOut();if(Math.Abs(Math.IEEERemainder((90-footCamera.Yaw)*Math.PI/180-car.Body.Heading,2*Math.PI))<.2){KeepView(1);LooksOn(car);}return;}
             if(there&&car!=null&&cityLife.Cab!=null)Debug.Log(FormattableString.Invariant($"VECTOR LAB TAXI | out at once: receives {CityLife.Receives(car)} speed {car.Body.Speed:F2} loose {car.Loose} guest {car.Guest!=null} free {Beside(car,out var at_)} at {at_.X:F1}:{at_.Z:F1} curb {SpatialCity.Curb(at_.X,at_.Z,out _,out _):F2}"));
             LeavesAtOnce(there);
         }

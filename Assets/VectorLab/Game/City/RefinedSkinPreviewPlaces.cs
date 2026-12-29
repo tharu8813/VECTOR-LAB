@@ -353,7 +353,7 @@ namespace VectorLab.Research
         private void DrawChoices(float w,float h)
         {
             var plain=new List<(string Name,string Value)>();var open=new List<int>();for(int i=0;i<choices.Count;i++)if(choices[i].Plain)plain.Add((choices[i].Name,choices[i].Value));else open.Add(i);
-            bool many=open.Count>6;int across=many?ChoiceColumns:open.Count,deep=(open.Count+across-1)/across;float each=many?176:Mathf.Clamp((w-140)/open.Count-8,110,176),width=Mathf.Max(across*(each+8)-8+44,440),high=plain.Count*28+(plain.Count>0?12:0)+148+(deep-1)*62,x=w*.5f-width*.5f,y=h-high-34;
+            bool many=open.Count>6;int across=many?ChoiceColumns:open.Count,deep=(open.Count+across-1)/across;float each=many?176:Mathf.Clamp((w-140)/open.Count-8,110,176),width=Mathf.Max(across*(each+8)-8+44,440,Mathf.Min(w-60,menuCard.CalcSize(new GUIContent(choiceTitle??"")).x/menuScale+48)),high=plain.Count*28+(plain.Count>0?12:0)+148+(deep-1)*62,x=w*.5f-width*.5f,y=h-high-34;
             UiBox(x,y,width,high,UiPanel,14);UiLabel(Scaled(x+22,y+10,width-44,28),choiceTitle,menuCard,UiText);y+=46;
             foreach(var (name,value) in plain){UiLabel(Scaled(x+22,y,width-44,26),name,menuLabel,UiMuted);UiLabel(Scaled(x+22,y,width-44,26),value,menuRight,UiText);y+=28;}if(plain.Count>0){UiBox(x+22,y+3,width-44,1.5f,UiLine,1);y+=12;}
             float cx=w*.5f-(across*(each+8)-8)*.5f,left=cx;int placed=0;
