@@ -50,6 +50,8 @@ namespace VectorLab.Research
             if(cityLife==null){pilotWas=false;return;}if(cityLife.PilotOn&&(OnFoot||InShop)){StopAutopilot(null);return;}
             if(!cityLife.PilotOn)
             {
+                // Share the player's manual turn signal with traffic AI so nearby drivers can yield when merging.
+                cityLife.Player.Indicator=controls.Hazards?0:controls.Turning==CarControls.Signal.Left?1:controls.Turning==CarControls.Signal.Right?-1:0;
                 if(!pilotWas)return;EndAutopilot();FootNoise(FootSound.Kind.Bell,.3f);
                 if(cityLife.PilotThere){spatialParkingBrake=true;Toast(UiIcon.Mark,PlayerText("Pilot.There"));}else Toast(UiIcon.Warning,PlayerText("Key.Autopilot")+"  ·  "+PlayerText("Pilot."+cityLife.PilotSays));return;
             }
