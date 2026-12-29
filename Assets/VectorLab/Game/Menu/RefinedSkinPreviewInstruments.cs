@@ -60,7 +60,7 @@ namespace VectorLab.Research
                 bool map=!InShop&&!phoneShoots&&(DrawSmallMap(h)||DrawCircuitMap(h));float left=map?28+MapWide+16:28;
                 if(OnFoot&&phoneShoots){DrawPhoneOverlay(w,h);return;}if(OnFoot){DrawFoot(w,h,left);DrawJobHud(w,h);if(menu!=null)DrawGuideList(w,h,true);DrawPhoneOverlay(w,h);return;}
                 bool compact=gameSettings.Instruments==InstrumentStyle.Compact;
-                DrawStationMark(w,h);DrawDriveThru(w,h);DrawJobHud(w,h);
+                DrawStationMark(w,h);DrawDriveThru(w,h);DrawCalledMarks(w,h);DrawJobHud(w,h);
                 if(!dashboard){if(compact)DrawCompact(w-40,h-32);else DrawCluster(w*.5f,h);}
                 float under=DrawAlerts(w*.5f,24);DrawPractice(w*.5f,Mathf.Max(under,24));DrawLap(w*.5f,Mathf.Max(under,24));
                 DrawAutopilot(w*.5f,h-(compact||dashboard?64:ClusterHeight+56));DrawToast(w*.5f,h-(compact?92:ClusterHeight+52)-(Piloted?compact||dashboard?14:52:0));

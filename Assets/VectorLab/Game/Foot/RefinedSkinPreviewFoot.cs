@@ -331,15 +331,69 @@ namespace VectorLab.Research
             }
             DrawCarMark(w,h);
         }
-        // Where the car stands and how far it is, once it is out of reach.
+        private GUIStyle markDistStyle;
+        private GUIStyle MarkDistStyle{get{if(markDistStyle==null){markDistStyle=new GUIStyle(stateLeft){alignment=TextAnchor.MiddleCenter};markDistStyle.fontSize=Math.Max(10,stateLeft.fontSize-2);}return markDistStyle;}}
+        // Draws a compact silhouette marker with a small distance label for own car, called taxi, and dispatched tow trucks.
         private void DrawCarMark(float w,float h)
         {
-            float away=CarDistance;if(phoneShoots||away<12||drivingCamera==null||BusAboard)return;
-            var car=OwnAt;var p=drivingCamera.WorldToScreenPoint(transform.TransformPoint(new Vector3((float)car.X,(float)FootGround(car.X,car.Z)+2.1f,(float)car.Z)));
-            float x=p.x/menuScale,y=h-p.y/menuScale;if(p.z<0){x=w-x;y=h-70;if(Mathf.Abs(x-w*.5f)<w*.42f)x=x<w*.5f?0:w;}
-            x=Mathf.Clamp(x,54,w-54);y=Mathf.Clamp(y,34,h-70);
-            string text=gameSettings.Mph?Mathf.RoundToInt(away*1.0936f)+" yd":Mathf.RoundToInt(away)+" m";float width=menuLabel.CalcSize(new GUIContent(text)).x/menuScale+42;
-            UiBox(x-width*.5f,y-14,width,28,UiPanel,14);UiPicture(UiIcon.Wheel,x-width*.5f+9,y-8,16,UiMark);UiLabel(Scaled(x-width*.5f+30,y-14,width-34,27),text,menuLabel,UiText);
+            if(phoneShoots||drivingCamera==null||BusAboard)return;
+            float away=CarDistance;
+            if(away>=8&&!ownCarAway)DrawVehiclePin(w,h,OwnAt,away,UiMark,0);
+            DrawCalledMarks(w,h);
+        }
+        private void DrawCalledMarks(float w,float h)
+        {
+            if(phoneShoots||drivingCamera==null||cityLife==null)return;
+            var ear=transform.InverseTransformPoint(drivingCamera.transform.position);
+            // Called taxi silhouette marker (amber-yellow with roof cap).
+            var cab=cityLife.Cab;
+            if(cab!=null&&cab.Car!=null&&!cab.Car.Hidden&&!cabAboard)
+            {
+                var pos=cab.Car.Body.Position;float dist=Vector2.Distance(new Vector2(ear.x,ear.z),new Vector2((float)pos.X,(float)pos.Z));
+                if(dist>=4)DrawVehiclePin(w,h,pos,dist,new Color(1f,.78f,.14f),1);
+            }
+            // Dispatched tow truck silhouette markers (orange-amber with boom).
+            for(int i=0;i<cityLife.Units.Count;i++)
+            {
+                var u=cityLife.Units[i];if(u.Case==null||u.Now==CityLife.Unit.Part.Base||u.Car.Hidden)continue;
+                var pos=u.Car.Body.Position;float dist=Vector2.Distance(new Vector2(ear.x,ear.z),new Vector2((float)pos.X,(float)pos.Z));
+                if(dist>=4)DrawVehiclePin(w,h,pos,dist,new Color(1f,.52f,.12f),2);
+            }
+        }
+        // kind: 0 = own car, 1 = called taxi, 2 = dispatched tow truck.
+        private void DrawVehiclePin(float w,float h,TrafficVector pos,float away,Color tint,int kind)
+        {
+            var p=drivingCamera.WorldToScreenPoint(transform.TransformPoint(new Vector3((float)pos.X,(float)FootGround(pos.X,pos.Z)+2.15f,(float)pos.Z)));
+            float x=p.x/menuScale,y=h-p.y/menuScale;
+            if(p.z<0){x=w-x;y=h-70;if(Mathf.Abs(x-w*.5f)<w*.42f)x=x<w*.5f?0:w;}
+            x=Mathf.Clamp(x,40,w-40);y=Mathf.Clamp(y,32,h-70);
+            string text=gameSettings.Mph?(away*1.0936f>=1000?FormattableString.Invariant($"{away*0.00062137f:F1} mi"):Mathf.RoundToInt(away*1.0936f)+" yd"):(away>=1000?FormattableString.Invariant($"{away/1000f:F1} km"):Mathf.RoundToInt(away)+" m");
+            const float boxW=46,boxH=38;
+            UiBox(x-boxW*.5f,y-boxH*.5f,boxW,boxH,UiPanel,10);
+            DrawCarSilhouette(x,y-7,tint,kind);
+            UiLabel(Scaled(x-boxW*.5f,y+4,boxW,14),text,MarkDistStyle,UiText);
+        }
+        // Minimal crisp side-profile silhouette: sedan (0), taxi with roof sign (1), or tow truck with boom (2).
+        private void DrawCarSilhouette(float cx,float cy,Color tint,int kind)
+        {
+            Color wheel=new Color(.08f,.10f,.12f,.95f);
+            if(kind==2)
+            {
+                // Tow truck: cab on right, flatbed + angled boom on left.
+                UiBox(cx-13,cy-1,26,7,tint,2);
+                UiBox(cx+1,cy-7,10,7,tint,2);
+                UiBox(cx-11,cy-5,9,2.5f,tint,1);
+                UiBox(cx-13,cy-8,5,2.5f,tint,1);
+            }
+            else
+            {
+                // Sedan / Taxi body + cabin roof.
+                UiBox(cx-13,cy-1,26,7,tint,3);
+                UiBox(cx-7,cy-6.5f,14,6,tint,3);
+                if(kind==1)UiBox(cx-3,cy-9,6,2.5f,tint,1);
+            }
+            UiBox(cx-10,cy+4,5,5,wheel,2.5f);
+            UiBox(cx+5,cy+4,5,5,wheel,2.5f);
         }
 
         // ---- For checks and pictures ----
