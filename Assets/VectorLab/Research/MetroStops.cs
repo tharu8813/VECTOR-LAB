@@ -6,7 +6,7 @@ namespace VectorLab.Research
 {
     // What makes one stop of the underground different from the next: its colours and tiles, its pillars, the picture along its
     // walls, its lamps, and in the street the roof over its stairs and the little square beside them. How its platforms lie is said in MetroLine.
-    // 0 the centre, 1 the park, 2 the market, 3 the forest, 4 the stars, 5 the university, 6 the great station, 7 the city hall, 8 the palace, 9 the ginkgo trees, 10 the national university.
+    // 0 the centre, 1 the park, 2 the market, 3 the forest, 4 the stars, 5 the university, 6 the great station, 7 the city hall, 8 the palace, 9 the ginkgo trees, 10 the national university, 11 the airport.
     public sealed partial class ShopRooms
     {
         private readonly struct Look
@@ -15,7 +15,7 @@ namespace VectorLab.Research
             public readonly int Floor,Wall,Ceiling,Accent,Seat,Light;public readonly bool Warm;public readonly float Bright;public Look(int floor,int wall,int ceiling,int accent,int seat,int light,bool warm,float bright){Floor=floor;Wall=wall;Ceiling=ceiling;Accent=accent;Seat=seat;Light=light;Warm=warm;Bright=bright;}
         }
         private static readonly Look[] looks={new Look(1,7,8,26,Steel,0,false,.62f),new Look(3,4,8,Green,Steel,1,false,.66f),new Look(3,14,8,Orange,Red,0,true,.60f),new Look(0,11,10,DeepGreen,Steel,2,true,.58f),new Look(2,9,12,30,Navy,3,false,.50f),new Look(1,5,10,DarkRed,Steel,4,true,.66f),
-            new Look(1,13,10,Sky,Navy,4,false,.74f),new Look(3,59,12,Gold,Steel,1,true,.60f),new Look(2,5,6,DarkRed,Red,2,true,.56f),new Look(11,4,10,Yellow,Steel,3,true,.70f),new Look(2,15,9,Purple,Navy,3,false,.60f)};
+            new Look(1,13,10,Sky,Navy,4,false,.74f),new Look(3,59,12,Gold,Steel,1,true,.60f),new Look(2,5,6,DarkRed,Red,2,true,.56f),new Look(11,4,10,Yellow,Steel,3,true,.70f),new Look(2,15,9,Purple,Navy,3,false,.60f),new Look(1,13,8,Teal,Navy,1,false,.80f)};
         private const int DarkRed=14,Sky=25,Teal=24,Purple=30,Mint=33,Yellow=18,PaintGreen=21;
         // For the halls of a station, whose sign is the number of the stop.
         private Look Stop_=>looks[sign%looks.Length];
@@ -30,7 +30,7 @@ namespace VectorLab.Research
         private void Mural(float a0,float a1,float y0,float y1)
         {
             uint kept=state;bool was=ghost;ghost=true;int stop=sign%looks.Length;float h=y1-y0,l=a1-a0;state=unchecked((uint)(stop+3)*2654435761u+(uint)(int)(l*100));for(int i=0;i<4;i++)R();
-            Box(a0-.05f,a1+.05f,y0-.05f,y1+.05f,0,.03f,Ink(stop==3||stop==8?DarkWood:stop==5?MidWood:Graphite));int back=stop==0?Navy:stop==1?Mint:stop==2?Cream:stop==3?DeepGreen:stop==4||stop==10?Black:stop==6?Navy:stop==7?Sky:stop==8?Navy:Cream;for(float a=a0;a<a1-.01f;a+=1.5f)Front(a,Math.Min(a1,a+1.5f),y0,y1,.034f,Ink(back));
+            Box(a0-.05f,a1+.05f,y0-.05f,y1+.05f,0,.03f,Ink(stop==3||stop==8?DarkWood:stop==5?MidWood:Graphite));int back=stop==0?Navy:stop==1?Mint:stop==2?Cream:stop==3?DeepGreen:stop==4||stop==10?Black:stop==11?Sky:stop==6?Navy:stop==7?Sky:stop==8?Navy:Cream;for(float a=a0;a<a1-.01f;a+=1.5f)Front(a,Math.Min(a1,a+1.5f),y0,y1,.034f,Ink(back));
             switch(stop)
             {
                 case 0:
@@ -80,6 +80,15 @@ namespace VectorLab.Research
                         for(float a=m-2.6f;a<m+2.5f;a+=.26f)if(a>a0&&a+.26f<a1){Front(a,a+.26f,y0,y0+h*.13f,.060f,Ink(((int)Math.Round((a-m)/.26f)&1)==0?Sky:White),1.05f);}
                     }
                     break;
+                case 11:
+                    // Aircraft over the clouds, each with the line it draws.
+                    for(float a=a0+.4f;a<a1-.4f;a+=R(.45f,.9f)){float y=y0+h*R(.05f,.22f),s=Math.Min(R(.14f,.30f),h*.16f);foreach(var (q,big) in new[]{(-1f,.7f),(0f,1f),(1f,.75f)})if(a+q*s-s*big>a0&&a+q*s+s*big<a1)Disc_(a+q*s,y,.040f+big*.004f,s*big,White,1.15f,14);}
+                    for(float a=a0+1.7f;a<a1-1.2f;a+=3.1f)
+                    {
+                        float y=y0+h*R(.52f,.78f),s=.62f;Front(Math.Max(a0+.05f,a-s*2.6f),a-s*.8f,y-.018f,y+.018f,.044f,Ink(White),1,1.3f);
+                        Front(a-s*.8f,a+s*.55f,y-.06f,y+.07f,.050f,Ink(White),1.2f);Disc_(a+s*.55f,y+.005f,.050f,.065f,White,1.2f,12);Front(a-s*.8f,a-s*.58f,y+.05f,y+.26f,.052f,Ink(Teal),1.1f);Front(a-s*.14f,a+s*.18f,y-.22f,y-.02f,.056f,Ink(Silver),1.05f);for(float q=a-s*.5f;q<a+s*.42f;q+=.085f)Front(q,q+.04f,y+.005f,y+.04f,.054f,Ink(Navy));
+                    }
+                    break;
                 case 9:
                     // Ginkgo leaves on the wind.
                     for(int i=0;i<(int)(l*h*3.2f);i++){float r=R(.07f,.17f),a=R(a0+.25f,a1-.25f),y=R(y0+.2f,y1-.25f);double t=R(0,6.28f);int ink=N(5)==0?PaintGreen:N(3)==0?Orange:Yellow;const int parts=5;for(int q=0;q<parts;q++){double c0=t+(q-2.5)*.42,c1=c0+.40;var b=P(a+(float)Math.Cos(c0)*r,y+(float)Math.Sin(c0)*r,.040f+i*.00005f);var c=P(a+(float)Math.Cos(c1)*r,y+(float)Math.Sin(c1)*r,.040f+i*.00005f);var o_=P(a,y,.040f+i*.00005f);Face(o_,b,(b+c)*.5f,c,out_,Ink(ink),1.05f);}var s0=P(a,y,.0405f+i*.00005f);var d=along*(float)Math.Cos(t)+Vector3.up*(float)Math.Sin(t);var e=Vector3.up*(float)Math.Cos(t)-along*(float)Math.Sin(t);Face(s0-d*r*.7f-e*.006f,s0-e*.006f,s0+e*.006f,s0-d*r*.7f+e*.006f,out_,Ink(Orange),1);}
@@ -125,6 +134,9 @@ namespace VectorLab.Research
                 case 10:
                     // Blocks piled a little askew.
                     for(int k=0;k<6;k++){float y=k*Tall/6,s=k%2==0?.30f:.24f,q=k%3==0?.04f:-.03f;Box(-s+q,s+q,y,y+Tall/6,-s,s,Ink(k%2==0?Graphite:White),1,true);if(k%2==1)Box(-s-.012f+q,s+.012f+q,y+.28f,y+.34f,-s-.012f,s+.012f,Ink(Purple),1.5f);}break;
+                case 11:
+                    // A white mast that opens into stays, like those over the terminal.
+                    Trunk(0,.16f,.36f,.34f,Graphite);Trunk(.16f,Tall-1.0f,.20f,.15f,White,16);Trunk(1.9f,2.0f,.205f,.205f,Teal,16);for(int k=0;k<4;k++)Trunk(Tall-1.0f+k*.25f,Tall-.75f+k*.25f,.15f+k*k*.055f,.15f+(k+1)*(k+1)*.055f,White,18);break;
                 default:
                     // A column of an old lecture hall.
                     Trunk(0,.22f,.40f,.38f,White,16);Trunk(.22f,Tall-.35f,.29f,.25f,Cream,16);Trunk(Tall-.35f,Tall-.22f,.27f,.36f,Gold,16);Box(-.40f,.40f,Tall-.22f,Tall,-.40f,.40f,Ink(White),1,true);break;
@@ -169,6 +181,11 @@ namespace VectorLab.Research
                 case 10:
                     // Bars in three colours that step up and down.
                     int step=0;for(float x=3.4f;x<W-1;x+=1.3f,step++){Put(x,edge*.5f,2);float y=Tall-.16f-.10f*Math.Abs(step%6-3);Box(-edge*.5f+2.6f,edge*.5f-2.6f,y-.07f,y,-.035f,.035f,Ink(new[]{Purple,Teal,White}[step%3]),1.2f,true);}break;
+                case 11:
+                    // Lights in the floor like those of a runway, green where it begins and white to its end.
+                    foreach(float z in new[]{8.0f,8.35f})for(float x=StairWide+3;x<W-1;x+=1.3f){float s=.05f;Front3(x-s,x+s,z+.07f-s,z+.07f+s,.012f,Ink(x<12?Mint:White),1.6f);}
+                    // Panels like the slats of a wing.
+                    for(float x=4.2f;x<W-1.5f;x+=2.6f){Put(x,edge*.5f,2);Box(-edge*.5f+2.4f,edge*.5f-2.4f,Tall-.16f,Tall-.10f,-.55f,.55f,Ink(White),1.1f,true);Box(-edge*.5f+2.4f,edge*.5f-2.4f,Tall-.17f,Tall-.09f,.55f,.60f,Ink(Teal),1.1f,true);}break;
                 default:
                     // Pennants of the faculties.
                     int k=0;for(float x=3.0f;x<W-1;x+=2.6f,k++){Put(x,9.2f,2);Box(-.30f,.30f,3.86f,3.89f,-.012f,.012f,Ink(Gold));foreach(float y in new[]{0f,1f}){Box(-.27f+y*.06f,.27f-y*.06f,3.42f-y*.18f,3.86f-y*.44f,-.006f,.006f,Ink(new[]{DarkRed,Navy,DeepGreen}[k%3]),1,true);}Box(-.012f,.012f,3.89f,Tall,-.006f,.006f,Ink(Black));}
@@ -182,7 +199,7 @@ namespace VectorLab.Research
     {
         private readonly struct StairFront{public readonly Part Wall,Frame,Roof;public readonly int Shape;public StairFront(Part wall,Part frame,Part roof,int shape){Wall=wall;Frame=frame;Roof=roof;Shape=shape;}}
         private static readonly StairFront[] Fronts={new StairFront(Part.Trim,Part.Metal,Part.Metal,0),new StairFront(Part.Trim,Part.Trim,Part.RoofGreen,1),new StairFront(Part.Wall,Part.Metal,Part.Red,2),new StairFront(Part.Wood,Part.Wood,Part.Wood,3),new StairFront(Part.Dark,Part.Dark,Part.Dark,4),new StairFront(Part.Wall,Part.Trim,Part.RoofTile,1),
-            new StairFront(Part.Panel,Part.Metal,Part.Metal,5),new StairFront(Part.WallGranite,Part.Trim,Part.Trim,6),new StairFront(Part.Lacquer,Part.Lacquer,Part.RoofTile,7),new StairFront(Part.Trim,Part.Trim,Part.LineYellow,5),new StairFront(Part.Dark,Part.Metal,Part.Dark,3)};
+            new StairFront(Part.Panel,Part.Metal,Part.Metal,5),new StairFront(Part.WallGranite,Part.Trim,Part.Trim,6),new StairFront(Part.Lacquer,Part.Lacquer,Part.RoofTile,7),new StairFront(Part.Trim,Part.Trim,Part.LineYellow,5),new StairFront(Part.Dark,Part.Metal,Part.Dark,3),new StairFront(Part.Trim,Part.Metal,Part.Trim,5)};
         // The roof over the stairs: flat, rounded, striped, of beams, or dark with lights along its edge.
         private static void Canopy(Action<float,float,float,float,float,float,Part,bool> piece,StairFront f,float half,float length)
         {

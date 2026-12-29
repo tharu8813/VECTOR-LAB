@@ -82,7 +82,7 @@ namespace VectorLab.Research
         private void Choose(Rider p){var calls=Calls[p.Stop];p.Call=calls[dice.Next(calls.Count)];p.Goal=Other(p.Call);}
         private int Other(MetroCall c)=>(c.Index+1+dice.Next(c.Track.Calls.Length-1))%c.Track.Calls.Length;
         // Storeys a station has at the most, and how many sit in a car at the beginning.
-        public const int Storeys=3,Aboard=6;
+        public const int Storeys=4,Aboard=6;
         private static MetroTrack On(int train)=>MetroTrack.OfTrain(train);
         // Where a place in the numbers of an edge lies in the room, and the other way round.
         private static void Turn(Rider p,double x,double z,out double a,out double b)=>p.Call.Turn(x,z,out a,out b);

@@ -382,7 +382,7 @@ namespace VectorLab.Research
             {
                 bool far=x<SpatialCity.EdgeMinX-20||x>SpatialCity.EdgeMaxX+20||z<SpatialCity.EdgeMinZ-20||z>SpatialCity.EdgeMaxZ+20;
                 int i=(int)Math.Floor((x-SpatialCity.EdgeMinX+20)/Tile),j=(int)Math.Floor((z-SpatialCity.EdgeMinZ+20)/Tile);
-                int key=(int)part+100*(far?2000+(int)Math.Floor(x/420+8)+20*(int)Math.Floor(z/420+8):i+30*j),cut=0;
+                int key=(int)part+100*(far?2000+(int)Math.Floor(x/420+18)+40*(int)Math.Floor(z/420+8):i+30*j),cut=0;
                 if(!far&&!Whole(part))
                 {
                     int u=(int)((x-SpatialCity.EdgeMinX+20-i*Tile)*Cuts/Tile),v=(int)((z-SpatialCity.EdgeMinZ+20-j*Tile)*Cuts/Tile);
@@ -391,7 +391,7 @@ namespace VectorLab.Research
                 if(!made.TryGetValue(key,out var cells))made.Add(key,cells=new MapBuilder[Cuts*Cuts]);return cells[cut]??=new MapBuilder();
             }
             Ground(On);
-            foreach(var h in buildings)Draw(h,On);foreach(var s in SpatialCityVenues.All)if(s.Loose)Underground(s);
+            foreach(var h in buildings)Draw(h,On);foreach(var s in SpatialCityVenues.All)if(s.Loose||s.Far)Underground(s);
             Worn(On);DrawExtras(On);DrawBeyond(On);DrawMachines(On);StationNames(On);DrawPlates(On);TowerPeople();DrawOutside(On);DrawClutter(On);
             for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
             {

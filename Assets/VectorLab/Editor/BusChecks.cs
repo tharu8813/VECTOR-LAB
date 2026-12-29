@@ -99,7 +99,7 @@ namespace VectorLab
                 // From and to the land outside nobody walks: there is always a bus.
                 bool open=OuterLand.Beyond(a.X,a.Z),far=OuterLand.Beyond(b.X,b.Z);if(open||far)
                 {
-                    Require(ways.Find(a,b,true,line,legs),F($"No way with a ride from {a.X:F0} {a.Z:F0} to {b.X:F0} {b.Z:F0}"));Whole(a,b,"ride outside");if(open&&far&&a.X>0==b.X>0)continue;Require(legs.Exists(l=>l.Kind==FootWays.Kind.Bus),"Nobody walks over the long bridge");Require(!ways.Find(a,b,false,line,legs),"On foot out of the city");outside++;continue;
+                    Require(ways.Find(a,b,true,line,legs),F($"No way with a ride from {a.X:F0} {a.Z:F0} to {b.X:F0} {b.Z:F0}"));Whole(a,b,"ride outside");if(open&&far&&a.X>0==b.X>0)continue;Require(legs.Exists(l=>l.Kind!=FootWays.Kind.Walk),"Nobody walks over the long bridge");Require(!ways.Find(a,b,false,line,legs),"On foot out of the city");outside++;continue;
                 }
                 tried++;
                 Require(ways.Find(a,b,false,line,legs),F($"No way on foot from {a.X:F0} {a.Z:F0} to {b.X:F0} {b.Z:F0}"));Require(legs.Count==1&&legs[0].Kind==FootWays.Kind.Walk,"On foot with a ride");double foot=legs[0].Seconds;Whole(a,b,"walk");

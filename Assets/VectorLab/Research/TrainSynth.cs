@@ -41,7 +41,7 @@ namespace VectorLab.Research
             for(int i=0;i<frames;i++)
             {
                 speed+=(Speed-speed)*follow;pull+=(Pull-pull)*slow;inside+=(Inside-inside)*slow;away+=(Away-away)*follow;bend+=(Bend-bend)*slow;side+=(Side-side)*slow;loud+=(Loud-loud)*slow;hall+=(Hall-hall)*slow;
-                double v=Math.Max(0,speed),share=Math.Min(1,v/MetroTrack.Fast);if(loud<1e-4&&hall<1e-4&&Loud<=0&&Hall<=0){for(int c=0;c<channels;c++)data[i*channels+c]=0;continue;}
+                double v=Math.Max(0,speed),share=Math.Min(1,v/19);if(loud<1e-4&&hall<1e-4&&Loud<=0&&Hall<=0){for(int c=0;c<channels;c++)data[i*channels+c]=0;continue;}
                 double n=R();red+=(n-red)*.020;air+=(n-air)*.30;
                 // ---- Motors ----
                 double field=v/(2*Math.PI*Wheel)*Gears*2,work=Math.Min(1,Math.Abs(pull)/.9)*Math.Min(1,v*2.5);wave+=field/rate;wave-=Math.Floor(wave);double motor=0;

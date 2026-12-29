@@ -116,7 +116,13 @@ namespace VectorLab.Research
             // In squares, so that what is behind the camera is not drawn. Under the shore it goes on for a while.
             const float size=1500;float y=(float)OuterLand.Sea;for(float x=-13500;x<-1100;x+=size)for(float z=-6000;z<6000;z+=size)
             {
-                float x1=Math.Min(-1050,x+size);var b=new MapBuilder();b.Quad(new Vector3(x,y,z),new Vector3(x,y,z+size),new Vector3(x1,y,z+size),new Vector3(x1,y,z),Vector3.up);list.Add(new Piece{Part=Part.Sea,Mesh=b.ToPlainMesh(),Far=true,Center=new Vector3(x+size*.5f,0,z+size*.5f),Reach=float.PositiveInfinity,Outer=true});
+                float x1=Math.Min(-1050,x+size);var b=new MapBuilder();void Sheet(float a0,float a1,float c0,float c1)
+                {
+                    // None in the middle of the island, where people walk through the station below.
+                    const float w0=-5400,w1=-5150,s0=-250,s1=250;if(a0<w1&&a1>w0&&c0<s1&&c1>s0){if(w0>a0)Sheet(a0,w0,c0,c1);if(w1<a1)Sheet(w1,a1,c0,c1);float m0=Math.Max(a0,w0),m1=Math.Min(a1,w1);if(s0>c0)Sheet(m0,m1,c0,s0);if(s1<c1)Sheet(m0,m1,s1,c1);return;}
+                    b.Quad(new Vector3(a0,y,c0),new Vector3(a0,y,c1),new Vector3(a1,y,c1),new Vector3(a1,y,c0),Vector3.up);
+                }
+                Sheet(x,x1,z,z+size);list.Add(new Piece{Part=Part.Sea,Mesh=b.ToPlainMesh(),Far=true,Center=new Vector3(x+size*.5f,0,z+size*.5f),Reach=float.PositiveInfinity,Outer=true});
             }
             var pond=new MapBuilder();float px=(float)OuterLand.PondX,pz=(float)OuterLand.PondZ,r=(float)OuterLand.PondR+4,py=(float)OuterLand.PondLevel;
             for(int k=0;k<36;k++){double a=k*Math.PI/18,c=(k+1)*Math.PI/18;pond.Quad(new Vector3(px,py,pz),new Vector3(px+r*(float)Math.Cos(a),py,pz+r*(float)Math.Sin(a)),new Vector3(px+r*(float)Math.Cos((a+c)*.5),py,pz+r*(float)Math.Sin((a+c)*.5)),new Vector3(px+r*(float)Math.Cos(c),py,pz+r*(float)Math.Sin(c)),Vector3.up);}
@@ -188,6 +194,8 @@ namespace VectorLab.Research
                 double mx=x0+size*.5,mz=z0+size*.5;
                 if(Split(x0,z0,size)){double h=size*.5;Lay(x0,z0,h,kind,true);Lay(x0+h,z0,h,kind,true);Lay(x0,z0+h,h,kind,true);Lay(x0+h,z0+h,h,kind,true);return;}
                 if(AtRing(mx,mz,size))return;bool bridge=OuterLand.Find(mx,mz,out var w,out double s,out _)&&w.OnBridge(s);double d=OuterLand.Edge(mx,mz,out _,out _);if(!bridge&&d<-size*.75)return;
+                // Nor over the stairs to the railway.
+                if(d<0)foreach(var hole in wells)if(mx+size*.5>hole.X0-.5&&mx-size*.5<hole.X1+.5&&mz+size*.5>hole.Z0-.5&&mz-size*.5<hole.Z1+.5)return;
                 var a=Corner(x0,z0);var b=Corner(x0,z0+size);var c=Corner(x0+size,z0+size);var e=Corner(x0+size,z0);var part=Cover(mx,mz,d,kind);on.On(part,See.Always,(float)mx,(float)mz,LandTile).Smooth(a.At,b.At,c.At,e.At,a.Up,b.Up,c.Up,e.Up);
 
                 // Beside a larger square the edge gets a hem that hangs down.
@@ -327,6 +335,8 @@ namespace VectorLab.Research
             Vector3 P(float x,float z)=>new Vector3(x,(p.Sloped?(float)OuterLand.Rise(x,z):Lift0)+up,z);float step=p.Sloped?6:OuterTile;
             void Fill(float a0,float a1,float b0,float b1)
             {
+                // Open where stairs go down.
+                if(p.Walk)foreach(var h in SpatialCityEntrances.Wells())if(h.X0<a1-.01f&&h.X1>a0+.01f&&h.Z0<b1-.01f&&h.Z1>b0+.01f){if(h.X0>a0)Fill(a0,h.X0,b0,b1);if(h.X1<a1)Fill(h.X1,a1,b0,b1);float m0=Math.Max(a0,h.X0),m1=Math.Min(a1,h.X1);if(h.Z0>b0)Fill(m0,m1,b0,h.Z0);if(h.Z1<b1)Fill(m0,m1,h.Z1,b1);return;}
                 for(float x=a0;x<a1-.001f;){float xe=Math.Min(a1,(float)(Math.Floor(x/step+1e-4)+1)*step);for(float z=b0;z<b1-.001f;){float ze=Math.Min(b1,(float)(Math.Floor(z/step+1e-4)+1)*step);on.On(part,See.Wide,(x+xe)*.5f,(z+ze)*.5f).Quad(P(x,z),P(x,ze),P(xe,ze),P(xe,z),Vector3.up);z=ze;}x=xe;}
             }
             Fill(x0+r,x1-r,z0,z1);Fill(x0,x0+r,z0+r,z1-r);Fill(x1-r,x1,z0+r,z1-r);

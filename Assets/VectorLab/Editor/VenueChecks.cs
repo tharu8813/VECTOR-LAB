@@ -25,7 +25,7 @@ namespace VectorLab
             // The small town has one school, a primary one.
             foreach(var d in SpatialCityVenues.Designs)if((SpatialCity.Seoul||!SpatialCityVenues.Taught(d.Sort)||d.Sort==SpatialCityVenues.Sort.School)&&(!count.TryGetValue(d.Sort,out int n)||n<d.Count))missing+=" "+d.Sort+" "+n+"/"+d.Count;
             Require(missing=="","Some have no place in "+SpatialCity.Current+":"+missing);var houses=SpatialCityScenery.Buildings;int own=0,blocked=0,points=0;string bad="";
-            foreach(var h in houses)if(h.Venue!=null)own++;foreach(var s in all)if(s.Loose)own++;Require(own==all.Length,"Each has a house: "+own+" of "+all.Length);
+            foreach(var h in houses)if(h.Venue!=null)own++;foreach(var s in all)if(s.Loose||s.Far)own++;Require(own==all.Length,"Each has a house: "+own+" of "+all.Length);
             foreach(var s in all)
             {
                 foreach(var h in houses)if(h.Venue!=s&&h.Solid)Require(h.X1<=s.GX0+.01f||h.X0>=s.GX1-.01f||h.Z1<=s.GZ0+.01f||h.Z0>=s.GZ1-.01f,F($"{s.Sort} is built into another house at {s.Middle}"));
@@ -140,16 +140,16 @@ namespace VectorLab
         // No ground lies over the stairs to the trains, but there is some beside them.
         private static void Open()
         {
-            var wells=SpatialCityVenues.Wells();Require(wells.Length==SpatialCityEntrances.All.Length,"Stairs into the ground: "+wells.Length);var over=new int[wells.Length];var beside=new int[wells.Length];
+            var wells=SpatialCityVenues.Wells();Require(wells.Length==SpatialCityEntrances.All.Length,"Stairs into the ground: "+wells.Length);var over=new int[wells.Length];var beside=new int[wells.Length];var by=new string[wells.Length];
             foreach(var piece in SpatialCityScenery.CreateMeshes())
             {
                 var v=piece.Mesh.Vertices;var t=piece.Mesh.High;for(int i=0;i<t.Length;i+=3)
                 {
                     Vector3 a=v[t[i]],b=v[t[i+1]],c=v[t[i+2]];if(Math.Max(a.y,Math.Max(b.y,c.y))>.5f)continue;bool Holds(float x,float z){float S(Vector3 p,Vector3 q)=>(q.x-p.x)*(z-p.z)-(q.z-p.z)*(x-p.x);float s0=S(a,b),s1=S(b,c),s2=S(c,a);return s0>0&&s1>0&&s2>0||s0<0&&s1<0&&s2<0;}
-                    for(int w=0;w<wells.Length;w++){var q=wells[w];float mx=(q.X0+q.X1)*.5f+.013f,mz=(q.Z0+q.Z1)*.5f+.017f;foreach(float f in new[]{-.45f,-.2f,0,.2f,.45f}){float x=mx+(q.X1-q.X0)*f,z=mz+(q.Z1-q.Z0)*f;if(Holds(x,z))over[w]++;}if(Holds(q.X0-.33f,mz)||Holds(q.X1+.33f,mz)||Holds(mx,q.Z1+.4f)||Holds(mx,q.Z0-.4f))beside[w]++;}
+                    for(int w=0;w<wells.Length;w++){var q=wells[w];float mx=(q.X0+q.X1)*.5f+.013f,mz=(q.Z0+q.Z1)*.5f+.017f;foreach(float f in new[]{-.45f,-.2f,0,.2f,.45f}){float x=mx+(q.X1-q.X0)*f,z=mz+(q.Z1-q.Z0)*f;if(Holds(x,z)){over[w]++;by[w]+=" "+piece.Part+F($" at {a.y:F2}");}}if(Holds(q.X0-.33f,mz)||Holds(q.X1+.33f,mz)||Holds(mx,q.Z1+.4f)||Holds(mx,q.Z0-.4f))beside[w]++;}
                 }
             }
-            for(int w=0;w<wells.Length;w++)Require(over[w]==0&&beside[w]>0,F($"The well at {wells[w]} in {SpatialCity.Current}: {over[w]} faces over it, {beside[w]} beside"));
+            for(int w=0;w<wells.Length;w++)Require(over[w]==0&&beside[w]>0,F($"The well at {wells[w]} in {SpatialCity.Current}: {over[w]} faces over it, {beside[w]} beside;{by[w]}"));
         }
         // Every way down is one place with the hall: from the street over the stairs and through the passage to a gate and back, without
         // a jump or a gap in a wall, and everything in the hall is within reach.
@@ -162,7 +162,7 @@ namespace VectorLab
         {
             string log="";int across=0;foreach(var w in SpatialCityEntrances.Ways)
             {
-                var s=w.Station;string name=MetroLine.Name(MetroLine.Stop(s),false);if(s.Loose)continue;Require(w.Exits.Count>=1&&w.Exits.Count<=2,name+": "+w.Exits.Count+" exits");if(w.Exits.Count<2){log+=" "+name+" one;";continue;}
+                var s=w.Station;string name=MetroLine.Name(MetroLine.Stop(s),false);if(s.Loose||s.Far)continue;Require(w.Exits.Count>=1&&w.Exits.Count<=2,name+": "+w.Exits.Count+" exits");if(w.Exits.Count<2){log+=" "+name+" one;";continue;}
                 var a=w.Exits[0];var b=w.Exits[1];across++;float beyond=Vector3.Dot(new Vector3(b.X-a.X,0,b.Z-a.Z),s.Out);Require(b.Across&&!a.Across&&beyond>10,F($"{name}: exit 2 only {beyond:F1} m towards the other side"));log+=F($" {name} {beyond:F0} m apart;");
                 bool Road(float f){var p=new Vector3(a.X+(b.X-a.X)*f,0,a.Z+(b.Z-a.Z)*f);var k=SpatialCity.BlockAt(p.x,p.z);return k==null||p.x<k.X0||p.x>k.X1||p.z<k.Z0||p.z>k.Z1;}int road=0;for(int i=1;i<40;i++)if(Road(i/40f))road++;Require(road>2,name+": no street between the exits");
             }

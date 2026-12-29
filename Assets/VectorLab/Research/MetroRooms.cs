@@ -9,17 +9,19 @@ namespace VectorLab.Research
     {
         // Boards out of MetroSign.png, which tools/SurfaceMaps/metro.cjs draws; the places are its pixels from the top left.
         public readonly MapBuilder Boards=new MapBuilder();
-        public const int StopName=59,StopStrip=70,GoesTo=94,Tracks=118,LineMap=6,SecondMap=142,Network=143,ToChange=144,ToSecond=145,Lamps=7,WayLeft=11,WayRight=12,ToTrains=13,GateIn_=14,GateOut_=15,NoEntry=16,FromStreet=17,Sticker=18,Advert=22,HowTo=26,FireBox=30,FirstAid=31,HelpPhone=32,Lockers=33,ShopBoard=52,TopUpBoard=56,OfficeBoard=57,WayUp=58;
+        public const int StopName=59,StopStrip=71,GoesTo=99,Tracks=127,LineMap=6,SecondMap=155,Network=156,ToChange=157,ToSecond=158,ToRail=159,Lamps=7,WayLeft=11,WayRight=12,ToTrains=13,GateIn_=14,GateOut_=15,NoEntry=16,FromStreet=17,Sticker=18,Advert=22,HowTo=26,FireBox=30,FirstAid=31,HelpPhone=32,Lockers=33,ShopBoard=52,TopUpBoard=56,OfficeBoard=57,WayUp=58;
         private static readonly (int X,int Y,int W,int H)[] places=Lay();
         private static (int,int,int,int)[] Lay()
         {
-            var p=new (int,int,int,int)[146];
+            var p=new (int,int,int,int)[160];
             for(int i=0;i<MetroLine.Count;i++)
             {
                 p[StopName+i]=(i%4*512,2048+i/4*88,512,88);
             }
             for(int i=0;i<MetroLine.Slots;i++){p[StopStrip+i]=(i%2*1024,2312+i/2*64,1024,64);p[Tracks+i]=(i%4*512,3080+i/4*64,512,64);p[GoesTo+i]=(i%9*208,3464+i/9*32,208,32);}
-            p[SecondMap]=(0,3560,1024,224);p[Network]=(1024,3560,1024,224);p[ToChange]=(0,3784,1024,128);p[ToSecond]=(1024,3784,1024,128);
+            // Those of the railway to the airport have found room at the lower edge.
+            for(int i=0;i<4;i++){p[StopStrip+24+i]=(i%2*1024,3912+i/2*64,1024,64);p[Tracks+24+i]=(i*448,4040,448,56);}p[GoesTo+27]=(1792,4040,208,32);
+            p[SecondMap]=(0,3560,1024,224);p[Network]=(1024,3560,1024,224);p[ToChange]=(0,3784,1024,128);p[ToSecond]=(1024,3784,512,64);p[ToRail]=(1536,3784,512,64);
             for(int i=0;i<3;i++){p[GateIn_+i]=(i*341,1584,341,96);p[FireBox+i]=(1632+i*138,1632,138,160);}
             for(int i=0;i<4;i++)p[ShopBoard+i]=(i*256,648,256,72);for(int i=0;i<2;i++)p[TopUpBoard+i]=(1632,1536+i*48,416,48);p[LineMap]=(0,720,1024,224);for(int i=0;i<4;i++){p[Lamps+i]=(0,944+i*96,1024,96);p[Sticker+i]=(i*256,1808,256,240);p[Advert+i]=(1024+i%2*512,i/2*720,512,720);}p[WayLeft]=(0,1328,512,128);p[WayRight]=(512,1328,512,128);p[WayUp]=(520,1328,404,128);p[ToTrains]=(0,1456,1024,128);p[FromStreet]=(0,1680,1024,128);p[HowTo]=(1024,1440,608,608);p[Lockers]=(1632,1792,416,256);return p;
         }
@@ -97,7 +99,7 @@ namespace VectorLab.Research
             Put(W-.01f,3.2f,3);LightBox(0,1.52f,1.35f,1);Put(W-.01f,edge*.5f,3);Mural(-1.9f,1.9f,.62f,2.32f);Put(W-.01f,edge-2.9f,3);Plate(0,1.62f,.03f,1.3f,HowTo);Put(.01f,10.6f,2);LightBox(0,1.52f,1.35f,2);
             Hung(4.6f,8.6f,0,2.95f,1.9f,WayLeft,WayRight);Hung(.78f,1.62f,0,3.15f,1.3f,WayRight);
             // Down to the other platform.
-            if(StairDown){MetroLine.Serves(sign,level+1,true,out int line,out int way);if(MetroLine.Changes(sign))Hung(2.9f,edge-2.5f,0,2.95f,2.2f,ToSecond);else Hung(2.9f,edge-2.5f,0,2.95f,2.2f,Tracks+MetroLine.Slot(line,way,sign));}
+            if(StairDown){MetroLine.Serves(sign,level+1,true,out int line,out int way);if(MetroLine.Changes(sign))Hung(2.9f,edge-2.5f,0,2.95f,2.2f,level==1?ToSecond:ToRail);else Hung(2.9f,edge-2.5f,0,2.95f,2.2f,Tracks+MetroLine.Slot(line,way,sign));}
             if(MetroLine.Changes(sign))foreach(float x in new[]{16.5f,W-12})Hung(x,edge*.5f,3,2.98f,2.4f,ToChange,ToChange);
             for(int i=0;i<2;i++){Round_(3.4f,back?edge*.5f:.45f,i);}
             PlatformOwn(edge,front&&back);

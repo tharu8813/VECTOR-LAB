@@ -222,7 +222,7 @@ namespace VectorLab.Research
         // says: first half it stands at that stop or comes to it, second half it has left that stop.
         public static MapBuilder Boards(int car,MetroTrack track,int says)
         {
-            int n=track.Calls.Length,stop=track.Calls[says%n].Slot,here=says<n?stop:track.Calls[(says+1)%n].Slot,map=track.Line==0?ShopRooms.LineMap:ShopRooms.SecondMap;var b=new MapBuilder();const float light=.80f;var slope=new Vector3(0,Top-Slope,-Cove).normalized;
+            int n=track.Calls.Length,stop=track.Calls[says%n].Slot,here=says<n?stop:track.Calls[(says+1)%n].Slot,map=track.Line==0?ShopRooms.LineMap:track.Line==1?ShopRooms.SecondMap:ShopRooms.Network;var b=new MapBuilder();const float light=.80f;var slope=new Vector3(0,Top-Slope,-Cove).normalized;
             for(int k=0;k<MetroLine.CarDoors;k++)foreach(int side in new[]{-1,1})
             {
                 float s=side;ShopRooms.Board(b,new Vector3(MetroLine.DoorAt(k),2.205f,s*(I-.154f)),Vector3.right*s,new Vector3(0,0,-s),.96f,map,light*1.05f);
