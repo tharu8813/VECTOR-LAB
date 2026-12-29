@@ -53,9 +53,9 @@ namespace VectorLab
                 life.LeaveCab();me=Kerb(b.Position.X,b.Position.Z);Run(15,()=>false);
             }
             string all=F($"{done} of {calls} rides, {none} without a taxi, {lost} lost; wait {Mean(waits):F0} s (90 % {At(waits,.9):F0}), {Mean(walks):F0} m to the car; ride {Mean(rides):F0} s at {Mean(speeds):F1} km/h (fastest {fastest*3.6:F0}), stood {Mean(stands):F0} s; out {Mean(far):F0} m from the goal (90 % {At(far,.9):F0}), {across} across a street, gap to the kerb {Mean(gaps):F2} m (most {At(gaps,1):F2}), {inRoad} stops in the road, {near} at a crossing, {bus} at a bus stop; {w.Collisions} touches {w.FirstCollision}, {life.Fallen} people fell;{worst}");
-            Console.WriteLine("SUM TAXI "+all);Judge?.Invoke(done,calls,inRoad,near,bus,w.Collisions,life.Fallen,all);
+            Console.WriteLine("SUM TAXI "+all);Require(done>=calls-2-none&&done>=7,"Too many never got there: "+all);Require(inRoad==0&&At(gaps,1)<1.2,"Let out in the road: "+all);Require(bus==0,"At a bus stop: "+all);Require(across<=3,"Let out on the wrong side: "+all);Require(w.Collisions==0&&life.Fallen==0,"Somebody is hit: "+all);
         });
-        private static bool Now_;public static Action<int,int,int,int,int,int,int,string> Judge;
+        private static bool Now_;
 
         public static void Buses()=>Seoul(()=>
         {
@@ -72,9 +72,8 @@ namespace VectorLab
                 if(k%400==0&&k*CityLife.Dt>300)foreach(var line in BusStops.Lines){var r=life.BusRuns.FindAll(x=>x.Line==line);if(r.Count!=2||r[0].Car.Loose||r[1].Car.Loose)continue;double d=Ahead(line,r[0],r[1])/length[line.Id];d-=Math.Floor(d);evens.Add(Math.Min(d,1-d)*2);}
             }
             int together=evens.FindAll(x=>x<.25).Count;string all=F($"{life.BusStopsMade} stops, {life.BusStopsMissed} missed, {life.BusStopsSkipped} nobody wanted; doors {Mean(gaps):F2} m from the kerb (90 % {At(gaps,.9):F2}, most {At(gaps,1):F2}); apart {Mean(evens)*100:F0} % of even, {100.0*together/Math.Max(1,evens.Count):F0} % of the time bunched; {hard} hard brakes, most {-most:F1} m/s2; {cross:F0} s on crossings, {offLane:F2} m off the line in turns; {life.BusRides} rides, {life.BusCaught} caught, {life.BusLost} lost; {w.Collisions} touches {w.FirstCollision}");
-            Console.WriteLine("SUM BUS "+all);if(Loud)Console.WriteLine(F($"TIMES standing {time[0]/144:F1} % pulls {time[1]/144:F1} signal {time[2]/144:F1} waits {time[3]/144:F1} drives {time[4]/144:F1} metres {path/8:F0}"));if(Loud)foreach(var r in life.BusRuns)Console.WriteLine("LOST "+r.Lost);JudgeBus?.Invoke(life,gaps.Count==0?9:At(gaps,.95),all);
+            Console.WriteLine("SUM BUS "+all);if(Loud)Console.WriteLine(F($"TIMES standing {time[0]/144:F1} % pulls {time[1]/144:F1} signal {time[2]/144:F1} waits {time[3]/144:F1} drives {time[4]/144:F1} metres {path/8:F0}"));if(Loud)foreach(var r in life.BusRuns)Console.WriteLine("LOST "+r.Lost);Require(life.BusStopsMade>40&&life.BusStopsMissed*12<=life.BusStopsMade,"Stops are missed: "+all);Require(At(gaps,.95)<.45,"Too far from the kerb: "+all);Require(hard<=20,"Those who stand are thrown about: "+all);Require(together*2<evens.Count,"The buses of a line come together: "+all);Require(cross<20&&offLane<1,"In the way at the crossings: "+all);Require(w.Collisions==0,"Somebody is hit: "+all);
         });
-        public static Action<CityLife,double,string> JudgeBus;
         // Along the line from one bus to the other.
         private static double Ahead(BusStops.Line line,CityLife.BusRun a,CityLife.BusRun b)
         {double To(CityLife.BusRun r)=>(r.Car.Body.Position-r.Stop.Kerb).Length*(r.Standing?0:1);double d=0;for(int i=a.Next;i!=b.Next;i=(i+1)%line.Stops.Count)d+=line.Between(i,(i+1)%line.Stops.Count);return d+To(a)-To(b);}

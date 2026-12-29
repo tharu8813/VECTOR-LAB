@@ -167,7 +167,7 @@ namespace VectorLab.Game.Traffic
 
         private void ThinkAboutLanes()
         {
-            if(changing&&Car.LaneDistance>=changeStart+changeLength){changing=false;signalled=Car.Indicator;signalledAt=world.Time;}
+            if(changing&&(Car.LaneDistance>=changeStart+changeLength||Car.Speed<.3&&Remaining<5)){changing=false;signalled=Car.Indicator;signalledAt=world.Time;}
             if(Passing||WishesRound){wantedSide=0;return;}
             Car.Indicator=changing?Car.Indicator:wantedSide;
             RoadLane lane=CurrentLane;

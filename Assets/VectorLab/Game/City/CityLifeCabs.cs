@@ -97,7 +97,7 @@ namespace VectorLab.Research
                 {
                     if(asked>40||(t.Early?d*.08:d)>best)break;var c=sides_[i];if(!Fair(c.At)||!FreeOf(t,c.Lane,c.S,10)||Claimed(t.Car,c.Lane,c.S))continue;
                     if(c.Lane!=last){asked++;last=c.Lane;on=c.S;drive=Reaches(body,c.Lane,c.S,out _);}if(double.IsInfinity(drive))continue;double sec=drive+(c.S-on)/11;if(on!=c.S)sec=Math.Max(sec,Along_(body,c.Lane,c.S));
-                    double cost=t.Early?sec+d*.08:d+sec*1.2;if(cost<best&&!t.Early&&Crosses_(c.At,World.Network.Lanes[c.Lane].DirectionAt(c.S),goal))cost+=34;if(cost<best){best=cost;pick=i;}
+                    double cost=t.Early?sec+d*.08:d+sec*2.1;if(cost<best&&!t.Early&&Crosses_(c.At,World.Network.Lanes[c.Lane].DirectionAt(c.S),goal))cost+=34;if(cost<best){best=cost;pick=i;}
                 }
                 if(pick>=0)break;
             }
@@ -137,12 +137,14 @@ namespace VectorLab.Research
                     if(World.Time>t.NoTurn&&d.Free&&(back||b.StoppedTime>25&&Back_(lane,b.LaneDistance+2,out _)!=null)){t.NoTurn=World.Time+4;if(d.TurnsBack())return;}
                     // On a wide street that works from the lane in the middle only: over there first.
                     if(!back&&way>45&&d.Free&&lane.Left>=0&&Inner_(b,t,way)){t.Asks=World.Time+1.5;t.Inner=World.Time+7;return;}
+                    // Near enough already, and still a good way to drive round to the very place.
+                    if(way>32&&d.Free&&(b.Position-goal).Length<130&&KerbHere(t,goal,Math.Min(90,38+way*.6)))return;
                     if(t.Now==Ride.Comes&&way>40&&Nearer_(car,goal,t.Lane,way*.7,130)){t.Lane=-1;return;}
                     // The turn is missed and it is a long way round: another place may be nearer now.
-                    if(way>t.Way+30){t.Misses++;t.Lane=-1;return;}t.Way=Math.Min(t.Way,way);
+                    if(way>t.Way+30){if(t.Misses>0)Missed_(t);t.Misses++;t.Lane=-1;return;}t.Way=Math.Min(t.Way,way);
                 }
                 // Driven past in another lane: from here another place is nearer than once round the block.
-                double off=(World.Network.Lanes[t.Lane].PointAt(t.S)-b.Position).Length;t.Closest=Math.Min(t.Closest,off);if(t.Closest<60&&off>t.Closest+45){t.Shut.Add((t.Lane,(int)(t.S/8)));t.Misses++;t.Lane=-1;return;}
+                double off=(World.Network.Lanes[t.Lane].PointAt(t.S)-b.Position).Length;t.Closest=Math.Min(t.Closest,off);if(t.Closest<60&&off>t.Closest+45){Missed_(t);t.Misses++;t.Lane=-1;return;}
                 // Beside a free kerb that will do as well.
                 if(d.Free&&(b.Lane!=t.Lane||b.LaneDistance>t.S-14)&&(t.Early||t.Misses>0||World.Time>t.Since+90)&&(t.Early||(b.Position-goal).Length<150)&&KerbHere(t,goal,t.Early?1e9:55+Math.Min(t.Misses,3)*25))return;
             }
@@ -150,10 +152,12 @@ namespace VectorLab.Research
             if(t.Now==Ride.Comes&&d.Errand?.Now!=TrafficErrand.Phase.Stay&&b.Speed<.2&&b.StoppedTime>25&&(b.Position-goal).Length<45)StopsHere(t);
             if(d.Errand!=null){if(!Stands(car)||d.Errand.Until<World.Time+60)return;b.Works=!b.Aside;t.Now=t.Now==Ride.Rides?Ride.There:Ride.Waits;t.Until=World.Time+240;return;}
             if(b.Lane!=t.Lane){if(World.Time<t.Inner)return;if(d.FixedDestination!=t.Lane||d.Destination!=t.Lane)d.Head(t.Lane);return;}
-            if(b.LaneDistance>t.S-3){t.Shut.Add((t.Lane,(int)(t.S/8)));t.Misses++;t.Lane=-1;return;}if(!d.Free)return;
+            if(b.LaneDistance>t.S-3){Missed_(t);t.Misses++;t.Lane=-1;return;}if(!d.Free)return;
             // The place itself, or the next free one before or after it.
-            Halt best=default;double least=t.S-b.LaneDistance<45?48:15;bool any=false;foreach(var h in Halts(car,lane)){double w=Math.Abs(h.Middle-t.S);if(w<least&&Fair(h.Stop)){least=w;best=h;any=true;}}if(any)Goes(car,best);
+            Halt best=default;double least=t.S-b.LaneDistance<45?48:15;bool any=false;foreach(var h in Halts(car,lane)){double w=Math.Abs(h.Middle-t.S);if(w<least&&Fair(h.Stop)&&Waits_(car,h.Stop,h.Along,out _)){least=w;best=h;any=true;}}if(any)Goes(car,best);
         }
+        // It could not get over there in time: nor would it to a place nearer to the beginning of that street.
+        private static void Missed_(Trip_ t){for(int k=0;k<=(int)(t.S/8);k++)t.Shut.Add((t.Lane,k));}
         // The player would rather be there at once: the picture is dark meanwhile. It stands at a kerb then as well.
         public bool HurryCab()
         {
@@ -163,7 +167,7 @@ namespace VectorLab.Research
             for(int k=0;k<near.Count&&k<400;k++)
             {
                 var q=sides_[near[k].I];if(!Fair(q.At)||!FreeOf(c,q.Lane,q.S,10))continue;var l=World.Network.Lanes[q.Lane];TrafficErrand way=null;double was=b.LaneDistance,pace=b.Speed,off=12;b.LaneDistance=b.Speed=0;
-                foreach(var h in Halts(c.Car,l)){double d=Math.Abs(h.Middle-q.S);if(d<off&&Fair(h.Stop)&&Room(h.Stop)){off=d;way=WayTo(h);}}b.LaneDistance=was;b.Speed=pace;if(way==null)continue;
+                foreach(var h in Halts(c.Car,l)){double d=Math.Abs(h.Middle-q.S);if(d<off&&Fair(h.Stop)&&Room(h.Stop)&&Waits_(c.Car,h.Stop,h.Along,out _)){off=d;way=WayTo(h);}}b.LaneDistance=was;b.Speed=pace;if(way==null)continue;
                 /* A body would pull it back to where it was. */Retire(c.Car);way.Asked=true;b.Driver.Stands(way);c.Car.Before=b.Position;c.Car.HeadingBefore=b.Heading;c.Lane=q.Lane;c.S=q.S;return true;
             }
             return false;

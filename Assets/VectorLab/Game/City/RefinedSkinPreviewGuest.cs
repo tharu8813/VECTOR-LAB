@@ -33,8 +33,15 @@ namespace VectorLab.Research
             WalkAlong(new Vector3((float)f.X,0,(float)f.Z),()=>
             {
                 cabStep=0;if(foot==null||cityLife?.Cab==null||cityLife.Cab.Car!=car||cityLife.Cab.Now!=CityLife.Ride.Waits||!CityLife.Receives(car)){Toast(UiIcon.Warning,Say("택시를 탈 수 없습니다","You cannot get in now"));return;}
-                KeepView(.9f);cityLife.GuestGetsIn(car,footFigure);cabSwing=CarBoarding.End;cabStep=2;cabAboard=true;BeginsRide(car);footCamera.Behind(car.Body.Heading+.5);
+                KeepView(.9f);cityLife.GuestGetsIn(car,footFigure);cabSwing=CarBoarding.End;cabStep=2;cabAboard=true;BeginsRide(car);LooksOn(car);
             },way.ToArray());return true;
+        }
+        // From behind on the side of the pavement, where neither a post nor a tree stands before the door.
+        private void LooksOn(CityLife.Car car)
+        {
+            var door=CityLife.Rear(car);var at=new Vector3((float)door.X,(float)OpenLevel(door.X,door.Z)+1.1f,(float)door.Z);double pick=.5;float best=-1;
+            foreach(double turn in new[]{.5,.25,.8,1.1,0}){double h=car.Body.Heading+turn;var back=new Vector3(-(float)Math.Cos(h),.12f,-(float)Math.Sin(h));var side=new Vector3(back.z,0,-back.x)*.4f;float free=1;foreach(int s in new[]{-1,0,1})free=Mathf.Min(free,footWorld.Sight(at+side*s,at+back*6.6f+side*s,.1f));if(free>best+.15f){best=free;pick=turn;}}
+            footCamera.Behind(car.Body.Heading+pick);
         }
         // Every tick of the telephone and the taxi; true while there is nothing else to do about it.
         private bool StepGuest()
@@ -68,7 +75,7 @@ namespace VectorLab.Research
         private void LeaveCab(bool there)
         {
             if(cabStep==3||mending)return;var car=rideCar_;cabThere=there;if(there&&car!=null&&cityLife.Cab!=null&&CityLife.Receives(car)&&car.Guest!=null&&Beside(car,out _)&&!double.IsNaN(car.Body.Heading))
-            {if(PhoneOut)PutPhone();cabSwing=0;cabStep=3;cityLife.GuestGetsOut();return;}
+            {if(PhoneOut)PutPhone();cabSwing=0;cabStep=3;cityLife.GuestGetsOut();if(Math.Abs(Math.IEEERemainder((90-footCamera.Yaw)*Math.PI/180-car.Body.Heading,2*Math.PI))<.2){KeepView(1);LooksOn(car);}return;}
             LeavesAtOnce(there);
         }
 
@@ -87,7 +94,7 @@ namespace VectorLab.Research
         {
             cityLife.PlayerLies=foot!=null&&(foot.State!=FootPlayer.Doing.Upright||fainting||mending);var b=cityLife.Sorry;if(b!=null&&!b.OnFoot&&lastBlame!=b){lastBlame=b;blamedAt=Time.unscaledTime-1e6f;}
             if(sorryAsked&&(shownSorry==null||!shownSorry.Waiting)){sorryAsked=false;shownSorry=null;if(InShop)ClosePanel();}
-            if(b==null||!b.Waiting||shownSorry==b||InShop||ShopUiOpen||mending||RidingCar||CabMoves||walkTo!=null)return;shownSorry=b;sorryAsked=true;if(PhoneOut)PutPhone();int won=b.Won;bool ward=b.Drives&&TownGoal("Hospital",out _);
+            if(b==null||!b.Waiting||shownSorry==b||InShop||ShopUiOpen||mending||RidingCar||CabMoves||walkTo!=null)return;shownSorry=b;sorryAsked=true;toastUntil=0;if(PhoneOut)PutPhone();int won=b.Won;bool ward=b.Drives&&TownGoal("Hospital",out _);
             if(OnFoot&&b.Who!=null&&foot!=null){double to=(b.Who.Position-foot.Position).Angle;foot.Heading=foot.HeadingBefore=to;footCamera.Behind(to);}
             string who=b.Car.Bus!=null?Say("버스 기사: ","The bus driver: "):Say("운전자: ","The driver: ");string says=!b.OnFoot?Say("죄송합니다! 제가 앞을 못 봤습니다. 수리비를 드리겠습니다","I am so sorry! I did not look. Let me pay for the damage"):b.Weight>1?Say("많이 다치신 것 같아요! 병원으로 모실게요. 정말 죄송합니다","You look badly hurt! Let me take you to the hospital. I am so sorry"):b.Weight>0?Say("다치셨네요. 정말 죄송합니다! 치료비를 드릴게요","You are hurt. I am so sorry! Let me pay the doctor"):Say("괜찮으세요? 정말 죄송합니다! 제가 못 봤어요","Are you all right? I am so sorry! I did not see you");
             var pick=new System.Collections.Generic.List<CityLife.Reply>();void Add(string text,string value,CityLife.Reply r){choices.Add((text,value,false));pick.Add(r);}

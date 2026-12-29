@@ -126,8 +126,10 @@ namespace VectorLab.Research
         // Where they stand to get in behind at that stop, on the pavement; false when something is in the way.
         private bool Waits_(Car car,TrafficVector stop,TrafficVector way,out TrafficVector wait)
         {
-            var s=TownFleet.Seat(car.Model);var door=stop+way*(CarBoarding.Beside.z+s.z+RearSeat)-way.Left*(-CarBoarding.Beside.x-s.x);wait=Pavement(door);return(wait-door).Length<=3&&Stands(wait);
+            var s=TownFleet.Seat(car.Model);var door=stop+way*(CarBoarding.Beside.z+s.z+RearSeat)-way.Left*(-CarBoarding.Beside.x-s.x);wait=Pavement(door);return(wait-door).Length<=3&&Stands(wait)&&Unposted(door)&&Unposted(door+way*.75);
         }
+        // No post or box where they step in or out, nor where the door swings.
+        private bool Unposted(TrafficVector at){if(solids==null)return true;int n=solids.Select((float)at.X,(float)at.Z,.34f,solid_);for(int k=0;k<n;k++)if(solids.Box(solid_[k]).Max.y>.4f+SpatialCityHill.Rise(at.X,at.Z))return false;return true;}
         // Somebody has had enough of walking: to the kerb, and the nearest free taxi comes.
         private void Call()
         {
