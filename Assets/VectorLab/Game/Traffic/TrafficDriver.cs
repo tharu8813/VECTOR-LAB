@@ -401,7 +401,7 @@ namespace VectorLab.Game.Traffic
             double stop=Remaining-Car.Length*.5-StopBeforeLine;
             int connector=Car.NextConnector;
             if(connector<0)return stop;
-            if(!world.Arbiter.NeedsClaim(connector))return double.PositiveInfinity;
+            if(!world.Arbiter.NeedsClaim(connector)&&(Car.Claim>=0||!world.Arbiter.Swings(Car,connector)))return double.PositiveInfinity;
             if(Car.Claim==connector)
             {
                 // From high speed they brake harder rather than roll far into red.

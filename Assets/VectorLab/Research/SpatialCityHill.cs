@@ -110,14 +110,14 @@ namespace VectorLab.Research
         // The ground there without kerbs; 0 in the city.
         public static double Rise(double x,double z,out double dx,out double dz)
         {
-            dx=dz=0;if(!Around(x,z))return 0;
+            dx=dz=0;if(!Around(x,z))return OuterLand.Beyond(x,z)?OuterLand.Height(x,z,out dx,out dz):0;
             if(Find(x,z,out _,out double left,out double y,out double tx,out double tz,out double rise)&&Math.Abs(left)<=Half+Verge)
             {double r2=(x-PeakX)*(x-PeakX)+(z-PeakZ)*(z-PeakZ);if(r2>(Round+Verge)*(Round+Verge)){dx=tx*rise;dz=tz*rise;return y;}}
             double here=Rise(x,z);const double e=.05;dx=(Rise(x+e,z)-Rise(x-e,z))/(2*e);dz=(Rise(x,z+e)-Rise(x,z-e))/(2*e);return here;
         }
         public static double Rise(double x,double z)
         {
-            if(!Around(x,z))return 0;double y=Bare(x,z);
+            if(!Around(x,z))return OuterLand.Beyond(x,z)?OuterLand.Height(x,z,out _,out _):0;double y=Bare(x,z);
             if(Find(x,z,out _,out double left,out double road,out _,out _,out _)){double k=1-Smooth((Math.Abs(left)-Half-Verge)/Blend);y+=(road-y)*k;}
             return y+(Top-y)*SpatialCityPeak.Level(x,z);
         }

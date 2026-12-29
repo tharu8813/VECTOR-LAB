@@ -35,7 +35,11 @@ namespace VectorLab.Research
             // Red paint on the wood of the palace, and boards with the names of the great places.
             Lacquer, CitySign,
             // The great places: dressed stone, roof tiles, slabs of the squares and of the court, painted wood, boards that shine, statues.
-            Ashlar, Giwa, Plaza, Court, Dancheong, Boards, Bronze, Gold, Spray, Statue, Rooms }
+            Ashlar, Giwa, Plaza, Court, Dancheong, Boards, Bronze, Gold, Spray, Statue, Rooms,
+            // The land outside: young and ripe rice, the sea, white and orange paint, sheets of steel, blue, bunches of leaves.
+            Crop, Ripe, Sea, White, Orange, Cladding, Blue, Clump,
+            // Glass of the airport and of the circuit, with light behind it at night.
+            LitGlass }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -195,7 +199,7 @@ namespace VectorLab.Research
             foreach(var c in SpatialCity.Crossings)if(c.Signalled)Signals(c);
             Nest();CloseFronts();
             foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,h.Foot,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));
-            Machines();PutOutside();Clutter();Rebuild();Enrich();Volatile.Write(ref buildings,houses);
+            Machines();PutOutside();Clutter();Rebuild();Enrich();OuterThings();Volatile.Write(ref buildings,houses);
         }
         // What stands on something wider begins a storey below its roof; inside the lower house are the rooms of the shops.
         private static void Nest()
@@ -347,12 +351,14 @@ namespace VectorLab.Research
             public Part Part;public SpatialDrivingRoadPreset.SurfaceMesh Mesh;public bool Far;public List<Share> Shares;
             // Small things are not worth drawing from further away than this from the middle of their tile.
             public float Reach;public Vector3 Center;
+            // Belongs to the land outside.
+            public bool Outer;
             // Metres to which its shadow is drawn: far away only the bodies of the houses throw one.
             // Small work of the great places: its shadow tells only from close by.
             public bool Fine;
             public float Cast=>Fine?42:Part==Part.Leaves||Part==Part.Bark?220:Part==Part.Shop||Part==Part.Panel?150:float.IsPositiveInfinity(Reach)?Reach:110;
             public bool House=>Part>=Part.Office&&Part<=Part.Wall||Part>=Part.OfficeTwo&&Part<=Part.ApartmentTwo||Part>=Part.WallLongTile&&Part<=Part.WallWhiteTile||Part==Part.Ashlar;
-            public bool Flat=>Far&&!House||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite&&Part<Part.WallLongTile||Part==Part.Sand||Part==Part.Water||Part==Part.Soil||Part==Part.Plaza||Part==Part.Court;
+            public bool Flat=>Far&&!House||Part==Part.Crop||Part==Part.Ripe||Part==Part.Sea||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite&&Part<Part.WallLongTile||Part==Part.Sand||Part==Part.Water||Part==Part.Soil||Part==Part.Plaza||Part==Part.Court;
         }
         private const float Tile=120,NearTile=60,NearReach=165;
         // A tile full of leaves or shop fronts is cut in four, and again in four, so that the camera and each shadow
@@ -385,7 +391,7 @@ namespace VectorLab.Research
             {
                 bool far=x<SpatialCity.EdgeMinX-20||x>SpatialCity.EdgeMaxX+20||z<SpatialCity.EdgeMinZ-20||z>SpatialCity.EdgeMaxZ+20;
                 int i=(int)Math.Floor((x-SpatialCity.EdgeMinX+20)/Tile),j=(int)Math.Floor((z-SpatialCity.EdgeMinZ+20)/Tile);
-                int key=(int)part+100*(far?2000+(int)Math.Floor(x/420+8)+20*(int)Math.Floor(z/420+8):i+30*j),cut=0;
+                int key=(int)part+100*(far?2000+(int)Math.Floor(x/420+18)+40*(int)Math.Floor(z/420+8):i+30*j),cut=0;
                 if(!far&&!Whole(part))
                 {
                     int u=(int)((x-SpatialCity.EdgeMinX+20-i*Tile)*Cuts/Tile),v=(int)((z-SpatialCity.EdgeMinZ+20-j*Tile)*Cuts/Tile);
@@ -423,7 +429,7 @@ namespace VectorLab.Research
                 for(int k=from;k<list.Count;k++)foreach(var v in list[k].Mesh.Vertices){lo=new Vector3(Math.Min(lo.x,v.x),0,Math.Min(lo.z,v.z));hi=new Vector3(Math.Max(hi.x,v.x),0,Math.Max(hi.z,v.z));}
                 for(int k=from;k<list.Count;k++){var p=list[k];p.Part=part;p.Far=far;p.Fine=near;p.Center=(lo+hi)*.5f;p.Reach=far?float.PositiveInfinity:near?Math.Min(NearReach,ReachOf(part)):ReachOf(part);}
             }
-            return list;
+            list.AddRange(CreateOuter());return list;
             void Gather(MapBuilder[] cells,int u,int v,int wide)
             {
                 int triangles=0;for(int j=v;j<v+wide;j++)for(int i=u;i<u+wide;i++)triangles+=cells[i+Cuts*j]?.Triangles??0;

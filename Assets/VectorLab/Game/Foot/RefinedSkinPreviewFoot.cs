@@ -172,7 +172,8 @@ namespace VectorLab.Research
             {
                 footGround=FootGround;eyeGround=EyeGround;
                 footWorld=new FootWorld(FootLevel,spatialSession.ObstacleField,CrashAreaActive?track?.Obstacles:null,cityLife);
-                if(track!=null){footWorld.MaxX=track.BoundHalfWidth-1;footWorld.MinX=-footWorld.MaxX;footWorld.MinZ=track.BoundMinZ+1;footWorld.MaxZ=track.BoundMaxZ-1;}
+                if(track!=null){footWorld.MaxX=track.BoundHalfWidth-1;footWorld.MinX=-footWorld.MaxX;footWorld.MinZ=track.BoundMinZ+1;footWorld.MaxZ=track.BoundMaxZ-1;footWorld.Open=null;
+                    if(CityActive&&OuterLand.Here){footWorld.MinX=OuterLand.West;footWorld.MaxX=OuterLand.East;footWorld.MinZ=OuterLand.South;footWorld.MaxZ=OuterLand.North;footWorld.Open=(x,z)=>track==null||track.Contains(new Vector3((float)x,0,(float)z));}}
                 footSight=(a,b)=>{if(BusAboard)return InBus(a,b);float free=footWorld.Sight(a,b);return CityActive?Mathf.Min(free,Mathf.Min(OffBus(a,b),SpatialCityParking.Sight(a,b,.12f))):free;};
             }
             var c=spatialSession.Center;if(foot==null)footY=c.y-.5;footWorld.Gather(foot!=null?foot.Position:new TrafficVector(c.x,c.z),FootWorld.Of(spatialSession));
@@ -193,7 +194,7 @@ namespace VectorLab.Research
         {
             if(!Below||BusAboard)return FootGround(x,z);double inside=indoor!=null?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&CityActive)inside=TownFloor(x,z);return double.IsNaN(inside)?footY:inside;
         }
-        private double OpenGround(double x,double z)=>CityActive&&!SpatialCityParking.Inside(x,z)&&!SpatialCityHill.Around(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):OpenLevel(x,z);
+        private double OpenGround(double x,double z)=>CityActive&&!OuterLand.Beyond(x,z)&&!SpatialCityParking.Inside(x,z)&&!SpatialCityHill.Around(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):OpenLevel(x,z);
         private bool LeaveCar(bool boarding=false)
         {
             ReadyFootWorld();if(!FootPlayer.TryLeave(footWorld,out foot))return false;
@@ -239,7 +240,7 @@ namespace VectorLab.Research
         }
         private bool SoftGround(TrafficVector p)
         {
-            if(MeadowActive)return Math.Abs(p.X-SpatialMeadow.RoadX(p.Z,out _))>SpatialMeadow.RoadHalfWidth;
+            if(CityActive&&OuterLand.Beyond(p.X,p.Z))return OuterLand.Grip(p.X,p.Z)<.99f;if(MeadowActive)return Math.Abs(p.X-SpatialMeadow.RoadX(p.Z,out _))>SpatialMeadow.RoadHalfWidth;
             if(CircuitActive)return Circuit.Grip(p.X,p.Z)<1;
             if(!RunwayActive||track?.Strips==null)return false;
             foreach(var s in track.Strips)if(!s.Grass&&Math.Abs(p.X-s.Center.x)<=s.Size.x*.5f&&Math.Abs(p.Z-s.Center.z)<=s.Size.z*.5f)return false;

@@ -14,6 +14,14 @@ namespace VectorLab.Game.Traffic
         private readonly List<TrafficVehicle> yielding=new List<TrafficVehicle>();
         public IntersectionArbiter(TrafficWorld world){this.world=world;}
 
+        // A bend that nobody crosses needs a claim all the same for somebody long beside another lane, and for all while somebody long holds the one beside theirs.
+        public bool Swings(TrafficVehicle car,int connector)
+        {
+            var lanes=world.Network.Lanes;RoadLane c=lanes[connector];if(c.Turn==TurnKind.Straight)return false;
+            if(Long(car)){var from=lanes[c.Predecessors[0]];foreach(int side in new[]{from.Left,from.Right})if(side>=0)foreach(int next in lanes[side].Successors)if(Beside(c,lanes[next]))return true;return false;}
+            foreach(var other in world.Vehicles)if(other!=car&&!other.External&&!other.Aside&&other.Lane>=0&&Long(other)&&(other.Claim>=0&&Beside(c,lanes[other.Claim])||lanes[other.Lane].IsConnector&&Beside(c,lanes[other.Lane])))return true;
+            return false;
+        }
         public bool NeedsClaim(int connector)
         {
             RoadLane c=world.Network.Lanes[connector];
@@ -77,7 +85,8 @@ namespace VectorLab.Game.Traffic
                     blocker=other.Id;return WaitReason.Occupied;
                 }
                 RoadLane approach=lanes[other.Lane];
-                if(approach.IsConnector)continue;
+                // Bends where no ways cross need no claim: there one goes by where the other is.
+                if(approach.IsConnector){if((Long(car)||Long(other))&&Beside(c,approach)){blocker=other.Id;return WaitReason.Occupied;}continue;}
                 foreach(int next in approach.Successors)
                 {
                     if(other.NextConnector>=0&&other.NextConnector!=next||!Conflict(c,next,out var shared))continue;

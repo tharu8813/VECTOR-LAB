@@ -88,12 +88,12 @@ namespace VectorLab.Research
         // ---- Drift courses ----
 
         private DriftPractice.Missing PracticeLacks()=>DriftPractice.Lacks(spatialDriftLab,SpatialFlatRoad||spatialSession?.Road?.Shape==RefinedSpatialRoad.Profile.Flat,spatialTireMode!=0,spatialDifferential,spatialTcs,
-            new SpatialAssistSettings(spatialTireMode!=0,spatialAbs,spatialAssistOptions).Has(SpatialAssistOptions.Esc),!MapActive);
+            new SpatialAssistSettings(spatialTireMode!=0,spatialAbs,spatialAssistOptions).Has(SpatialAssistOptions.Esc),!MapActive||FromProving);
         private static string Seconds(double time)=>time.ToString("F1",System.Globalization.CultureInfo.InvariantCulture);
         private string Timed(string id,double time)=>string.Format(PlayerText(id),Seconds(time));
         private void DrawPractice(float middle,float y)
         {
-            if(MapActive||spatialDriftCourse==RefinedDrivingTrack.DriftCourse.None||spatialSession==null)return;
+            if(MapActive&&!FromProving||spatialDriftCourse==RefinedDrivingTrack.DriftCourse.None||spatialSession==null)return;
             if(driftMetrics==null)
             {
                 string all="";foreach(DriftPractice.Missing one in Enum.GetValues(typeof(DriftPractice.Missing)))

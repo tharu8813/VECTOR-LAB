@@ -16,7 +16,7 @@ namespace VectorLab
         private static readonly bool Trace=Environment.GetEnvironmentVariable("PILOT_TRACE")=="1";
         private sealed class Drive_
         {
-            public CityLife Life;public RefinedSpatialDrivingSession Car;public double Way,Seconds,Top,Side,Stood,LongestStand;public int Reds,Touches,Fallen;public string About="";private int lane=-1;private readonly HashSet<int> touched=new HashSet<int>();
+            public CityLife Life;public RefinedSpatialDrivingSession Car;public double Way,Seconds,Top,Side,Stood,LongestStand;public int Reds,Touches,Fallen;public string About="",SideAt="";private int lane=-1;private readonly HashSet<int> touched=new HashSet<int>();
             public TrafficVehicle Me=>Life.Player;
             public void Step(double seconds,Func<bool> until=null)
             {
@@ -25,12 +25,12 @@ namespace VectorLab
                     Life.Before(Car);var p=Life.PilotOn?Life.PilotPedals(Car):(0f,0f,1f,0f);Car.Step(new RefinedSpatialDrivingSession.Input(p.Item1,p.Item2,p.Item3,p.Item4));Life.After(Car);Seconds+=1/120.0;double v=Car.ForwardSpeed;Way+=Math.Abs(v)/120;Top=Math.Max(Top,v);
                     Stood=v<.2?Stood+1/120.0:0;if(Stood>LongestStand){LongestStand=Stood;if(Stood>20)About=F($"stands {Stood:F0} s at {Me.Position.X:F0} {Me.Position.Z:F0}: {Me.Wait} {Me.WaitFor} {Me.Driver?.State}");}
                     if(Trace&&t%1200==0)Console.WriteLine(F($"{Seconds:F0} s: {Me.Position.X:F0} {Me.Position.Z:F0} lane {Me.Lane} at {Me.LaneDistance:F0} of {(Me.Lane<0?0:Life.World.Network.Lanes[Me.Lane].Length):F0} off {Me.LaneOffset:F1} {v*3.6:F0} km/h fixed {Me.Driver?.FixedDestination} dest {Me.Driver?.Destination} {Life.PilotState} {Me.Driver?.Errand?.Now} {Me.Wait} {Me.WaitFor} touches {Touches}"));if(until!=null&&!Life.PilotOn&&until())return;if(t%3!=0||!Life.PilotOn)continue;var net=Life.World.Network;if(Me.Lane!=lane&&Me.Lane>=0){var l=net.Lanes[Me.Lane];if(l.IsConnector&&l.Turn!=TurnKind.Right&&net.Intersections[l.Intersection].Control==IntersectionControl.Signal&&Life.World.Arbiter.Color(l.Id)==SignalColor.Red)Reds++;lane=Me.Lane;}
-                    if(!Me.Driver.OffRoad&&Me.Lane>=0&&!net.Lanes[Me.Lane].IsConnector)Side=Math.Max(Side,Math.Abs(Me.LaneOffset));
+                    if(!Me.Driver.OffRoad&&Me.Lane>=0&&!net.Lanes[Me.Lane].IsConnector&&Math.Abs(Me.LaneOffset)>Side){Side=Math.Abs(Me.LaneOffset);if(Side>1)SideAt=F($" at {Me.Position.X:F0} {Me.Position.Z:F0}, {v*3.6:F0} km/h, {Me.LaneDistance:F0} of {net.Lanes[Me.Lane].Length:F0} m, {Me.Driver.State}");}
                     foreach(var o in Life.Cars)if(!o.Hidden&&TrafficVehicle.Overlap(Me,o.Body)&&touched.Add(o.Body.Id)){Touches++;About+=F($" touches {o.Kind} {o.Body.Id} at {Me.Position.X:F0} {Me.Position.Z:F0}, {v*3.6:F0} km/h, the other {o.Body.Speed*3.6:F0}, loose {o.Loose}, {Me.Driver.State};");}
                     if(until!=null&&until())return;
                 }
             }
-            public override string ToString()=>F($"{Way:F0} m in {Seconds:F0} s, up to {Top*3.6:F0} km/h, {Side:F2} m beside the middle of the lane, stood {LongestStand:F0} s at the longest, {Reds} red lights, {Touches} touches, {Life.Fallen-Fallen} knocked over{(About==""?"":" | "+About)}");
+            public override string ToString()=>F($"{Way:F0} m in {Seconds:F0} s, up to {Top*3.6:F0} km/h, {Side:F2} m beside the middle of the lane{SideAt}, stood {LongestStand:F0} s at the longest, {Reds} red lights, {Touches} touches, {Life.Fallen-Fallen} knocked over{(About==""?"":" | "+About)}");
         }
         private static VehicleLimits Can(RefinedSpatialDrivingSession car)=>CityLife.Limits(car.Car);
         // On a lane, so many metres along it and beside it.
@@ -68,6 +68,11 @@ namespace VectorLab
         });
         public static void To()=>Places(3,(40,-60),(-180,150),(260,40));
         public static void ToOthers()=>Places(4,(-320,200),(120,380),(-60,-250));
+        // Out of the city, in parts that can run beside each other: to the circuit; from there to the proving ground and on to a village; over the long bridge to the airport; and from its doors to the car park.
+        public static void Country()=>Places(5,(2720,110),(4790,540));
+        public static void Village()=>Places(5,(4790,540),(4550,-316),(3500,-703));
+        public static void Airport()=>Places(6,(-900,110),(-5262,0));
+        public static void CarPark()=>Places(6,(-5262,0),(-5040,300));
         // Another place while it drives, then none.
         public static void Changes()=>Seoul(()=>
         {

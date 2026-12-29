@@ -23,6 +23,8 @@ namespace VectorLab.Research
         }
         public const float CarTop=1.45f;
         public double MinX=-1e6,MaxX=1e6,MinZ=-1e6,MaxZ=1e6;
+        // Where one may go at all within that, as not into the sea; null for everywhere.
+        public Func<double,double,bool> Open;
         public readonly Func<double,double,double> Ground;
         public readonly SpatialObstacleField Field;
         public readonly StaticBoxContact[] Boxes;

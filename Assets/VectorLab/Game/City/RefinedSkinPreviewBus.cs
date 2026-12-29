@@ -99,7 +99,7 @@ namespace VectorLab.Research
             foreach(var run in cityLife.BusRuns)
             {
                 var car=run.Car;var r=new TrafficVector(from.x,from.z)-car.Body.Position;if(r.SquareLength>144)continue;CityLife.Pose(car,cityLife.Alpha,out var p,out double heading,out _);var f=TrafficVector.FromAngle(heading);
-                Vector3 In(Vector3 at){var d=new TrafficVector(at.x,at.z)-p;return new Vector3(-(float)TrafficVector.Dot(d,f.Left),at.y,(float)TrafficVector.Dot(d,f));}
+                Vector3 In(Vector3 at){var d=new TrafficVector(at.x,at.z)-p;return new Vector3(-(float)TrafficVector.Dot(d,f.Left),at.y-(float)car.Ground,(float)TrafficVector.Dot(d,f));}
                 Vector3 a=In(from),b=In(to);float enter=0,leave=1;bool inside=true;
                 void Slab(float s,float e,float low,float high){if(s<low||s>high)inside=false;float d=e-s;if(Mathf.Abs(d)<1e-5f){if(s<low||s>high)leave=-1;return;}float one=(low-s)/d,two=(high-s)/d;enter=Mathf.Max(enter,Mathf.Min(one,two));leave=Mathf.Min(leave,Mathf.Max(one,two));}
                 Slab(a.x,b.x,-BusModel.Half-.15f,BusModel.Half+.15f);Slab(a.z,b.z,-BusModel.Length*.5f-.15f,BusModel.Length*.5f+.15f);Slab(a.y,b.y,.2f,BusModel.High+.15f);
@@ -120,7 +120,7 @@ namespace VectorLab.Research
             if(!BusAboard)return;if(cityLife==null||!cityLife.BusRuns.Contains(busRide)){LeaveBus();return;}
             if(carrier==null){carrier=new GameObject("Carried").transform;carrier.SetParent(transform,false);}footView?.Ride(carrier);float share=spatialPoseInterpolated?spatialRenderAlpha:1;var car=busRide.Car;
             CityLife.Pose(car,(cityLife.Tick-1+share)/CityLife.TicksPerStep,out var p,out double heading,out var v);if(car.Loose){p-=v*((1-share)/120.0);heading-=car.Spin*(1-share)/120.0;}
-            carrier.localPosition=new Vector3((float)p.X,(float)SpatialCity.Height(p.X,car.Ground,p.Z,out _,out _),(float)p.Z);float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);carrier.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)))*Quaternion.Euler(dip,0,0);
+            carrier.localPosition=new Vector3((float)p.X,(float)SpatialCity.Height(p.X,car.Ground,p.Z,out double sx,out double sz),(float)p.Z);if(!OuterLand.Beyond(p.X,p.Z))sx=sz=0;float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);carrier.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),(float)(sx*Math.Cos(heading)+sz*Math.Sin(heading)),(float)Math.Sin(heading)),new Vector3((float)-sx,1,(float)-sz))*Quaternion.Euler(dip,0,0);
             // Nobody turns their head all the way round.
             if(footCamera.First&&busPart==BusPart.There){footCamera.Yaw=Mathf.Clamp(Mathf.DeltaAngle(0,footCamera.Yaw),-115,115);/* Nor do they look down their own back. */footCamera.Pitch=Mathf.Min(footCamera.Pitch,Mathf.Lerp(80,16,Mathf.InverseLerp(55,105,Mathf.Abs(footCamera.Yaw))));}
             if(footView!=null)footView.EyeTurn=footCamera.First&&busPart==BusPart.There?footCamera.Yaw:0;

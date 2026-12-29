@@ -22,9 +22,9 @@ namespace VectorLab.Research
         private readonly MenuRepeat menuUp=new MenuRepeat(),menuSide=new MenuRepeat(),menuPadUp=new MenuRepeat(),menuPadSide=new MenuRepeat(),menuStickUp=new MenuRepeat(),menuStickSide=new MenuRepeat();
         private readonly SteeringInput steeringInput=new SteeringInput();
         private readonly float[] menuAxisRest=new float[SpatialGamepadProfile.AxisCount],menuAxisNow=new float[SpatialGamepadProfile.AxisCount];
-        // One city: the small old town alone (City) is only for checks and pictures.
-        private static readonly string[] MapNames={nameof(SpatialMap.Seoul),nameof(SpatialMap.Pad),nameof(SpatialMap.CrashArea),nameof(SpatialMap.Runway),nameof(SpatialMap.Meadow),nameof(SpatialMap.Circuit)};
-        private static string MapName(SpatialMap map)=>map==SpatialMap.City?nameof(SpatialMap.Seoul):map.ToString();
+        // One world: these are places in it. The maps of the same names are only for checks and pictures.
+        private static readonly string[] MapNames={nameof(SpatialMap.Seoul),nameof(SpatialMap.Meadow),nameof(SpatialMap.Circuit),nameof(SpatialMap.CrashArea),nameof(SpatialMap.Runway)};
+        private string PlaceNow=>spatialMap==SpatialMap.Seoul?worldPlace:spatialMap==SpatialMap.City?nameof(SpatialMap.Seoul):spatialMap.ToString();
         private static readonly string[] TimeNames=Enum.GetNames(typeof(SpatialDaytime.Time)),WeatherNames=Enum.GetNames(typeof(Weather));
         private static readonly KeyCode[] KeyboardKeys=FindKeyboardKeys();
         private static KeyCode[] FindKeyboardKeys()
@@ -70,7 +70,7 @@ namespace VectorLab.Research
             gameSettings.LastTime=GameMenu.Known(TimeNames,gameSettings.LastTime);
             gameSettings.LastWeather=GameMenu.Known(WeatherNames,gameSettings.LastWeather);
             gameSettings.LastCar=carName=GameMenu.Known(CarView.Names,gameSettings.LastCar);
-            spatialMap=(SpatialMap)Enum.Parse(typeof(SpatialMap),gameSettings.LastMap);
+            ChoosePlace(gameSettings.LastMap);
             menu=new GameMenu(gameSettings,this);menu.Heard=MenuHear;
         }
         // True while the menu has the input; the car then stands still.
@@ -85,7 +85,7 @@ namespace VectorLab.Research
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
                 SetWeather((Weather)Enum.Parse(typeof(Weather),gameSettings.LastWeather));
                 OpenMenu(MenuPage.Main);menuPadUsed=!menuCheck&&xinputPads.Connected;
-                if(menuCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-menu-pictures")>=0?MenuPictures():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-bus-check")>=0?BusVisit():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-autopilot-check")>=0?PilotVisit():Array.IndexOf(Environment.GetCommandLineArgs(),CityCheckFlag)>=0?CityVisit():uiFilm?UiFilm():MenuCheck());
+                if(menuCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-menu-pictures")>=0?MenuPictures():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-bus-check")>=0?BusVisit():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-autopilot-check")>=0?PilotVisit():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-world-check")>=0?WorldVisit():Array.IndexOf(Environment.GetCommandLineArgs(),CityCheckFlag)>=0?CityVisit():uiFilm?UiFilm():MenuCheck());
             }
             if(menuDirty&&(menuSaveIn-=Time.unscaledDeltaTime)<=0)SaveMenuSettings();
             if(padDraft!=null){HoldMouse(false);Cursor.visible=true;return false;}
@@ -111,7 +111,7 @@ namespace VectorLab.Research
             // The large map lets time go on; every other page stops it again.
             if(menu.Open&&menu.Page==MenuPage.Town)RunUnderMap();else if(menu.Open&&running){PausePreview();if(menu.Page==MenuPage.Pause)Time.timeScale=0;}
             // The scene behind the main menu becomes the chosen map, once the choice rests.
-            if(menu.Page!=MenuPage.Main||journey!=null||MapName(spatialMap)==gameSettings.LastMap&&carName==gameSettings.LastCar)menuMapIn=.35f;
+            if(menu.Page!=MenuPage.Main||journey!=null||PlaceNow==gameSettings.LastMap&&carName==gameSettings.LastCar)menuMapIn=.35f;
             else if((menuMapIn-=Time.unscaledDeltaTime)<=0)
                 ChangeSceneBehindMenu();
             return true;
@@ -169,7 +169,7 @@ namespace VectorLab.Research
         // Maps and times of day can also be changed with their keys while driving.
         private void RememberDriving()
         {
-            string map=MapName(spatialMap),time=TimeNames[(int)TimeOfDay];
+            string map=GameMenu.Known(MapNames,PlaceNow),time=TimeNames[(int)TimeOfDay];
             if(map==gameSettings.LastMap&&(time==gameSettings.LastTime||DaytimeRenderer==null))return;
             gameSettings.LastMap=map;if(DaytimeRenderer!=null)gameSettings.LastTime=time;
             MarkMenuDirty();
@@ -220,12 +220,12 @@ namespace VectorLab.Research
         public void StartDriving()
         {
             if(journey!=null)return;
-            var map=(SpatialMap)Enum.Parse(typeof(SpatialMap),GameMenu.Known(MapNames,gameSettings.LastMap));
+            string place=GameMenu.Known(MapNames,gameSettings.LastMap);
             // The map behind the main menu is ready to drive.
-            bool ready=!BuildingScene&&map==spatialMap&&carName==gameSettings.LastCar&&completed==0&&CanResume&&OptionsBuilt;
+            bool ready=!BuildingScene&&AtPlace(place)&&carName==gameSettings.LastCar&&completed==0&&CanResume&&OptionsBuilt;
             if(ready&&(cameraMode!=RefinedDrivingHandling.CameraMode.Driver||motion.Still)){CloseMenu();cameraOrbit.Center();Intro(true);RunPreview();return;}
             if(ready){Travel(SceneCurtain.Kind.Blink,null,()=>{CloseMenu();cameraOrbit.Center();RunPreview();},false);return;}
-            Travel(SceneCurtain.Kind.Travel,()=>{spatialMap=map;carName=gameSettings.LastCar;},()=>{CloseMenu();cameraOrbit.Center();if(!failed)Intro();});
+            Travel(SceneCurtain.Kind.Travel,()=>{ChoosePlace(place);carName=gameSettings.LastCar;},()=>{CloseMenu();cameraOrbit.Center();if(!failed)Intro();});
         }
         public void Resume(){if(!CanResume)return;CloseMenu();cameraSnap=false;RunPreview();}
         public void ResetCar()=>Travel(SceneCurtain.Kind.Again,null,()=>{CloseMenu();cameraOrbit.Center();});

@@ -200,7 +200,7 @@ namespace VectorLab.Research
             // Lower ones close the view on the other sides, behind the last houses.
             far=Math.Max(far,.40*Smooth((lat-410)/190));
             // The hill with the tower stands alone; a valley lies behind it.
-            far*=Smooth((Math.Sqrt(dx*dx+dz*dz)-290)/200);
+            far*=Smooth((Math.Sqrt(dx*dx+dz*dz)-290)/200)*OuterLand.Wooded(x,z);
             return Smooth((lat-60)/140)*(PeakHigh*near*(.94+.06*wave)+165*far*wave);
         }
         private static void SeoulSurroundings()

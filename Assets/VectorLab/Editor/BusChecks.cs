@@ -15,9 +15,15 @@ namespace VectorLab
 
         public static void Lines()=>Seoul(()=>
         {
-            var lines=BusStops.Lines;Require(lines.Length==4,F($"{lines.Length} lines"));
+                        var lines=BusStops.Lines;Require(lines.Length==6,F($"{lines.Length} lines"));
             foreach(var l in lines)
             {
+                // The two that leave the city: to the country with its two villages, the circuit and the proving ground, and to the airport.
+                if(l.Stops.Exists(s=>s.Outer))
+                {
+                    int out_=0,town=0;foreach(var s in l.Stops){if(s.Outer)out_++;else town++;}Require(town>=2&&out_==(l.Number=="51"?8:3)&&l.Length>9000&&l.Length<22000,F($"Line {l.Number}: {town} stops in town, {out_} outside, {l.Length:F0} m"));
+                    for(int i=0;i<l.Stops.Count;i++){double d=l.Between(i,(i+1)%l.Stops.Count);Require(d>=150&&d<9000,F($"Line {l.Number}: {d:F0} m after stop {i} {l.Stops[i].Name(false)}"));}continue;
+                }
                 Require(l.Stops.Count>=4&&l.Length>1500,F($"Line {l.Number}: {l.Stops.Count} stops, {l.Length:F0} m"));
                 for(int i=0;i<l.Stops.Count;i++){double d=l.Between(i,(i+1)%l.Stops.Count);Require(d>=150&&d<1400,F($"Line {l.Number}: {d:F0} m after stop {i}"));}
             }
@@ -30,13 +36,13 @@ namespace VectorLab
             Require(station&&palace&&school&&rails.Count==2,F($"Station {station}, palace {palace}, school {school}, {rails.Count} lines of the underground:{names}"));Require(Array.Exists(BusStops.All,s=>s.Lines.Count>1),"Nobody can change from one bus to another");
             var life=new CityLife(seed:3){Hour=12};foreach(var s in BusStops.All)
             {
-                int seats=0,under=0,outside=0;foreach(var p in s.Spots){if(p.Kind==BusStops.Kind.Seat)seats++;else if(p.Kind==BusStops.Kind.Under)under++;else outside++;Require(SpatialCity.Curb(p.At.X,p.At.Z,out _,out _)<-.2,F($"Stop {s.Id}: a place on the road"));}
+                int seats=0,under=0,outside=0;foreach(var p in s.Spots){if(p.Kind==BusStops.Kind.Seat)seats++;else if(p.Kind==BusStops.Kind.Under)under++;else outside++;Require(SpatialCity.Curb(p.At.X,p.At.Z,out _,out _)<-.2,F($"Stop {s.Id} {s.Name(false)} at {s.Kerb.X:F0} {s.Kerb.Z:F0}: a place on the road, {SpatialCity.Curb(p.At.X,p.At.Z,out _,out _):F2}, spot {p.At.X:F1} {p.At.Z:F1}"));}
                 Require(seats>=2&&under>=1&&outside>=3,F($"Stop {s.Id}: {seats} seats, {under} under the roof, {outside} outside"));
-                var home=life.WalkTo(s.Middle,9000);Require(home!=null&&!double.IsInfinity(life.WalkFar(BusStops.All[0].Middle,home)),F($"Nobody can walk to stop {s.Id}"));
+                if(s.Outer)Require(OuterLand.Kerb(s.Middle.X,s.Middle.Z,out _,out _)>.5&&Math.Abs(OuterLand.Rise(s.Kerb.X,s.Kerb.Z)-s.Ground)<.5,F($"Stop {s.Name(false)} does not stand beside its road"));var home=life.WalkTo(s.Middle,9000);Require(s.Outer||home!=null&&!double.IsInfinity(life.WalkFar(BusStops.All[0].Middle,home)),F($"Nobody can walk to stop {s.Id}"));
                 foreach(var way in SpatialCityEntrances.Ways)foreach(var e in way.Exits){var at=e.At(0,0);Require((new TrafficVector(at.x,at.z)-s.Middle).Length>3.5,F($"Stop {s.Id} stands in an entrance"));}
             }
-            Require(life.BusRuns.Count==8,F($"{life.BusRuns.Count} buses"));foreach(var l in lines){int n=0;foreach(var r in life.BusRuns)if(r.Line==l)n++;Require(n==2,F($"Line {l.Number} has {n} buses"));}
-            Console.WriteLine(F($"VECTOR LAB BUS LINES PASS | {lines.Length} lines, {BusStops.All.Length} stops, {life.BusRuns.Count} buses |{names}"));
+            Require(life.BusRuns.Count==12,F($"{life.BusRuns.Count} buses"));foreach(var l in lines){int n=0;foreach(var r in life.BusRuns)if(r.Line==l)n++;Require(n==2,F($"Line {l.Number} has {n} buses"));}
+            Console.WriteLine(F($"VECTOR LAB BUS LINES PASS | {lines.Length} lines, {BusStops.All.Length} stops, {life.BusRuns.Count} buses, {string.Join(", ",Array.ConvertAll(lines,l=>FormattableString.Invariant($"{l.Number}: {l.Stops.Count} stops {l.Length:F0} m")))} |{names}"));
         });
 
         public static void Rides()=>Seoul(()=>
@@ -86,10 +92,16 @@ namespace VectorLab
         // On foot: all the way along the pavements, or with bus and underground where that is sooner.
         public static void Ways()=>Seoul(()=>
         {
-            var life=new CityLife(seed:3){Hour=12};var ways=new FootWays(life){MetroTime=()=>0};var line=new List<TrafficVector>();var legs=new List<FootWays.Leg>();var dice=new TrafficRandom(5);int bus=0,metro=0,walk=0,tried=0;double saved=0;
-            for(int k=0;k<40;k++)
+            var life=new CityLife(seed:3){Hour=12};var ways=new FootWays(life){MetroTime=()=>0};var line=new List<TrafficVector>();var legs=new List<FootWays.Leg>();var dice=new TrafficRandom(5);int bus=0,metro=0,walk=0,tried=0,outside=0;double saved=0;
+            for(int k=0;k<70;k++)
             {
-                var a=BusStops.All[dice.Index(BusStops.All.Length)].At(1.5+dice.Range(0,2),1.6);var b=BusStops.All[dice.Index(BusStops.All.Length)].At(6,1.6);if((a-b).Length<60)continue;tried++;
+                var a=BusStops.All[dice.Index(BusStops.All.Length)].At(1.5+dice.Range(0,2),1.6);var b=BusStops.All[dice.Index(BusStops.All.Length)].At(6,1.6);if((a-b).Length<60)continue;
+                // From and to the land outside nobody walks: there is always a bus.
+                bool open=OuterLand.Beyond(a.X,a.Z),far=OuterLand.Beyond(b.X,b.Z);if(open||far)
+                {
+                    Require(ways.Find(a,b,true,line,legs),F($"No way with a ride from {a.X:F0} {a.Z:F0} to {b.X:F0} {b.Z:F0}"));Whole(a,b,"ride outside");if(open&&far&&a.X>0==b.X>0)continue;Require(legs.Exists(l=>l.Kind==FootWays.Kind.Bus),"Nobody walks over the long bridge");Require(!ways.Find(a,b,false,line,legs),"On foot out of the city");outside++;continue;
+                }
+                tried++;
                 Require(ways.Find(a,b,false,line,legs),F($"No way on foot from {a.X:F0} {a.Z:F0} to {b.X:F0} {b.Z:F0}"));Require(legs.Count==1&&legs[0].Kind==FootWays.Kind.Walk,"On foot with a ride");double foot=legs[0].Seconds;Whole(a,b,"walk");
                 int road=0;for(int i=0;i+1<line.Count;i++){double d=(line[i+1]-line[i]).Length;for(double s=0;s<d;s+=1){var p=TrafficVector.Lerp(line[i],line[i+1],s/d);if(SpatialCity.Curb(p.X,p.Z,out _,out _)>.3)road++;}}
                 Require(road<line.Count*30+60,F($"{road} m on the road"));
@@ -97,7 +109,7 @@ namespace VectorLab
                 Require(all<=foot+1,F($"{all:F0} s with a ride, {foot:F0} s on foot"));saved+=foot-all;
             }
             void Whole(TrafficVector a,TrafficVector b,string how){Require(line.Count>1&&(line[0]-a).Length<25&&(line[line.Count-1]-b).Length<25,F($"{how}: the line does not reach from one to the other"));int last=0;foreach(var l in legs){Require(l.First==last&&l.Last>=l.First,how+": the parts do not follow each other");last=l.Last;}Require(last==line.Count-1,how+": the parts end before the line");}
-            string what=F($"{tried} ways, {walk} parts on foot, {bus} by bus, {metro} by underground, {saved/tried:F0} s sooner than on foot");Require(tried>=20&&bus>=3&&metro>=3,what);Console.WriteLine("VECTOR LAB FOOT WAYS PASS | "+what);
+            string what=F($"{tried} ways, {walk} parts on foot, {bus} by bus, {metro} by underground, {saved/tried:F0} s sooner than on foot, {outside} from or to the land outside");Require(outside>=8&&tried>=20&&bus>=3&&metro>=3,what);Console.WriteLine("VECTOR LAB FOOT WAYS PASS | "+what);
         });
     }
 }

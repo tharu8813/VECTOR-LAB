@@ -168,6 +168,7 @@ namespace VectorLab.Research
                 for(int i=14;i<points.Length-9;i+=2)way.Add(new TrafficVector(points[i].X,points[i].Z));
                 int top=b.Node(end.X,end.Z,IntersectionControl.None);b.Loop(top,30,new TrafficVector(SpatialCityHill.PeakX,SpatialCityHill.PeakZ));b.Connect(gate,top,8.3,1,0,0,SpatialCityHill.Lane,way.ToArray());
             }
+            OuterRoads(b);
             return b.Build();
         }
         // As many as the town needs when no number is given.
@@ -199,7 +200,7 @@ namespace VectorLab.Research
                 var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.3,.3)+way.Left*dice.Range(-.08,.14);
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
-            LayParks(seed);LayPeak(seed);LayErrands(seed);LayStands(seed);LayDays(seed);LayVisitors(seed,people);LayTrips(true);LayBuses(seed);LayServices(seed);
+            LayParks(seed);LayPeak(seed);LayErrands(seed);LayStands(seed);LayDays(seed);LayVisitors(seed,people);LayTrips(true);LayBuses(seed);LayServices(seed);LayOuterCars(seed);
         }
         private double wetness;
         // Water on the streets, 0 to 1: people drive with more care and slide further.

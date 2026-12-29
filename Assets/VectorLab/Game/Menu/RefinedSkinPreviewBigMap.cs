@@ -26,7 +26,7 @@ namespace VectorLab.Research
         private bool bigReady,bigHeld,bigMoved,bigList,bigRoadThere;
         private MapSpot bigOn;private TrafficVector bigGoalFor;private string bigGoalName;
         // Far enough to see the whole city.
-        private float BigFar=>Mathf.Max((float)(SpatialCity.EdgeMaxX-SpatialCity.EdgeMinX+160)/(Screen.width/menuScale),(float)(TownPicture.Height/TownPicture.Metre)/(Screen.height/menuScale-150));
+        private float BigFar=>OuterLand.Here?(float)(OuterLand.East-OuterLand.West)/(Screen.width/menuScale):Mathf.Max((float)(SpatialCity.EdgeMaxX-SpatialCity.EdgeMinX+160)/(Screen.width/menuScale),(float)(TownPicture.Height/TownPicture.Metre)/(Screen.height/menuScale-150));
 
         private void OpenTownMap(){if(!HasTown)return;CloseTouch();OpenMenu(MenuPage.Town);}
         private bool BigOpenNow=>menu!=null&&menu.Open&&menu.Page==MenuPage.Town;
@@ -98,6 +98,7 @@ namespace VectorLab.Research
             if(SpatialCityHill.Here){SpatialCityHill.At(SpatialCityHill.Length-2,-1.6,out double hx,out double hz,out _,out _,out _);Put("Tower",SpatialCityHill.PeakX,SpatialCityHill.PeakZ,hx,hz,99,MenuText.Get("Town.Tower",true),MenuText.Get("Town.Tower",false));}
             foreach(var s in TaxiStands.All)Put("TaxiStand",s.Row[1].X,s.Row[1].Z,s.Wait.X,s.Wait.Z,1.5f,s.Korean,s.English);
             foreach(var s in SpatialCitySights.All)Put(s.Id,s.X,s.Z,s.GoalX,s.GoalZ,99,s.Korean,s.English);
+            if(OuterLand.Here)foreach(var s in OuterLand.Sights)Put(s.Id,s.X,s.Z,s.GoalX,s.GoalZ,99,s.Korean,s.English);
             return mapSpots;
         }
         // By what it is and where one is led: the place with its name, or nothing.
@@ -113,7 +114,7 @@ namespace VectorLab.Research
         {
             switch(id)
             {
-                case "Hospital":return MapHealth;case "Medicine":return new Color(.20f,.70f,.42f);case "Metro":return MapMetro;case "Tower":case "Terminal":case "CityHall":case "Square":case "Palace":return MapSight;case "Fuel":return UiCaution;case "TaxiStand":return new Color(1,.78f,.14f);case "Workshop":case "Garage":return UiGood;case "Parking":return new Color(.16f,.42f,.88f);
+                case "Hospital":return MapHealth;case "Medicine":return new Color(.20f,.70f,.42f);case "Metro":return MapMetro;case "Tower":case "Terminal":case "CityHall":case "Square":case "Palace":case "Airport":case "Circuit":case "Proving":case "Village":return MapSight;case "Fuel":return UiCaution;case "TaxiStand":return new Color(1,.78f,.14f);case "Workshop":case "Garage":return UiGood;case "Parking":return new Color(.16f,.42f,.88f);
                 case "Food":case "Cafe":case "Burger":case "Terrace":case "Korean":case "Rooftop":case "Machine":return MapFood;case "Flats":case "Officetel":return MapHome;
                 case "Bank":case "School":case "Middle":case "High":case "University":case "Church":return MapCivic;case "Police":return new Color(.20f,.36f,.72f);case "Fire":return new Color(.86f,.30f,.16f);case "Clothes":case "Fashion":return MapFun;default:return MapShop;
             }
@@ -122,7 +123,7 @@ namespace VectorLab.Research
         private void SpotSign(string id,float x,float y,float size,float alpha)
         {
             var c=SpotColour(id);c.a=alpha;UiBox(x-size*.5f-1.5f,y-size*.5f-1.5f,size+3,size+3,new Color(.02f,.03f,.05f,.85f*alpha),size*.5f+1.5f);UiBox(x-size*.5f,y-size*.5f,size,size,c,size*.5f);
-            var ink=new Color(1,1,1,alpha);if(id=="Tower"||id=="Terminal"||id=="CityHall"||id=="Square"||id=="Palace"||id=="Fuel"||id=="Workshop"||id=="Garage"||id=="TaxiStand")ink=new Color(.06f,.07f,.10f,alpha);
+            var ink=new Color(1,1,1,alpha);if(id=="Tower"||id=="Terminal"||id=="CityHall"||id=="Square"||id=="Palace"||id=="Airport"||id=="Circuit"||id=="Proving"||id=="Village"||id=="Fuel"||id=="Workshop"||id=="Garage"||id=="TaxiStand")ink=new Color(.06f,.07f,.10f,alpha);
             void B(float a,float b,float w,float h,float round=0)=>UiBox(x+a*size,y+b*size,w*size,h*size,ink,round*size);
             void L(float a,float b,float e,float f,float thick=.09f)=>Stroke(new Vector2(x+a*size,y+b*size)*menuScale,new Vector2(x+e*size,y+f*size)*menuScale,thick*size*menuScale,ink);
             switch(id)
@@ -131,6 +132,10 @@ namespace VectorLab.Research
                 case "Metro":B(-.23f,-.30f,.46f,.44f,.09f);UiBox(x-size*.16f,y-size*.21f,size*.32f,size*.16f,c,size*.03f);UiBox(x-size*.15f,y+size*.02f,size*.07f,size*.07f,c,size*.035f);UiBox(x+size*.08f,y+size*.02f,size*.07f,size*.07f,c,size*.035f);L(-.12f,.18f,-.22f,.31f,.06f);L(.12f,.18f,.22f,.31f,.06f);break;
                 case "Tower":B(-.045f,-.34f,.09f,.66f);B(-.16f,-.14f,.32f,.09f,.04f);B(-.11f,-.05f,.22f,.05f);B(-.22f,.27f,.44f,.08f);break;
                 case "Palace":B(-.31f,-.13f,.62f,.09f,.03f);B(-.20f,-.27f,.40f,.09f,.03f);B(-.14f,-.19f,.28f,.07f);foreach(float q in new[]{-.23f,-.045f,.14f})B(q,-.04f,.09f,.28f);B(-.30f,.23f,.60f,.07f);break;
+                case "Airport":L(0,-.30f,0,.28f,.10f);L(0,-.06f,-.30f,.10f,.09f);L(0,-.06f,.30f,.10f,.09f);L(0,.22f,-.13f,.30f,.06f);L(0,.22f,.13f,.30f,.06f);break;
+                case "Circuit":L(-.22f,-.30f,-.22f,.31f,.07f);for(int a=0;a<4;a++)for(int b=0;b<3;b++)if((a+b)%2==0)B(-.18f+a*.115f,-.29f+b*.115f,.115f,.115f);break;
+                case "Proving":L(-.30f,.24f,.30f,.24f,.08f);L(-.12f,.22f,0,-.26f,.10f);L(.12f,.22f,0,-.26f,.10f);L(-.07f,.05f,.07f,.05f,.10f);break;
+                case "Village":L(-.30f,-.02f,0,-.27f,.08f);L(0,-.27f,.30f,-.02f,.08f);B(-.20f,-.02f,.40f,.28f);UiBox(x-size*.05f,y+size*.08f,size*.10f,size*.18f,c,0);break;
                 case "Terminal":B(-.30f,-.02f,.60f,.28f,.02f);B(-.09f,-.16f,.18f,.15f);UiBox(x-size*.10f,y-size*.30f,size*.20f,size*.20f,ink,size*.10f);UiBox(x-size*.06f,y+size*.09f,size*.12f,size*.17f,c,size*.05f);break;
                 case "CityHall":B(-.28f,-.12f,.56f,.08f);foreach(float q in new[]{-.25f,-.09f,.07f,.19f})B(q,-.03f,.07f,.24f);B(-.30f,.22f,.60f,.07f);B(-.02f,-.32f,.04f,.20f);B(.02f,-.32f,.15f,.09f);break;
                 case "Square":B(-.28f,.18f,.56f,.09f);B(-.12f,.02f,.24f,.16f);B(-.06f,-.18f,.12f,.21f,.03f);UiBox(x-size*.055f,y-size*.31f,size*.11f,size*.11f,ink,size*.055f);break;
@@ -214,7 +219,7 @@ namespace VectorLab.Research
         private void SettleBig(float dt)
         {
             bigDeep=Deepen(bigDeep,bigBelow,motion.Still);var under=BigAt(bigRing);bigMetres=Mathf.Lerp(bigMetres,bigWanted,1-Mathf.Exp(-14*dt));if(Mathf.Abs(bigMetres-bigWanted)<1e-4f)bigMetres=bigWanted;bigCentre+=under-BigAt(bigRing);
-            double north=SpatialCityHill.Here?SpatialCityHill.North:SpatialCity.EdgeMaxZ;bigCentre=new Vector2(Mathf.Clamp(bigCentre.x,(float)SpatialCity.EdgeMinX,(float)SpatialCity.EdgeMaxX),Mathf.Clamp(bigCentre.y,(float)SpatialCity.EdgeMinZ,(float)north));
+            double north=SpatialCityHill.Here?SpatialCityHill.North:SpatialCity.EdgeMaxZ;bigCentre=new Vector2(Mathf.Clamp(bigCentre.x,(float)(OuterLand.Here?OuterLand.West:SpatialCity.EdgeMinX),(float)(OuterLand.Here?OuterLand.East:SpatialCity.EdgeMaxX)),Mathf.Clamp(bigCentre.y,(float)(OuterLand.Here?OuterLand.South:SpatialCity.EdgeMinZ),(float)(OuterLand.Here?OuterLand.North:north)));
             // The nearest within it; hospitals, stations and the like come before a small shop.
             MapSpot best=null;float far=RingWide*.5f;foreach(var s in Spots()){if(s.Until<bigMetres||!OnThisSide(s,bigBelow))continue;float d=(BigSeen(s.At)-bigRing).magnitude;if(d>RingWide*.5f)continue;if(s.Until>=99)d*=.6f;if(d<far){far=d;best=s;}}
             if(best!=bigOn){bigOn=best;bigPulse=0;}foreach(var s in Spots())if(s.Grown>0||s==bigOn)s.Grown=motion.Still?s==bigOn?1:0:Mathf.MoveTowards(s.Grown,s==bigOn?1:0,dt*7);

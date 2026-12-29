@@ -71,8 +71,8 @@ namespace VectorLab.Research
         {
             if(menu==null){NextMap();return;}
             if(!SpatialFlatRoad||journey!=null)return;
-            var next=(SpatialMap)Enum.Parse(typeof(SpatialMap),MapNames[(Array.IndexOf(MapNames,MapName(spatialMap))+1)%MapNames.Length]);
-            Travel(SceneCurtain.Kind.Travel,()=>{spatialMap=next;gameSettings.LastMap=MapName(next);MarkMenuDirty();cameraOrbit.Center();},()=>Intro());
+            string next=MapNames[(Array.IndexOf(MapNames,GameMenu.Known(MapNames,PlaceNow))+1)%MapNames.Length];
+            Travel(SceneCurtain.Kind.Travel,()=>{ChoosePlace(next);gameSettings.LastMap=next;MarkMenuDirty();cameraOrbit.Center();},()=>Intro());
             journey.Title=PlayerText("Map."+next);
         }
         // Another view of the car. Into the cabin and out of it there is no way through the roof: a blink.
@@ -167,7 +167,7 @@ namespace VectorLab.Research
         {
             if(journey!=null)return;
             if(building==null){KeepPicture();lastShown=true;}else DropBuilding();
-            spatialMap=(SpatialMap)Enum.Parse(typeof(SpatialMap),gameSettings.LastMap);carName=gameSettings.LastCar;BeginBuilding();
+            ChoosePlace(gameSettings.LastMap);carName=gameSettings.LastCar;BeginBuilding();
         }
         private void SceneBehindMenu(){PausePreview();SettleClock();FollowMenuSky();lastShown=false;}
         private void FollowMenuSky()

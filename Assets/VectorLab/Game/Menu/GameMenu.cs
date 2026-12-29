@@ -251,6 +251,8 @@ namespace VectorLab.Game.Menu
         public static string Known(IReadOnlyList<string> names,string name)
         {
             for(int i=0;i<names.Count;i++)if(names[i]==name)return name;
+            // Files from the time when the pad was a map of its own.
+            if(name=="Pad")for(int i=0;i<names.Count;i++)if(names[i]=="CrashArea")return names[i];
             return names.Count==0?"":names[0];
         }
         private static string Step(IReadOnlyList<string> names,string name,int direction)

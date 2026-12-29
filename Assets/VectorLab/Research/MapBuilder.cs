@@ -82,6 +82,12 @@ namespace VectorLab.Research
             bool flip=Vector3.Dot(Vector3.Cross(b-a,c-a),na)<0;
             triangles.AddRange(flip?new[]{first,first+2,first+1,first,first+3,first+2}:new[]{first,first+1,first+2,first,first+2,first+3});
         }
+        // An upright strip below an edge of the ground, facing that way but lit like the ground: it closes the gaps between finer and coarser squares.
+        public void Hem(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector3 way,Vector3 na,Vector3 nb)
+        {
+            int first=vertices.Count;foreach(var p in new[]{a,b,c,d}){vertices.Add(p);uv.Add(new Vector3(p.x,p.z,0));}Vector3 Seen(Vector3 n)=>n-way*Math.Min(0,Vector3.Dot(n,way));na=Seen(na);nb=Seen(nb);normals.Add(na);normals.Add(nb);normals.Add(nb);normals.Add(na);
+            bool flip=Vector3.Dot(Vector3.Cross(b-a,c-a),way)<0;triangles.AddRange(flip?new[]{first,first+2,first+1,first,first+3,first+2}:new[]{first,first+1,first+2,first,first+2,first+3});
+        }
         // A bent sheet over a grid of points, shaded smoothly and seen from one side; pictures in metres along it.
         public void Sheet(Vector3[,] p,Vector3 outward)
         {

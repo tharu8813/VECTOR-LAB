@@ -14,7 +14,7 @@ namespace VectorLab.Research
     {
         private sealed class Stop
         {
-            public string Name;public SpatialMap Map=SpatialMap.City;public Vector3 Eye,Aim;public double Hour=SpatialSkyClock.DayHour,Rain;
+            public string Name,Place="Seoul";public SpatialMap Map=SpatialMap.City;public Vector3 Eye,Aim;public double Hour=SpatialSkyClock.DayHour,Rain;
             // From the driver's seat, beside the car or in the car park: eye and aim are then in the car's own frame, or from its street edge (x) and middle (z).
             public bool Seat,Car,Park;
             // In the cabin, in the frame of the car's own model, with the front wheels turned so far.
@@ -205,14 +205,14 @@ namespace VectorLab.Research
         private System.Collections.IEnumerator Tour(string folder,string only)
         {
             Application.runInBackground=true;Directory.CreateDirectory(folder);showDrivingHud=false;int vsync=QualitySettings.vSyncCount;QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;
-            var wanted=only==null?null:new HashSet<string>(only.Split(','));int bad=0,shown=0;SpatialMap? ready=null;
+            var wanted=only==null?null:new HashSet<string>(only.Split(','));int bad=0,shown=0;SpatialMap? ready=null;string readyAt=null;var stops=StopsGiven()??Stops;
             var recorders=new List<ProfilerRecorder>();foreach(string name in Counted)recorders.Add(ProfilerRecorder.StartNew(name=="GC Allocated In Frame"||name.EndsWith("Bytes",StringComparison.Ordinal)&&name[0]=='V'?ProfilerCategory.Memory:ProfilerCategory.Render,name));
-            foreach(var stop in Stops)
+            foreach(var stop in stops)
             {
                 if(wanted!=null&&!wanted.Contains(stop.Name)&&!wanted.Contains(stop.Name.Substring(0,2))||wanted==null&&(stop.Round||stop.Turns))continue;
-                if(ready!=stop.Map)
+                if(ready!=stop.Map||readyAt!=stop.Place)
                 {
-                    spatialMap=stop.Map;ResetPreview();PausePreview();for(int i=0;i<480;i++)StepDrivingForSmoke(false,false,false,0,null,null);
+                    readyAt=stop.Place;spatialMap=stop.Map;if(stop.Map==SpatialMap.Seoul)ChoosePlace(stop.Place);ResetPreview();PausePreview();for(int i=0;i<480;i++)StepDrivingForSmoke(false,false,false,0,null,null);
                     PausePreview();Refresh();ready=stop.Map;
                 }
                 if(stop.Rolled)LayDown();
@@ -248,6 +248,17 @@ namespace VectorLab.Research
             foreach(var recorder in recorders)recorder.Dispose();QualitySettings.vSyncCount=vsync;
             Debug.Log(FormattableString.Invariant($"VECTOR LAB TOUR {(bad==0&&shown>0?"PASS":"FAIL")} | {shown} pictures, {bad} bad | {gameSettings.Graphics}, {Screen.width}x{Screen.height}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}"));
             Application.Quit(bad==0&&shown>0?0:1);
+        }
+        // -vector-tour-stops FILE: stops of one's own in the world, a line for each: name D|E|N place C|W eye(3) aim(3). C: seen from the car.
+        private static Stop[] StopsGiven()
+        {
+            var args=Environment.GetCommandLineArgs();int at=Array.IndexOf(args,"-vector-tour-stops");if(at<0||at+1>=args.Length)return null;var list=new List<Stop>();
+            foreach(string line in File.ReadAllLines(args[at+1]))
+            {
+                var p=line.Split(new[]{' ','\t'},StringSplitOptions.RemoveEmptyEntries);if(p.Length!=10||p[0][0]=='#')continue;float N(int i)=>float.Parse(p[i],System.Globalization.CultureInfo.InvariantCulture);
+                list.Add(new Stop{Name=p[0],Map=SpatialMap.Seoul,Place=p[2],Car=p[3]=="C",Hour=p[1]=="N"?SpatialSkyClock.NightHour:p[1]=="E"?SpatialSkyClock.EveningHour:SpatialSkyClock.DayHour,Eye=new Vector3(N(4),N(5),N(6)),Aim=new Vector3(N(7),N(8),N(9))});
+            }
+            return list.ToArray();
         }
         // -vector-tour-pick x,y,x,y...: names the faces of the car behind these points of the 1920 by 1080 picture, the nearest first.
         private void WhatIsAt(string name)

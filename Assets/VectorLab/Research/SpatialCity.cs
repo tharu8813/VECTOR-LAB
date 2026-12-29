@@ -173,6 +173,12 @@ namespace VectorLab.Research
             Links=links.ToArray();
             // Opposite the boulevard a road goes on up the hill.
             SpatialCityHill.Forget();foreach(var g in Gates)if(Seoul&&g.Side==1&&g.At==RoadX[AvenueX]){g.Out.Arm[1]=true;SpatialCityHill.Lay(g.Out.X,g.Out.Z);}
+            // At both ends of the other boulevard a road goes on into the land outside.
+            OuterLand.Forget();if(Seoul)
+            {
+                Crossing east=null,west=null;foreach(var g in Gates)if(g.At==RoadZ[AvenueZ]){if(g.Side==0)east=g.Out;else if(g.Side==2)west=g.Out;}
+                if(east!=null&&west!=null){east.Arm[0]=west.Arm[2]=true;OuterLand.Lay(east.X,west.X,east.Z);}
+            }
             var order=new List<Crossing>();foreach(var g in Gates)order.Add(g.Out);
             double Along(Crossing c){RingAt(c.X,c.Z,out double s,out _,out _);return s;}
             order.Sort((a,b)=>Along(a).CompareTo(Along(b)));var bends=new List<Bend>();
@@ -320,6 +326,7 @@ namespace VectorLab.Research
         // Land around the town up to the ring, and beyond it: positive there.
         private static double Outskirts(double x,double z,out double gx,out double gz)
         {
+            if(OuterLand.Beyond(x,z))return OuterLand.Kerb(x,z,out gx,out gz);
             // Up on the hill only its own road counts.
             if(z>SpatialCityHill.GateZ+45&&SpatialCityHill.Around(x,z)){double road=SpatialCityHill.Edge(x,z,out gx,out gz);if(road<4)return road;}
             double a=Rounded(x,z,MinX,MaxX,MinZ,MaxZ,OuterCorner,out gx,out gz);
@@ -337,11 +344,13 @@ namespace VectorLab.Research
             Meet(ref a,ref gx,ref gz,-ring-half,-nx,-nz,Corner);
             // Whichever kerb of the ring is nearer.
             double outer=ring-half,ox=nx,oz=nz;if(ring>-half&&SpatialCityHill.Around(x,z)){double road=SpatialCityHill.Edge(x,z,out double hx,out double hz);Meet(ref outer,ref ox,ref oz,road,hx,hz,SpatialCityHill.Mouth);}
+            if(ring>-half&&OuterLand.AtGate(x,z)){double road=OuterLand.Edge(x,z,out double hx,out double hz);Meet(ref outer,ref ox,ref oz,road,hx,hz,OuterLand.Mouth);}
             if(outer>a){a=outer;gx=ox;gz=oz;}
             return a;
         }
         public static double Height(double x,double z,out double dx,out double dz)
         {
+            if(OuterLand.Beyond(x,z))return OuterLand.Height(x,z,out dx,out dz);
             if(SpatialCityHill.Around(x,z)){double y=SpatialCityHill.Rise(x,z,out double hx,out double hz);if(y!=0||hx!=0||hz!=0){y+=Kerbs(x,z,out dx,out dz);dx+=hx;dz+=hz;return y;}}
             return Kerbs(x,z,out dx,out dz);
         }
@@ -366,6 +375,7 @@ namespace VectorLab.Research
         }
         public static bool TryLevel(double x,double z,double reach,out double y)
         {
+            if(OuterLand.Beyond(x,z))return OuterLand.Level(x,z,reach,out y);
             double d=Curb(x,z,out _,out _);y=d>0?0:CurbHeight;if(SpatialCityHill.Around(x,z))return false;
             if(SpatialCityStation.Beside(x,z,reach)||SpatialCityParking.Inside(x,z,reach))return false;
             return Math.Abs(d)>reach+CurbWidth*.5;

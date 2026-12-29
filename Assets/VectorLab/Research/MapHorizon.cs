@@ -13,6 +13,8 @@ namespace VectorLab.Research
         private readonly float minX,maxX,minZ,maxZ,hills,clear;
         private readonly bool meadow,circuit;
         private readonly double seed;
+        // Around all of the land outside of the city: hills go on where they end there, and in the west lies the open sea.
+        private bool world;
         // Clear keeps the forest away from the ends of a runway.
         public MapHorizon(float minX,float maxX,float minZ,float maxZ,float hills,bool meadow=false,float clear=0,bool circuit=false)
         {this.circuit=circuit;this.minX=minX;this.maxX=maxX;this.minZ=minZ;this.maxZ=maxZ;this.hills=hills;this.meadow=meadow;this.clear=clear;seed=minX*.013+maxZ*.007;}
@@ -20,6 +22,7 @@ namespace VectorLab.Research
         {
             bool runway=track.Scenario==RefinedDrivingTrack.Mode.Runway;
             // Behind the hills around the city; one sees over them from the tower.
+            if(track.Scenario==RefinedDrivingTrack.Mode.City&&OuterLand.Here)return new MapHorizon((float)OuterLand.West,(float)OuterLand.East,(float)OuterLand.South,(float)OuterLand.North,190){world=true};
             if(track.Scenario==RefinedDrivingTrack.Mode.City){const float past=570;return new MapHorizon((float)SpatialCity.EdgeMinX-past,(float)SpatialCity.EdgeMaxX+past,(float)SpatialCity.EdgeMinZ-past,(float)SpatialCity.EdgeMaxZ+past,190);}
             if(track.Scenario==RefinedDrivingTrack.Mode.Meadow)return new MapHorizon(-SpatialMeadow.HalfSize,SpatialMeadow.HalfSize,-SpatialMeadow.HalfSize,SpatialMeadow.HalfSize,150,true);
             if(track.Scenario==RefinedDrivingTrack.Mode.Circuit)return new MapHorizon(-Circuit.BoundHalfWidth,Circuit.BoundHalfWidth,Circuit.BoundMinZ,Circuit.BoundMaxZ,170,false,0,true);
@@ -35,6 +38,11 @@ namespace VectorLab.Research
         {
             double d=Distance(x,z),y=meadow?SpatialMeadow.Height(x,z,out _,out _):circuit?Circuit.Hills(x,z,out _,out _):0;
             double rough=.5+.5*Math.Sin(x/310+seed)*Math.Sin(z/370+1.7+seed)+.28*Math.Sin((x+z)/170+seed*2)+.14*Math.Sin((x-1.7*z)/83);
+            if(world)
+            {
+                double cx=Math.Max(minX+20,Math.Min(maxX-20,x)),cz=Math.Max(minZ+20,Math.Min(maxZ-20,z)),land=OuterLand.Ground(cx,cz),wet=1-Smooth(-1900,-1150,x);
+                return (float)((land*(1-Smooth(0,900,d))+(60+hills*rough)*Smooth(0,900,d))*(1-wet)-14*wet);
+            }
             y+=hills*Smooth(150,2600,d)*Math.Max(.12,rough)+4*Smooth(20,200,d)*Math.Sin(x/95+seed)*Math.Sin(z/120);
             return (float)y;
         }

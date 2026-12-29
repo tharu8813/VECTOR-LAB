@@ -69,7 +69,8 @@ namespace VectorLab.Research
         private List<(int Lane,double S,double Off)> Near(TrafficVector p,double heading,bool any)
         {
             var found=new List<(int,double,double)>();
-            for(double reach=14;reach<400&&found.Count==0;reach*=1.8)foreach(var l in network.Lanes)
+            // Out on the circuit, the proving ground and the runways the next road is far away.
+            double most=OuterLand.Beyond(p.X,p.Z)?1700:400;for(double reach=14;reach<most&&found.Count==0;reach*=1.8)foreach(var l in network.Lanes)
             {
                 if(l.IsConnector||!l.Near(p,reach))continue;Beside(l,p,out double s,out double off);if(off>reach)continue;
                 double turned=Math.Cos(l.DirectionAt(s).Angle-heading);if(!any)off+=turned>.35?0:turned>-.35?8:22;

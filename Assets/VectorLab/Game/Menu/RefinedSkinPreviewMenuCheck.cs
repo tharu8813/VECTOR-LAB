@@ -69,7 +69,7 @@ namespace VectorLab.Research
             for(int i=0;i<40;i++)yield return null;yield return MenuCheckPicture(folder,"02-main-rain");menu.Adjust(1);
             MenuCheckRequire(weather.Mode==Weather.Changing&&!Raining,"Changing weather begins dry");yield return MenuCheckPicture(folder,"02-main-changing");menu.Adjust(1);
             MenuCheckRequire(!Raining&&!spatialSession.Road.Terrain.Wet,"And stops again");
-            MenuCheckChoose("Map","Pad");MenuCheckChoose("Map","Meadow");while(BuildingScene)yield return null;
+            MenuCheckChoose("Map","CrashArea");MenuCheckChoose("Map","Meadow");while(BuildingScene)yield return null;
             MenuCheckPick("Settings");yield return MenuCheckPicture(folder,"03-settings");
             MenuCheckGo("Flow");menu.Adjust(-1);MenuCheckRequire(gameSettings.Flow==TimeFlow.HalfHour&&hour==SpatialSkyClock.EveningHour,"The clock waits for the drive");yield return MenuCheckPicture(folder,"03-settings-flow");
             MenuCheckGo("CameraSpeed");menu.Drag(1);menu.Show(MenuPage.General);
