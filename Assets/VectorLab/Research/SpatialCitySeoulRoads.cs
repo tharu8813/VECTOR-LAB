@@ -48,7 +48,9 @@ namespace VectorLab.Research
             if(to-from<18)return;
             bool up=s==(l.AlongZ?1:-1);var ahead=up?l.B:l.A;
             int onward=l.AlongZ?up?1:3:up?0:2;
-            bool halts=ahead.Signalled||ahead.Arms==4||ahead.Arms==3&&!ahead.Arm[onward];
+            var cross=l.AlongZ?ahead.AlongX:ahead.AlongZ;
+            bool majorOverMinor=!ahead.Signalled&&ahead.Arm[onward]&&(lanes>SpatialCity.Lanes(cross)||l.Kind!=SpatialCity.Road.Lane&&cross==SpatialCity.Road.Lane);
+            bool halts=!majorOverMinor&&(ahead.Signalled||ahead.Arms==4||ahead.Arms==3&&!ahead.Arm[onward]);
             if(!halts)return;
             bool straight=ahead.Arm[onward],left=ahead.Arm[(onward+1)%4]&&!ahead.Divided,right=ahead.Arm[(onward+3)%4];
             if(!straight&&!left&&!right)return;

@@ -58,7 +58,7 @@ namespace VectorLab.Research
             for(int k=Incidents.Count-1;k>=0;k--){var i=Incidents[k];if(Over_(i)&&!i.Waiting){Closes(i);continue;}Goes_On(i);}
         }
         // Free to stop and look: on foot, and not in the middle of something that others count on.
-        private static bool Curious(Person p)=>p.Cab==null&&!p.Tours&&!p.Within&&p.Doing==Doing.Walk&&p.Act==Act.None&&p.Bike==null&&p.Friend==null&&p.Mate==null&&p.Hurt==null&&p.Ride==null;
+        private static bool Curious(Person p)=>p.Cab==null&&!p.Tours&&!p.Hub&&!p.Within&&p.Doing==Doing.Walk&&p.Act==Act.None&&p.Bike==null&&p.Friend==null&&p.Mate==null&&p.Hurt==null&&p.Ride==null;
         // For whoever wants to know why nobody comes: how many are near, and what keeps them.
         public string Bystanders(Incident i){string why="";int near=0,sees=0,busy=0,street=0,ring=0;foreach(var p in People){if((p.Position-i.At).Length>42||p==i.Victim)continue;near++;if(!Curious(p)){sees++;why+=$" {p.Doing}/{p.Act}{(p.With!=null?"/with":"")}{(p.Mate!=null?"/mate":"")}{(p.Within?"/in":"")}{(p.Bike!=null?"/bike":"")}{(p.Hurt!=null?"/hurt":"")}{(p.Ride!=null?"/ride":"")}{(p.Tours?"/tours":"")}";continue;}if(p.Aids!=null||p.Crew!=null||p.Hired||p.WatchUntil>World.Time-60){busy++;continue;}if(InStreet(p)||OnWay(p.Position)){street++;continue;}ring++;}return $"at {i.At.X:F0}:{i.At.Z:F0}, {near} near, {sees} not free ({why}), {busy} busy, {street} in the street, {ring} could, player {(You-i.At).Length:F0} m, bad {Severe(i)}, {World.Time-i.Since:F0} s";}
         // A quarter of a second of it.

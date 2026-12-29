@@ -80,7 +80,7 @@ namespace VectorLab.Research
         private static void TowerPeople()
         {
             if(!SpatialCityHill.Here)return;int look=0;foreach(bool deck in new[]{false,true})foreach(var p in SpatialCityTower.Room(deck,true).Spots)
-            {var at=SpatialCityTower.At(p.X-SpatialCityTower.Wide,p.Z-SpatialCityTower.Wide,deck?SpatialCityTower.High:SpatialCityTower.Low);var way=SpatialCityTower.Turn(p.Way);guests.Add(new Guest(at,Math.Atan2(way.z,way.x),((++look*7919)>>3)%997,p.Kind,p.Staff));}
+            {if(!p.Staff)continue;var at=SpatialCityTower.At(p.X-SpatialCityTower.Wide,p.Z-SpatialCityTower.Wide,deck?SpatialCityTower.High:SpatialCityTower.Low);var way=SpatialCityTower.Turn(p.Way);guests.Add(new Guest(at,Math.Atan2(way.z,way.x),((++look*7919)>>3)%997,p.Kind,p.Staff));}
         }
         private static void HillRoad()
         {

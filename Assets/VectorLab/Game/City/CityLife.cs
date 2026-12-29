@@ -201,7 +201,7 @@ namespace VectorLab.Research
                 var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.3,.3)+way.Left*dice.Range(-.08,.14);
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
-            LayParks(seed);LayPeak(seed);LayErrands(seed);LayStands(seed);LayDays(seed);LayVisitors(seed,people);LayTrips(true);LayBuses(seed);LayServices(seed);LayOuterCars(seed);
+            LayParks(seed);LayPeak(seed);LayErrands(seed);LayStands(seed);LayDays(seed);LayVisitors(seed,people);LayHubs(seed,people);LayTrips(true);LayBuses(seed);LayServices(seed);LayOuterCars(seed);
         }
         private double wetness;
         // Water on the streets, 0 to 1: people drive with more care and slide further.
@@ -390,7 +390,7 @@ namespace VectorLab.Research
             crowd.Clear();foreach(var person in People)crowd.Add(person.Position);
             if(footOut)footPace=(footAt-footLast)*(1/Dt);if(footPace.Length>9)footPace=default;Sight.Gather();Crashes();Helpers();Turners();
             foreach(var person in People)Move(person);MoveLids();if(Now(4))Drivers();
-            GatherCrosswalks();RunErrands();Taxis();Buses();Services();Visitors();StepOuterCars();World.Step();StepPilot();Horns();
+            GatherCrosswalks();RunErrands();Taxis();Buses();Services();Visitors();StepHubs();StepOuterCars();World.Step();StepPilot();Horns();
             foreach(var car in Cars)
             {
                 car.WheelTurn=(float)((car.WheelTurn+(car.Body.Backs||car.On!=null&&car.On.ByRear?-car.Body.Speed:car.Body.Speed)*Dt/.33)%(2*Math.PI));
@@ -463,7 +463,7 @@ namespace VectorLab.Research
         private void Follow()
         {
             var you=You;if(People.Count==0||you.X<SpatialCity.EdgeMinX||you.X>SpatialCity.EdgeMaxX||you.Z<SpatialCity.EdgeMinZ||you.Z>SpatialCity.EdgeMaxZ)return;
-            next=(next+1)%People.Count;var p=People[next];if(p.Tours||p.Cab!=null||p.Crew!=null||p.Hired||p.Watches!=null||p.Doing!=Doing.Walk||p.Slot>=0||p.Friend!=null||p.Act!=Act.None||p.With!=null&&(p.With.Doing==Doing.Down||p.With.Doing==Doing.Rise||p.With.Within||p.With.Haunt!=null||(p.With.Position-you).Length<Seen+70)||(p.Position-you).Length<Seen+70)return;
+            next=(next+1)%People.Count;var p=People[next];if(p.Tours||p.Hub||p.Cab!=null||p.Crew!=null||p.Hired||p.Watches!=null||p.Doing!=Doing.Walk||p.Slot>=0||p.Friend!=null||p.Act!=Act.None||p.With!=null&&(p.With.Doing==Doing.Down||p.With.Doing==Doing.Rise||p.With.Within||p.With.Haunt!=null||(p.With.Position-you).Length<Seen+70)||(p.Position-you).Length<Seen+70)return;
             int near=0;foreach(var q in People)if(!q.Upstairs&&(q.Position-you).SquareLength<(Seen+60)*(Seen+60))near++;
             if(near>=Crowd*(SpatialCity.Downtown(you.X,you.Z)?1.8:1)*Math.Min(1,.03+Abroad*1.7)||Plans(p)!=Aim.None)return;
             for(int tries=0;tries<12;tries++)
@@ -516,7 +516,7 @@ namespace VectorLab.Research
         }
         private void Move(Person p)
         {
-            Heals(p);if(Ordered(p))return;if(p.Trip!=null){if(Buses(p))return;}else if(p.Cab!=null&&Cabs(p))return;if(p.Tours&&p.Doing==Doing.Aboard||Rides(p))return;p.Since+=Dt;if(p.Act==Act.Away){if(p.Upstairs){Indoors(p);return;}p.Velocity=default;Register(p,false);if(World.Time>p.ActUntil)Arrives(p);return;}if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
+            Heals(p);if(Ordered(p))return;if(p.Trip!=null){if(Buses(p))return;}else if(p.Cab!=null&&Cabs(p))return;if((p.Tours||p.Hub)&&p.Doing==Doing.Aboard||Rides(p))return;p.Since+=Dt;if(p.Act==Act.Away){if(p.Upstairs){Indoors(p);return;}p.Velocity=default;Register(p,false);if(World.Time>p.ActUntil)Arrives(p);return;}if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
             if(p.Body!=null&&(p.Doing==Doing.Down||p.Doing==Doing.Rise)&&Tumbles(p))return;
             if(p.Doing==Doing.Down)
             {
@@ -529,11 +529,11 @@ namespace VectorLab.Research
             {
                 p.Lying=Math.Max(0,p.Lying-Dt/FootPlayer.RiseTime);
                 // Off the road by the shortest way, then on as planned.
-                if(p.Lying==0){p.Doing=Doing.Walk;p.Arrived=-1;if(p.Tours){p.On=null;p.Path.Clear();}else p.Path.Insert(0,Off(p));}
+                if(p.Lying==0){p.Doing=Doing.Walk;p.Arrived=-1;if(p.Tours||p.Hub){p.On=null;p.Path.Clear();}else p.Path.Insert(0,Off(p));}
                 Register(p,true);return;
             }
             var before=p.Velocity;if(!p.Within&&Struck(p)){if(p.Act!=Act.None)End(p);if(p.Doing==Doing.Down)Tumble(p,before,p.Blames.SquareLength>0?default:p.Velocity);return;}
-            if(p.Act!=Act.None&&Stays(p))return;if(p.Seat>0)p.Seat=Math.Max(0,p.Seat-Dt/.6);if(p.Tours){Strolls(p);return;}
+            if(p.Act!=Act.None&&Stays(p))return;if(p.Seat>0)p.Seat=Math.Max(0,p.Seat-Dt/.6);if(p.Tours){Strolls(p);return;}if(p.Hub){StepHub(p);return;}
             if((fallen>0||p.Aids!=null)&&Attends(p))return;if(Together(p))return;if(p.Ride==null&&(steps+p.Look)%20==0){Meet(p);if(p.Act!=Act.None)return;}
             Thinks(p);if(p.Path.Count==0)Plan(p);
             if(p.Path.Count==0)return;var goal=p.Path[0];if(goal.Gate&&(goal.P-p.Position).SquareLength<56)Stand(p,ref goal);var to=goal.P-p.Position;double left=to.Length;bool rolls=p.Bike!=null&&p.Bike.On&&p.Hurt==null,swift=rolls||Running(p);

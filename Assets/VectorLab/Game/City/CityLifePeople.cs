@@ -137,7 +137,7 @@ namespace VectorLab.Research
             {
                 Walkers(p,default);Turn(p,p.Facing);
                 if(p.Act==Act.Shop||p.Act==Act.Browse||p.Act==Act.Await||p.Act==Act.View){double t=World.Time/6.1+p.Look*.37;int part=(int)Math.Floor(t);p.GazeWish=((part*3+p.Look)%5-2)*.3;}
-                if(over){End(p);return true;}if(p.Within&&!p.Tours)Elbowroom(p);
+                if(over){End(p);return true;}if(p.Within&&!p.Tours&&!p.Hub)Elbowroom(p);
             }
             Register(p,false);return true;
         }
@@ -148,7 +148,7 @@ namespace VectorLab.Research
             crowd.Query(p.Position,2.6,close);
             foreach(int id in close)
             {
-                var q=People[id];if(q==p||q.Within||q.Tours||q.Cab!=null||q.Bike!=null||q.Runner||p.Bike!=null||p.Runner||q.Ride!=null||q.Friend!=null||q.With!=null||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Mate!=null||q.Path.Count==0||!q.Path[0].Plain||World.Time<q.NextWhim)continue;
+                var q=People[id];if(q==p||q.Within||q.Tours||q.Hub||q.Cab!=null||q.Bike!=null||q.Runner||p.Bike!=null||p.Runner||q.Ride!=null||q.Friend!=null||q.With!=null||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Mate!=null||q.Path.Count==0||!q.Path[0].Plain||World.Time<q.NextWhim)continue;
                 if(TrafficVector.Dot(p.Velocity,q.Velocity)>-.5)continue;p.NextWhim=q.NextWhim=World.Time+whims.Range(10,30);if(whims.Next()>.5)return;
                 if(SpatialCityStation.Beside(p.Position.X,p.Position.Z,2)||AtDoor(p.Position,p.Block)||AtDoor(q.Position,q.Block)||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.95||SpatialCity.Curb(q.Position.X,q.Position.Z,out _,out _)>-.95)return;
                 p.Act=q.Act=Act.Chat;p.Partner=q;q.Partner=p;p.ActUntil=q.ActUntil=World.Time+whims.Range(12,38);Aside(p,q);if(p.Nook==null)p.ActUntil=q.ActUntil=World.Time+whims.Range(4,8);Chats++;return;

@@ -119,7 +119,7 @@ namespace VectorLab.Research
         // Rather than all the way on foot: to a stop near by, and a few stops along the line.
         private bool ToBus(Person p,bool corner)
         {
-            if(BusRuns.Count==0||p.With!=null||p.Tours||p.Within||p.Friend!=null||p.Mate!=null||p.Ride!=null||p.Trip!=null||p.Cab!=null||p.Bike!=null||p.Runner||p.Hurt!=null||p.Load==Load.Box)return false;BusStops.Stop best=null;double least=330;
+            if(BusRuns.Count==0||p.With!=null||p.Tours||p.Hub||p.Within||p.Friend!=null||p.Mate!=null||p.Ride!=null||p.Trip!=null||p.Cab!=null||p.Bike!=null||p.Runner||p.Hurt!=null||p.Load==Load.Box)return false;BusStops.Stop best=null;double least=330;
             foreach(var s in BusStops.All){if(s.Outer||(s.Kerb-p.Position).SquareLength>260*260)continue;int there=0;foreach(var q in held[s.Id])if(q!=null)there++;if(there>=held[s.Id].Length-1)continue;double d=Far_(p,WayTo(s),corner)*rides.Range(.8,1.2);if(d<least){least=d;best=s;}}
             if(best==null)return false;var f=WayTo(best);Ticket(p,best,best.Lines[rides.Index(best.Lines.Count)]);if(Leads(p,f,corner))return true;p.Path.Clear();Drop_(p);return false;
         }

@@ -680,8 +680,15 @@ namespace VectorLab.Research
                 // The middle line goes on past a street from where nobody turns left.
                 if(lanes>2&&l.B.Divided)foreach(double a in new[]{-.12,.12})Line(a,to,to+2*l.B.Stop,.12,yellow);
                 double lane=lanes*wide;int right=l.AlongZ?1:-1;
-                // Nobody stops where the street just bends or runs past one that ends there.
-                bool Halts(SpatialCity.Crossing c,int onwards)=>c.Signalled||c.Zebra((onwards+2)%4)||c.Arms==4||c.Arms==3&&!c.Arm[onwards];
+                // Nobody stops where the street just bends, runs past one that ends there, or is a major road passing an unsignalized side street / alley.
+                bool Halts(SpatialCity.Crossing c,int onwards)
+                {
+                    if(c.Signalled)return true;
+                    var cross=l.AlongZ?c.AlongX:c.AlongZ;
+                    bool majorOverMinor=c.Arm[onwards]&&(lanes>SpatialCity.Lanes(cross)||l.Kind!=SpatialCity.Road.Lane&&cross==SpatialCity.Road.Lane);
+                    if(majorOverMinor)return false;
+                    return c.Zebra((onwards+2)%4)||c.Arms==4||c.Arms==3&&!c.Arm[onwards];
+                }
                 if(Halts(l.B,l.AlongZ?1:0))Stop(l.AlongZ,l.At,to-.1,right,lane);if(Halts(l.A,l.AlongZ?3:2))Stop(l.AlongZ,l.At,from+.1,-right,lane);
                 foreach(bool end in new[]{false,true})
                 {

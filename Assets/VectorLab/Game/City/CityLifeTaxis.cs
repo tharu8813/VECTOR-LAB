@@ -196,7 +196,7 @@ namespace VectorLab.Research
             }
             return false;
         }
-        private static bool Hails_(Person p)=>p.Cab==null&&!p.Tours&&!p.Within&&p.Doing==Doing.Walk&&p.Act==Act.None&&p.Friend==null&&p.With==null&&p.Mate==null&&p.Bike==null&&!p.Runner&&p.Hurt==null&&p.Ride==null&&p.Load==Load.None&&Willing(p);
+        private static bool Hails_(Person p)=>p.Cab==null&&!p.Tours&&!p.Hub&&!p.Within&&p.Doing==Doing.Walk&&p.Act==Act.None&&p.Friend==null&&p.With==null&&p.Mate==null&&p.Bike==null&&!p.Runner&&p.Hurt==null&&p.Ride==null&&p.Load==Load.None&&Willing(p);
         // Along the pavement without a street between.
         private static bool OnFoot_(TrafficVector a,TrafficVector b){for(int i=0;i<=8;i++){var p=TrafficVector.Lerp(a,b,i/8.0);if(SpatialCity.Curb(p.X,p.Z,out _,out _)>-.3)return false;}return true;}
         private List<int> kerbs;

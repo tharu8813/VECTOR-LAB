@@ -103,7 +103,7 @@ namespace VectorLab
                     v.Where(i*1.7,out var at,out _,out double speed);Require(speed<2,"Too fast");Near(field,at.x,at.z);foreach(var c in near)Require(!(c.Max.x>at.x-.2f&&c.Min.x<at.x+.2f&&c.Max.z>at.z-.2f&&c.Min.z<at.z+.2f&&c.Max.y>at.y+.35f&&c.Min.y<at.y+1.7f),F($"A visitor in something at {at}"));
                 }
             }
-            Require(guards>=10&&walking>=25&&SpatialCityScenery.Visitors.Count>150,F($"{SpatialCityScenery.Visitors.Count} visitors, {walking} on their way, {guards} guards"));
+            Require(guards>=10&&walking>=25&&SpatialCityScenery.Visitors.Count>=40,F($"{SpatialCityScenery.Visitors.Count} visitors, {walking} on their way, {guards} guards"));
             Debug.Log(F($"VECTOR LAB LANDMARKS PASS | the throne {up-ground:F1} m up, {SpatialCityScenery.Visitors.Count} visitors, {walking} on their way, {guards} guards, {SpatialCityScenery.Glows.Count} lamps on them"));
         });
         private static readonly System.Collections.Generic.List<StaticBoxContact> near=new System.Collections.Generic.List<StaticBoxContact>();private static readonly int[] close=new int[4096];

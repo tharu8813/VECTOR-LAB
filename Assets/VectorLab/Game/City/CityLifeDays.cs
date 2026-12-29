@@ -106,7 +106,7 @@ namespace VectorLab.Research
                 if(q.Kind!=SpatialCityPlaces.Kind.Shop||q.Room==null||q.Block<0)continue;var aim=AimOf(q.Room.Fit);if(aim==Aim.None||!SideOf(q.Block,Flat(q.At),7,out int side))continue;
                 haunts.Add(new Haunt{Shop=q,Aim=aim,Block=q.Block,Side=side,Door=Flat(q.At),In=Flat(q.At)+Flat(q.Way)*1.75,Along=Flat(q.Way).Left});
             }
-            foreach(var p in People){p.NextAim=World.Time+days.Range(0,70);if(p.Friend!=null||p.With!=null||p.Doing==Doing.Aboard)continue;double t=days.Next();if(t<.085){if(!CityLooks.Suit(p.Look))p.Runner=true;}else if(t<.145)p.Bike=new Bike();}
+            foreach(var p in People){p.NextAim=World.Time+days.Range(0,55);if(p.Friend!=null||p.With!=null||p.Doing==Doing.Aboard)continue;double t=days.Next();if(t<.11){if(!CityLooks.Suit(p.Look))p.Runner=true;}else if(t<.18)p.Bike=new Bike();else if(t<.30)p.Load=days.Next()<.5?Load.Pack:days.Next()<.6?Load.Cup:Load.Bag;}
             LayHomes(seed);Prepare();
         }
         internal Field WayTo(Haunt h)=>h.Way??=Lay(h.Door,h.Block,h.Side);
@@ -156,10 +156,23 @@ namespace VectorLab.Research
 
         private Aim Wish(Person p)
         {
-            if(p.Hurt!=null&&p.Hurt.Limp>.15)return Aim.Doctor;double h=Hour;bool two=p.With!=null,laden=p.Load!=Load.None&&p.Load!=Load.Cup;
-            double total=0;var pick=Aim.None;void May(Aim a,double weight){if(weight<=0)return;if(a==p.Last)weight*=.2;else if(p.Last==Aim.Meal&&a==Aim.Coffee)weight*=2;total+=weight;if(days.Next()*total<weight)pick=a;}
-            if(Pausing(p))May(Aim.Meal,9);May(Aim.Meal,h>=11&&h<14||h>=17&&h<21.5?5:h>=7?2:.4);May(Aim.Coffee,h>=7&&h<22.5?3:0);May(Aim.Pub,Tipsy(p)||p.Bike!=null?0:h>=19||h<2.5?8:h>=17.5||h<3.5?4:0);if(two)return pick;
-            May(Aim.Groceries,laden?0:h>=8?3.5:.5);May(Aim.Shopping,!laden&&h>=9&&h<22?3.2:.3);May(Aim.Doctor,h>=8&&h<20?.9:.1);May(Aim.Bank,h>=9&&h<17?.9:0);if(p.Bike==null){May(Aim.Metro,h>=5?2.6:0);May(Aim.Meet,h>=9?1.8:.3);May(Aim.Bench,wetness>.15?0:h>=7&&h<20?2.6:.6);}
+            if(p.Hurt!=null&&p.Hurt.Limp>.15)return Aim.Doctor;double h=Hour;bool two=p.With!=null,laden=p.Load!=Load.None&&p.Load!=Load.Cup,wet=wetness>.15;
+            double total=0;var pick=Aim.None;void May(Aim a,double weight){if(weight<=0)return;if(a==p.Last)weight*=.2;else if(p.Last==Aim.Meal&&a==Aim.Coffee)weight*=2.4;else if(p.Last==Aim.Shopping&&a==Aim.Coffee)weight*=1.7;total+=weight;if(days.Next()*total<weight)pick=a;}
+            if(Pausing(p))May(Aim.Meal,9);
+            May(Aim.Meal,h>=11.5&&h<14||h>=17.5&&h<21.5?6.2:h>=7?2.2:.5);
+            May(Aim.Coffee,h>=7&&h<10?4.8:h>=12&&h<16?4.2:h>=16&&h<22.5?(wet?4.2:3.2):0);
+            May(Aim.Pub,Tipsy(p)||p.Bike!=null?0:h>=19||h<2.5?8.2:h>=17.5||h<3.5?4.2:0);
+            if(two)return pick;
+            May(Aim.Groceries,laden?0:h>=8&&h<22?(h>=16&&h<20?4.5:3.5):.6);
+            May(Aim.Shopping,!laden&&h>=9.5&&h<22?(h>=13&&h<20?4.2:3.2)*(wet?1.25:1):.3);
+            May(Aim.Doctor,h>=8.5&&h<19.5?1.0:.1);
+            May(Aim.Bank,h>=9&&h<16.5?1.1:0);
+            if(p.Bike==null)
+            {
+                May(Aim.Metro,h>=6.5&&h<9.5||h>=17&&h<20?4.0:h>=5?(wet?3.2:2.6):0);
+                May(Aim.Meet,h>=10&&h<21.5?(wet?1.4:2.5):.3);
+                May(Aim.Bench,wet?0:h>=8&&h<20.5?3.2:.5);
+            }
             return pick;
         }
         private Haunt Pick(Aim aim,TrafficVector from,double reach,Func<Haunt,double> way)
@@ -178,7 +191,7 @@ namespace VectorLab.Research
         {
             if(p.Friend!=null||p.Ride!=null||haunts.Count==0)return false;if(p.Runner&&wetness<.5&&Hour>=5.5&&Hour<23.5&&p.Hurt==null&&Runs(p,corner))return true;
             if(BusRuns.Count>0&&Hour>=5.5&&rides.Next()<.13&&ToBus(p,corner))return true;
-            if(World.Time>=p.NextAim||days.Next()<.65){p.NextAim=World.Time+days.Range(12,40);if(Errand(p,corner))return true;}return Wanders(p,corner);
+            if(World.Time>=p.NextAim||days.Next()<.72){p.NextAim=World.Time+days.Range(10,32);if(Errand(p,corner))return true;}return Wanders(p,corner);
         }
         private bool Errand(Person p,bool corner)
         {
@@ -315,7 +328,7 @@ namespace VectorLab.Research
         private bool ToMeet(Person p,bool corner)
         {
             var aim=Evening&&days.Next()<.6?Aim.Pub:days.Next()<.5?Aim.Meal:Aim.Coffee;var h=Pick(aim,p.Position,220,q=>Far_(p,WayTo(q),corner));if(h==null)return false;var f=WayTo(h);
-            Person mate=null;double least=200;foreach(var q in People){if(q==p||q.Friend!=null||q.With!=null||q.Mate!=null||q.Ride!=null||q.Bike!=null||q.Runner||q.Cab!=null||q.Tours||q.Within||q.Doing!=Doing.Walk||!Easy(q)||q.Hurt!=null||q.Drop>World.Time)continue;double d=(q.Position-h.Door).Length;if(d<least&&Far_(q,f,false)<350){least=d;mate=q;}}
+            Person mate=null;double least=200;foreach(var q in People){if(q==p||q.Friend!=null||q.With!=null||q.Mate!=null||q.Ride!=null||q.Bike!=null||q.Runner||q.Cab!=null||q.Tours||q.Hub||q.Within||q.Doing!=Doing.Walk||!Easy(q)||q.Hurt!=null||q.Drop>World.Time)continue;double d=(q.Position-h.Door).Length;if(d<least&&Far_(q,f,false)<350){least=d;mate=q;}}
             if(mate==null)return false;mate.Path.Clear();foreach(var q in new[]{p,mate}){q.Goes=h;q.Aim=Aim.Meet;if(!Leads(q,f,q==p&&corner))q.Path.Clear();q.Path.Add(new Goal{P=h.Door+h.Along*(q==p?-1.5:-2.5),Do=Act.Await,Facing=(h.Way.At-h.In).Angle,Stay=80});}
             p.Mate=mate;mate.Mate=p;return true;
         }
@@ -371,7 +384,7 @@ namespace VectorLab.Research
         }
 
         // The floor somebody has under the feet at that place, over the pavement.
-        public double Floor(Person p,double x,double z)=>p.Tours?p.InLift?0:Raised(p,x,z):!p.Within?0:.02+(p.Act==Act.Table?p.Depth:Below(p,x,z));
+        public double Floor(Person p,double x,double z)=>p.Tours?p.InLift?0:Raised(p,x,z):p.Hub?p.Depth:!p.Within?0:.02+(p.Act==Act.Table?p.Depth:Below(p,x,z));
         // Somebody goes through that door right now; and the shop somebody is on the way into or out of.
         public bool Passes(SpatialCityVenues.Site site,Vector3 door,double reach)
         {var at=Flat(door);foreach(var p in People)if(p.Haunt!=null&&p.Haunt.Site==site&&(p.Position-at).SquareLength<reach*reach&&p.Act!=Act.Away&&p.Act!=Act.Table&&p.Act!=Act.Lock)return true;return false;}
