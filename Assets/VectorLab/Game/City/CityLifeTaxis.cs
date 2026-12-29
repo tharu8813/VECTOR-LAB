@@ -126,7 +126,7 @@ namespace VectorLab.Research
         // Where they stand to get in behind at that stop, on the pavement; false when something is in the way.
         private bool Waits_(Car car,TrafficVector stop,TrafficVector way,out TrafficVector wait)
         {
-            var s=TownFleet.Seat(car.Model);var door=stop+way*(CarBoarding.Beside.z+s.z+RearSeat)-way.Left*(-CarBoarding.Beside.x-s.x);wait=Pavement(door);return(wait-door).Length<=3&&Stands(wait)&&Unposted(door)&&Unposted(door+way*.75);
+            var s=TownFleet.Seat(car.Model);var door=stop+way*(CarBoarding.Beside.z+s.z+RearSeat)-way.Left*(-CarBoarding.Beside.x-s.x);wait=Pavement(door);return(wait-door).Length<=3&&Stands(wait)&&Unposted(door)&&Unposted(door+way*.75)&&Unposted((door+wait)*.5);
         }
         // No post or box where they step in or out, nor where the door swings.
         private bool Unposted(TrafficVector at){if(solids==null)return true;int n=solids.Select((float)at.X,(float)at.Z,.34f,solid_);for(int k=0;k<n;k++)if(solids.Box(solid_[k]).Max.y>.4f+SpatialCityHill.Rise(at.X,at.Z))return false;return true;}
@@ -180,7 +180,7 @@ namespace VectorLab.Research
             {
                 if(calls.Next()<.35)continue;var way=h.Along;var stop=h.Stop;var s=TownFleet.Seat(car.Model);
                 var door=stop+way*(CarBoarding.Beside.z+s.z+RearSeat)-way.Left*(-CarBoarding.Beside.x-s.x);var wait=Pavement(door);
-                if((wait-door).Length>3||!Stands(wait))continue;var block=SpatialCity.BlockAt(wait.X,wait.Z);if(block==null)continue;
+                if(!Waits_(car,stop,way,out _))continue;var block=SpatialCity.BlockAt(wait.X,wait.Z);if(block==null)continue;
                 Person who=null;double best=26;crowd.Query(wait,26,close);foreach(int id in close){var p=People[id];double d=(p.Position-wait).Length;if(d<best&&d>2&&p.Block==block.Id&&Hails_(p)&&OnFoot_(p.Position,wait)){best=d;who=p;}}
                 if(who==null)continue;int to=-1;bool top=false;
                 if(loop>=0&&above<rank.Length&&Guests<Wanted&&calls.Next()<.4){top=true;to=World.Network.Lanes[loop].Successors[0];}else to=Somewhere(wait,220,900,lane.Id);if(to<0)return false;
