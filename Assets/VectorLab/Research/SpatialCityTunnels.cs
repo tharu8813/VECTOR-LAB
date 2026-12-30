@@ -125,16 +125,55 @@ namespace VectorLab.Research
                     var along = new Vector3((float)dx, 0, (float)dz).normalized;
                     var right = new Vector3(-along.z, 0, along.x);
 
-                    // Raised side walkways & lower light concrete side walls (0 .. hWall).
+                    // Raised side walkways, delineator reflectors, & lower tiled concrete side walls with expansion joints.
+                    bool joint = ((int)Math.Round((s - spec.From) / step)) % 2 == 0;
                     foreach (int side in new[] { -1, 1 })
                     {
                         float c0 = side * ((float)w.Half + .25f), c1 = side * rIn, cOut = side * rOut;
                         var curb = on.On(Part.Curb, See.Middle, (float)mx, (float)mz);
                         curb.Quad(BasePt(s, c0, 0), BasePt(e, c0, 0), BasePt(e, c0, .42), BasePt(s, c0, .42), -right * side);
                         curb.Quad(BasePt(s, c0, .42), BasePt(e, c0, .42), BasePt(e, c1, .42), BasePt(s, c1, .42), Vector3.up);
-                        var wall = on.On(Part.Wall, See.Wide, (float)mx, (float)mz);
+                        // Bright lower ceramic tile wall + dark trim wainscot rail at 2.4m.
+                        var wall = on.On(Part.White, See.Wide, (float)mx, (float)mz);
                         wall.Quad(BasePt(s, c1, .42), BasePt(e, c1, .42), BasePt(e, c1, hWall), BasePt(s, c1, hWall), -right * side);
-                        wall.Quad(BasePt(s, cOut, -1.2), BasePt(s, cOut, hWall), BasePt(e, cOut, hWall), BasePt(e, cOut, -1.2), right * side);
+                        var trim = on.On(Part.Dark, See.Middle, (float)mx, (float)mz);
+                        trim.Quad(BasePt(s, c1 - side * .03f, hWall - .12), BasePt(e, c1 - side * .03f, hWall - .12), BasePt(e, c1 - side * .03f, hWall + .06), BasePt(s, c1 - side * .03f, hWall + .06), -right * side);
+                        // Yellow safety delineator strip along curb edge every 12m.
+                        if (joint)
+                        {
+                            var refl = on.On(Part.LineYellow, See.Middle, (float)mx, (float)mz);
+                            refl.Quad(BasePt(s + 2.4, c0 - side * .02f, .22), BasePt(s + 3.2, c0 - side * .02f, .22), BasePt(s + 3.2, c0 - side * .02f, .36), BasePt(s + 2.4, c0 - side * .02f, .36), -right * side);
+                        }
+                        on.On(Part.Wall, See.Wide, (float)mx, (float)mz).Quad(BasePt(s, cOut, -1.2), BasePt(s, cOut, hWall), BasePt(e, cOut, hWall), BasePt(e, cOut, -1.2), right * side);
+                    }
+
+                    // Jet ventilation fans (제트팬) mounted in pairs under the arch ceiling every 54m.
+                    int segIdx = (int)Math.Round((s - spec.From) / step);
+                    if (segIdx > 3 && segIdx % 9 == 0 && e < spec.To - 18)
+                    {
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            var f0 = BasePt(s + 1.0, side * 2.8, hCrown - 1.25);
+                            var f1 = BasePt(s + 4.4, side * 2.8, hCrown - 1.25);
+                            on.On(Part.Metal, See.Middle, (float)mx, (float)mz).Rod(f0, f1, .52f, .52f, 10);
+                            on.On(Part.Dark, See.Middle, (float)mx, (float)mz).Rod(BasePt(s + .92, side * 2.8, hCrown - 1.25), BasePt(s + 1.05, side * 2.8, hCrown - 1.25), .44f, .44f, 10);
+                            // Suspension brackets to ceiling.
+                            foreach (double fs in new[] { s + 1.8, s + 3.6 })
+                                on.On(Part.Metal, See.Middle, (float)mx, (float)mz).Rod(BasePt(fs, side * 2.8, hCrown - .75), BasePt(fs, side * 2.8, hCrown - .05), .07f, .07f, 6);
+                        }
+                    }
+
+                    // Emergency SOS telephone & fire hydrant cabinets (비상전화/소화전) every 48m along the right wall.
+                    if (segIdx > 2 && segIdx % 8 == 0 && e < spec.To - 14)
+                    {
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            double cw = side * (rIn - .06);
+                            var red = on.On(Part.Red, See.Middle, (float)mx, (float)mz);
+                            red.Quad(BasePt(s + 1.5, cw, .65), BasePt(s + 2.8, cw, .65), BasePt(s + 2.8, cw, 2.05), BasePt(s + 1.5, cw, 2.05), -right * side);
+                            var glow = on.On(Part.Lamp, See.Middle, (float)mx, (float)mz);
+                            glow.Quad(BasePt(s + 1.7, cw - side * .02, 2.10), BasePt(s + 2.6, cw - side * .02, 2.10), BasePt(s + 2.6, cw - side * .02, 2.32), BasePt(s + 1.7, cw - side * .02, 2.32), -right * side);
+                        }
                     }
 
                     // Semicircular arch liner (inner dark concrete + outer shell).
@@ -219,17 +258,42 @@ namespace VectorLab.Research
                         if ((dir > 0) == (side > 0)) portal.Quad(a0, a1, b1, b0, faceN);
                         else portal.Quad(a0, b0, b1, a1, faceN);
                     }
-                    // Blue Korean highway tunnel name sign mounted above the portal crown.
+                    // Stone masonry wing walls (Part.Ashlar) anchoring the concrete arch portal into the mountainside.
+                    var stone = on.On(Part.Ashlar, See.Wide, (float)px, (float)pz);
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        double aIn = side * (rOut + .35), aOut = side * (rOut + 7.5);
+                        var p0 = BasePt(ps, aIn, -.5); var p1 = BasePt(ps + dir * 2.5, aOut, -.5);
+                        var p2 = BasePt(ps + dir * 2.5, aOut, 3.2); var p3 = BasePt(ps, aIn, 5.2);
+                        if ((dir > 0) == (side > 0)) stone.Quad(p0, p1, p2, p3, faceN);
+                        else stone.Quad(p0, p3, p2, p1, faceN);
+                    }
+                    // Overhead lane-control signal heads (LCS) mounted at the portal arch lintel.
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        double lx = side * (w.Lane * .5);
+                        var box = on.On(Part.SignalBox, See.Middle, (float)px, (float)pz);
+                        var b00 = BasePt(ps + dir * .18, lx - .42, hCrown - .95); var b01 = BasePt(ps + dir * .18, lx + .42, hCrown - .95);
+                        var b11 = BasePt(ps + dir * .18, lx + .42, hCrown - .22); var b10 = BasePt(ps + dir * .18, lx - .42, hCrown - .22);
+                        if (dir > 0) box.Quad(b00, b01, b11, b10, faceN); else box.Quad(b00, b10, b11, b01, faceN);
+                        var sig = on.On(Part.Lamp, See.Middle, (float)px, (float)pz);
+                        var l00 = BasePt(ps + dir * .22, lx - .22, hCrown - .78); var l01 = BasePt(ps + dir * .22, lx + .22, hCrown - .78);
+                        var l11 = BasePt(ps + dir * .22, lx + .22, hCrown - .38); var l10 = BasePt(ps + dir * .22, lx - .22, hCrown - .38);
+                        if (dir > 0) sig.Quad(l00, l01, l11, l10, faceN); else sig.Quad(l00, l10, l11, l01, faceN);
+                    }
+                    // Blue Korean highway tunnel name sign with white border and twin steel support struts above the portal crown.
                     double signS = ps + dir * .35;
                     var signBack = on.On(Part.White, See.Wide, (float)px, (float)pz);
                     var signBlue = on.On(Part.Blue, See.Wide, (float)px, (float)pz);
-                    float sw = 3.1f, sh0 = hCrown + .9f, sh1 = hCrown + 2.35f;
+                    float sw = 3.2f, sh0 = hCrown + 1.0f, sh1 = hCrown + 2.45f;
                     var s00 = BasePt(signS, -sw, sh0); var s01 = BasePt(signS, sw, sh0);
                     var s11 = BasePt(signS, sw, sh1); var s10 = BasePt(signS, -sw, sh1);
-                    if (dir > 0) { signBlue.Quad(s00, s01, s11, s10, faceN); signBack.Quad(BasePt(signS - dir * .12, -sw - .12, sh0 - .12), BasePt(signS - dir * .12, -sw - .12, sh1 + .12), BasePt(signS - dir * .12, sw + .12, sh1 + .12), BasePt(signS - dir * .12, sw + .12, sh0 - .12), -faceN); }
-                    else { signBlue.Quad(s00, s10, s11, s01, faceN); signBack.Quad(BasePt(signS - dir * .12, -sw - .12, sh0 - .12), BasePt(signS - dir * .12, sw + .12, sh0 - .12), BasePt(signS - dir * .12, sw + .12, sh1 + .12), BasePt(signS - dir * .12, -sw - .12, sh1 + .12), -faceN); }
+                    if (dir > 0) { signBlue.Quad(s00, s01, s11, s10, faceN); signBack.Quad(BasePt(signS - dir * .08, -sw - .16, sh0 - .16), BasePt(signS - dir * .08, sw + .16, sh0 - .16), BasePt(signS - dir * .08, sw + .16, sh1 + .16), BasePt(signS - dir * .08, -sw - .16, sh1 + .16), faceN); }
+                    else { signBlue.Quad(s00, s10, s11, s01, faceN); signBack.Quad(BasePt(signS - dir * .08, -sw - .16, sh0 - .16), BasePt(signS - dir * .08, -sw - .16, sh1 + .16), BasePt(signS - dir * .08, sw + .16, sh1 + .16), BasePt(signS - dir * .08, sw + .16, sh0 - .16), faceN); }
+                    foreach (float sx in new[] { -1.8f, 1.8f })
+                        on.On(Part.Metal, See.Middle, (float)px, (float)pz).Rod(BasePt(signS - dir * .12, sx, hCrown + .1f), BasePt(signS - dir * .12, sx, sh0), .09f, .09f, 6);
 
-                    // Yellow-and-black diagonal warning chevron barriers flanking both approach sides (16 m approach).
+                    // Bold yellow-and-black diagonal warning chevron barriers & portal edge markers flanking both approach sides.
                     for (int seg = 0; seg < 8; seg++)
                     {
                         double b0 = ps + dir * (seg * 2.0), b1 = ps + dir * ((seg + 1) * 2.0);
@@ -237,9 +301,9 @@ namespace VectorLab.Research
                         var m = on.On(stripe, See.Middle, (float)px, (float)pz);
                         foreach (int side in new[] { -1, 1 })
                         {
-                            double w0 = side * (rIn + .15 + seg * .25), w1 = side * (rIn + .15 + (seg + 1) * .25);
-                            m.Quad(BasePt(b0, w0, 0), BasePt(b1, w1, 0), BasePt(b1, w1, 1.35), BasePt(b0, w0, 1.35), new Vector3((float)-dz * side, 0, (float)dx * side));
-                            m.Quad(BasePt(b0, w0, 1.35), BasePt(b1, w1, 1.35), BasePt(b1, w1 + side * .45, 1.35), BasePt(b0, w0 + side * .45, 1.35), Vector3.up);
+                            double w0 = side * (rIn - .05 + seg * .22), w1 = side * (rIn - .05 + (seg + 1) * .22);
+                            m.Quad(BasePt(b0, w0, 0), BasePt(b1, w1, 0), BasePt(b1, w1, 1.55), BasePt(b0, w0, 1.55), new Vector3((float)-dz * side, 0, (float)dx * side));
+                            m.Quad(BasePt(b0, w0, 1.55), BasePt(b1, w1, 1.55), BasePt(b1, w1 + side * .45, 1.55), BasePt(b0, w0 + side * .45, 1.55), Vector3.up);
                         }
                     }
                 }
@@ -456,7 +520,7 @@ namespace VectorLab.Research
                         }
                     }
 
-                    // Sunken white tiled retaining walls rising from sunken asphalt up to street parapet level!
+                    // Sunken white tiled retaining walls rising from sunken asphalt up to street parapet level + steel/glass safety railing!
                     foreach (int side in new[] { -1, 1 })
                     {
                         double wIn = side * (half + .02), wOut = side * (half + .58);
@@ -465,8 +529,34 @@ namespace VectorLab.Research
                         var wall = on(Part.White, mx, mz);
                         if ((side > 0) == l.AlongZ) wall.Quad(Pt(wIn, s, y0 - .2f), Pt(wIn, e, y1 - .2f), Pt(wIn, e, topWall), Pt(wIn, s, topWall), nIn);
                         else wall.Quad(Pt(wIn, s, y0 - .2f), Pt(wIn, s, topWall), Pt(wIn, e, topWall), Pt(wIn, e, y1 - .2f), nIn);
-                        // Concrete parapet cap along street edge.
+                        // Reflective yellow lower safety strip along the sunken wall.
+                        var strip = on(Part.LineYellow, mx, mz);
+                        if ((side > 0) == l.AlongZ) strip.Quad(Pt(wIn - side * .015, s, y0 + .32f), Pt(wIn - side * .015, e, y1 + .32f), Pt(wIn - side * .015, e, y1 + .46f), Pt(wIn - side * .015, s, y0 + .46f), nIn);
+                        else strip.Quad(Pt(wIn - side * .015, s, y0 + .32f), Pt(wIn - side * .015, s, y0 + .46f), Pt(wIn - side * .015, e, y1 + .46f), Pt(wIn - side * .015, e, y1 + .32f), nIn);
+                        // Concrete parapet cap along street edge + sleek steel/glass pedestrian safety rail on top of the parapet.
                         BoxT(Part.Curb, wIn, wOut, Base, topWall, s, e, true);
+                        double railAc = side * (half + .30);
+                        BoxT(Part.Metal, railAc - .04, railAc + .04, topWall + .52f, topWall + .58f, s, e, true);
+                        BoxT(Part.ShopGlass, railAc - .015, railAc + .015, topWall, topWall + .52f, s + .08, e - .08, false);
+                        BoxT(Part.Metal, railAc - .04, railAc + .04, topWall, topWall + .56f, s, s + .08, true);
+                    }
+                }
+
+                // Stormwater drainage trench grates across the bottom of both ramps (at BoreFrom and BoreTo).
+                foreach (float drainS in new[] { b0 - .8f, b1 + .8f })
+                {
+                    BoxT(Part.Dark, -half + .1, half - .1, floorY, floorY + .035f, drainS - .28, drainS + .28, true);
+                    for (double ac = -half + .5; ac < half - .4; ac += .9)
+                        BoxT(Part.Metal, ac - .05, ac + .05, floorY + .03f, floorY + .042f, drainS - .26, drainS + .26, true);
+                }
+
+                // Emergency red fire-hydrant / SOS cabinets inside the sunken underpass bore.
+                for (double fs = b0 + 10; fs <= b1 - 10; fs += 22)
+                {
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        BoxT(Part.Red, side * (half - .04), side * (half + .02), floorY + .6f, floorY + 1.95f, fs - .55, fs + .55, true);
+                        BoxT(Part.Lamp, side * (half - .05), side * (half + .01), floorY + 2.0f, floorY + 2.22f, fs - .42, fs + .42, true);
                     }
                 }
 
@@ -476,18 +566,28 @@ namespace VectorLab.Research
                     BoxT(Part.White, -.18, .18, floorY + .85f, ceilY, s - .45, s + .45, true);
                 BoxT(Part.Curb, -.20, .20, ceilY - .38f, ceilY, b0, b1, true);
 
-                // 3. Flush ground-level underground tunnel roof deck (y = ceilY .. Base) + street-level planted park island!
+                // 3. Flush ground-level underground tunnel roof deck (y = ceilY .. Base) + urban pocket park with walkway, benches & planters!
                 BoxT(Part.Dark, -(half + .05), half + .05, ceilY - .06f, ceilY + .06f, b0, b1, true);
                 BoxT(Part.Curb, -(half + .58), half + .58, ceilY + .06f, Base + .06f, b0, b1, true);
                 BoxT(Part.Grass, -(half - .4), half - .4, Base + .06f, Base + .08f, b0 + .8, b1 - .8, true);
-                // Street-level green shrubs/planters on the flush park deck above the underground tunnel.
-                for (double s = b0 + 4; s <= b1 - 4; s += 6.5)
+                // Central granite stone pedestrian promenade & wooden benches on the flush park deck above the tunnel.
+                BoxT(Part.Plaza, -1.6, 1.6, Base + .075f, Base + .10f, b0 + 1.2, b1 - 1.2, true);
+                BoxT(Part.Ashlar, -(half - .2), half - .2, Base + .06f, Base + .34f, b0 + .5, b0 + .85, true);
+                BoxT(Part.Ashlar, -(half - .2), half - .2, Base + .06f, Base + .34f, b1 - .85, b1 - .5, true);
+                for (double s = b0 + 5; s <= b1 - 5; s += 9.5)
                 {
                     foreach (int side in new[] { -1, 1 })
                     {
-                        double ac = side * (half * .45);
-                        float x = (float)(l.AlongZ ? l.At + ac : s), z = (float)(l.AlongZ ? s : l.At + ac);
-                        on(Part.Leaves, x, z).Box(x - 1.35f, x + 1.35f, Base + .18f, Base + 1.45f, z - 1.35f, z + 1.35f, true);
+                        // Layered bush/shrub planters with granite borders.
+                        double ac = side * (half * .54);
+                        BoxT(Part.Ashlar, ac - 1.5, ac + 1.5, Base + .08f, Base + .45f, s - 1.5, s + 1.5, true);
+                        BoxT(Part.Leaves, ac - 1.3, ac + 1.3, Base + .42f, Base + 1.55f, s - 1.3, s + 1.3, true);
+                        // Wooden park bench facing the central stone promenade.
+                        double bc = side * 2.25;
+                        BoxT(Part.Wood, bc - .25, bc + .25, Base + .42f, Base + .50f, s - .85, s + .85, true);
+                        BoxT(Part.Wood, bc + side * .20, bc + side * .28, Base + .50f, Base + .88f, s - .85, s + .85, true);
+                        foreach (double leg in new[] { s - .65, s + .65 })
+                            BoxT(Part.Metal, bc - .22, bc + .22, Base + .08f, Base + .42f, leg - .04, leg + .04, true);
                     }
                 }
 
@@ -499,7 +599,7 @@ namespace VectorLab.Research
                     BoxT(Part.Lamp, c + .95, c + 1.2, ceilY - .12f, ceilY - .05f, b0 + 1.2, b1 - 1.2, true);
                 }
 
-                // 5. Yellow/black portal hazard stripes across both underground entrance lintels (at street level!).
+                // 5. Yellow/black portal hazard stripes + steel height-limit clearance gantry across both underground entrance lintels!
                 foreach (float e in new[] { b0, b1 })
                 {
                     int stripes = (int)(half * 2 / 1.4);
@@ -509,6 +609,9 @@ namespace VectorLab.Research
                         Part stripe = k % 2 == 0 ? Part.LineYellow : Part.Dark;
                         BoxT(stripe, a0, a1, ceilY - .06f, Base + .32f, e - .14, e + .14, true);
                     }
+                    // Red circular height-limit warning plate mounted in the center of the portal lintel.
+                    BoxT(Part.White, -.55, .55, ceilY - .02f, Base + .28f, e - .18, e + .18, true);
+                    BoxT(Part.Red, -.40, .40, ceilY + .04f, Base + .22f, e - .20, e + .20, true);
                 }
             }
         }

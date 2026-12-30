@@ -127,10 +127,32 @@ namespace VectorLab.Research
                             on(Part.Metal, mx, mz).Rod(Pt(ac0, edge, deckY + railH), Pt(ac0, edge, y0), .045f, .045f, 6);
                     }
                 }
-                // Warm under-deck lighting strips illuminating the road below at night.
+                // Warm under-deck lighting strips & blue Korean highway/pedestrian fascia boards on both sides of the bridge.
                 BoxO(Part.Lamp, -(half - 1), half - 1, deckY - deckThick - .04f, deckY - deckThick, mid - .15, mid + .15, true);
+                foreach (int e in new[] { -1, 1 })
+                {
+                    double edge = mid + e * (halfW + .10);
+                    // Blue Korean overpass sign plaque mounted cleanly at mid-span.
+                    BoxO(Part.White, -2.6, 2.6, deckY - deckThick - .06f, deckY + .24f, edge - .03, edge + .03, true);
+                    BoxO(Part.Blue, -2.45, 2.45, deckY - deckThick + .02f, deckY + .16f, edge - .05, edge + .05, true);
+                    // Hanging bridge-railing flower/greenery planter boxes (서울시 육교 화분 걸이) along the span.
+                    for (double ac = -half + 2.5; ac <= half - 2.5; ac += 5.5)
+                    {
+                        BoxO(Part.Wood, ac - .75, ac + .75, deckY + .55f, deckY + .86f, edge - .12, edge + .18, true);
+                        BoxO(Part.Leaves, ac - .68, ac + .68, deckY + .84f, deckY + 1.12f, edge - .10, edge + .16, true);
+                    }
+                }
+                // Sleek translucent rain canopy (Part.ShopGlass) supported by white steel ribs over the bridge deck.
+                const float canopyY = deckY + 2.55f;
+                BoxO(Part.ShopGlass, -(half + 1.2), half + 1.2, canopyY, canopyY + .05f, mid - halfW - .15, mid + halfW + .15, false);
+                for (double ac = -half; ac <= half; ac += 4.2)
+                {
+                    BoxO(Part.White, ac - .05, ac + .05, canopyY - .06f, canopyY + .06f, mid - halfW - .15, mid + halfW + .15, true);
+                    foreach (int e in new[] { -1, 1 })
+                        on(Part.White, mx, mz).Rod(Pt(ac, mid + e * halfW, deckY + railH), Pt(ac, mid + e * halfW, canopyY), .055f, .055f, 6);
+                }
 
-                // 2. Sidewalk support columns & parallel 24-step staircases on both sides.
+                // 2. Sidewalk support columns, sleek glass elevator towers (승강기), & parallel 24-step staircases on both sides.
                 const int steps = 24;
                 const float stairLen = 11.2f;
                 foreach (int side in new[] { -1, 1 })
@@ -138,6 +160,19 @@ namespace VectorLab.Research
                     double colAc = side * (half + 1.45);
                     on(Part.White, mx, mz).Rod(Pt(colAc, mid - 1.1, Base - .2f), Pt(colAc, mid - 1.1, deckY - deckThick), .32f, .28f, 10);
                     on(Part.White, mx, mz).Rod(Pt(colAc, mid + 1.1, Base - .2f), Pt(colAc, mid + 1.1, deckY - deckThick), .32f, .28f, 10);
+
+                    // Modern Seoul glass pedestrian elevator shaft (보도육교 엘리베이터) on the opposite side of the landing.
+                    double elAl0 = mid - halfW - 2.3, elAl1 = mid - halfW - .15;
+                    double elAc0 = side * (half + .65), elAc1 = side * (half + 2.35);
+                    if (elAc0 > elAc1) (elAc0, elAc1) = (elAc1, elAc0);
+                    BoxO(Part.Metal, elAc0, elAc1, Base, Base + .15f, elAl0, elAl1, true);
+                    BoxO(Part.White, elAc0, elAc1, deckY + 2.4f, deckY + 2.75f, elAl0 - .08, elAl1 + .08, true);
+                    BoxO(Part.ShopGlass, elAc0 + .08, elAc1 - .08, Base + .15f, deckY + 2.4f, elAl0 + .08, elAl1 - .08, false);
+                    BoxO(Part.Lamp, elAc0 + .35, elAc1 - .35, deckY + 2.25f, deckY + 2.38f, elAl0 + .35, elAl1 - .35, true);
+                    // 4 vertical white corner mullions of the glass elevator tower.
+                    foreach (double ea in new[] { elAc0, elAc1 })
+                        foreach (double eb in new[] { elAl0, elAl1 })
+                            BoxO(Part.White, ea - .07, ea + .07, Base, deckY + 2.45f, eb - .07, eb + .07, true);
 
                     // Staircase runs parallel to the road along the sidewalk from landing (mid + halfW) down to street level.
                     double s0 = mid + halfW;
@@ -149,7 +184,12 @@ namespace VectorLab.Research
                         double al0 = s0 + k * stepRun, al1 = al0 + stepRun + .03;
                         float top = deckY - k * stepRise;
                         BoxO(Part.Curb, stAc0, stAc1, top - stepRise - .16f, top, al0, al1, true);
+                        // Non-slip yellow stair nosing strip on first, middle, and last steps.
+                        if (k == 0 || k == steps - 1 || k == steps / 2)
+                            BoxO(Part.LineYellow, stAc0 + .05, stAc1 - .05, top, top + .018f, al1 - .08, al1, true);
                     }
+                    // Yellow tactile braille paving block (점자블록) at the base of the stairs.
+                    BoxO(Part.LineYellow, stAc0 + .08, stAc1 - .08, Base, Base + .022f, s0 + stairLen + .15, s0 + stairLen + .75, true);
                     // Sloped steel handrails along both sides of the staircase.
                     foreach (double hAc in new[] { stAc0 + .05, stAc1 - .05 })
                     {
