@@ -364,10 +364,11 @@ namespace VectorLab.Research
             fuelShown=Mathf.MoveTowards(fuelShown,on,Time.unscaledDeltaTime*4);if(Application.isBatchMode)return;
             if(fuelVoice==null)
             {
-                if(on<=0)return;fuelVoice=gameObject.AddComponent<AudioSource>();fuelVoice.playOnAwake=false;fuelVoice.loop=true;fuelVoice.spatialBlend=0;
+                if(on<=0)return;var g=new GameObject("FuelPump");g.transform.SetParent(transform,false);fuelVoice=g.AddComponent<AudioSource>();fuelVoice.playOnAwake=false;fuelVoice.loop=true;fuelVoice.spatialBlend=.88f;fuelVoice.dopplerLevel=0;fuelVoice.minDistance=1.5f;fuelVoice.maxDistance=18f;fuelVoice.rolloffMode=AudioRolloffMode.Logarithmic;
                 var data=FootSound.Pump();fuelVoice.clip=AudioClip.Create("Pump",data.Length,1,FootSound.Rate,false);fuelVoice.clip.SetData(data,0);
             }
-            fuelVoice.volume=soundMuted||!running?0:.30f*fuelShown;if(fuelShown>0&&!fuelVoice.isPlaying)fuelVoice.Play();else if(fuelShown<=0&&fuelVoice.isPlaying)fuelVoice.Stop();
+            if(fuelVoice!=null&&fuelRoot!=null)fuelVoice.transform.position=fuelRoot.transform.position+Vector3.up*1.1f;
+            fuelVoice.volume=soundMuted||!running?0:.34f*fuelShown;if(fuelShown>0&&!fuelVoice.isPlaying)fuelVoice.Play();else if(fuelShown<=0&&fuelVoice.isPlaying)fuelVoice.Stop();
         }
         private void ReleaseFuel()
         {

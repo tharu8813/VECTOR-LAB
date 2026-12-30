@@ -116,6 +116,7 @@ namespace VectorLab.Research
                 drivingAudio.Update(true,state,heard,pendingShift,dt,controls,powertrain.Lever,spatialParkingBrake);
             }
             else drivingAudio?.Stop();
+            UpdateCityAudio(dt);
             Caption(heard,dt);ForgetSounds();
         }
         private readonly CarChimes chimes=new CarChimes();

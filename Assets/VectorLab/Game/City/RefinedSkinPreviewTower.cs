@@ -37,9 +37,10 @@ namespace VectorLab.Research
                 const int rate=22050;var data=new float[rate*2];var dice=new System.Random(7);double low=0;for(int i=0;i<data.Length;i++){double t=i/(double)rate;low+=(dice.NextDouble()*2-1-low)*.03;data[i]=(float)(.16*Math.Sin(2*Math.PI*62*t)+.07*Math.Sin(2*Math.PI*124*t)+.03*Math.Sin(2*Math.PI*310*t)+low*.5);}
                 // Its end runs into its beginning.
                 for(int i=0;i<2000;i++){float k=i/2000f;data[data.Length-2000+i]=data[data.Length-2000+i]*(1-k)+data[i]*k;}
-                var clip=AudioClip.Create("Lift",data.Length-2000,1,rate,false);var cut=new float[data.Length-2000];Array.Copy(data,2000,cut,0,cut.Length);clip.SetData(cut,0);liftHum=gameObject.AddComponent<AudioSource>();liftHum.clip=clip;liftHum.loop=true;liftHum.playOnAwake=false;liftHum.spatialBlend=0;
+                var clip=AudioClip.Create("Lift",data.Length-2000,1,rate,false);var cut=new float[data.Length-2000];Array.Copy(data,2000,cut,0,cut.Length);clip.SetData(cut,0);var g=new GameObject("TowerLiftHum");g.transform.SetParent(transform,false);liftHum=g.AddComponent<AudioSource>();liftHum.clip=clip;liftHum.loop=true;liftHum.playOnAwake=false;liftHum.spatialBlend=.72f;liftHum.dopplerLevel=0;liftHum.minDistance=2.5f;liftHum.maxDistance=22f;liftHum.rolloffMode=AudioRolloffMode.Logarithmic;
             }
-            liftHum.volume=.05f+.14f*share;liftHum.pitch=.75f+.4f*share;if(!liftHum.isPlaying)liftHum.Play();
+            liftHum.transform.position=SpatialCityTower.At(0,0,SpatialCityTower.Low+(float)SpatialCityTower.Lift.Rise+2.6f);
+            liftHum.volume=.05f+.16f*share;liftHum.pitch=.75f+.4f*share;if(!liftHum.isPlaying)liftHum.Play();
         }
         private void ReleaseTower(){scope=null;footCamera.Scope=null;towerText=null;HumLift(0);}
         // How high the lift was when the player was last drawn in it; body, feet and view go exactly as far as it went since.
