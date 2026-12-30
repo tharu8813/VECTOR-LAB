@@ -100,6 +100,8 @@ namespace VectorLab.Game.Traffic
                 if(!Room(world.Network.Lanes[id],Car.LaneDistance-2,Car.LaneDistance+16,0,true))continue;
                 BeginChange(world.Network.Lanes[id],side);changeLength=Math.Min(changeLength,9);Passes++;return;
             }
+            // Never swerve across the centerline into oncoming traffic inside or right beside an intersection.
+            if(lane.IsConnector||Remaining<28||Car.LaneDistance<22)return;
             if(!measured)MeasurePath();double half=Car.Width*.5,to=0,left=double.NegativeInfinity,right=double.PositiveInfinity,rear=double.PositiveInfinity;
             // All that stand there one behind the other.
             for(double reach=14+Car.Length*.5+other.Room;;)

@@ -284,7 +284,7 @@ namespace VectorLab.Research
         {
             foreach(var w in OuterLand.Ways)
             {
-                double begin=w.A.Gate>=0?SpatialCity.Half(SpatialCity.Road.Ring)-1:0,h=w.Half;var cuts=Cuts_(w,begin,w.Length);
+                double begin=w.A.Gate>=0?Math.Max(0,SpatialCity.Half(SpatialCity.Road.Ring)-4):0,h=w.Half;var cuts=Cuts_(w,begin,w.Length);
                 for(int k=0;k+1<cuts.Count;k++)
                 {
                     double s=cuts[k],e=cuts[k+1];var m=OuterAt(w,(s+e)*.5,0,0);var road=on.On(Part.Road,See.Wide,m.x,m.z);
@@ -314,14 +314,38 @@ namespace VectorLab.Research
                     var r=on.On(Part.Metal,See.Near,m.x,m.z);r.Rod(a+Vector3.up*.62f,b+Vector3.up*.62f,.09f,.09f,5,false);r.Rod(a+Vector3.up*.4f,b+Vector3.up*.4f,.06f,.06f,5,false);r.Rod(a-Vector3.up*.2f,a+Vector3.up*.7f,.06f,.06f,5,false);var half=(a+b)*.5f;r.Rod(half-Vector3.up*.2f,half+Vector3.up*.7f,.06f,.06f,5,false);
                 });
             }
-            // Round corners where roads meet.
+            // Round corners, center patches, and smooth width tapers where outer roads meet (prevents any asphalt gaps on airport/country roads).
             foreach(var n in OuterLand.Nodes)
             {
                 var arms=new List<(double Dx,double Dz,double Half)>();foreach(var w in OuterLand.Ways){if(w.A==n)arms.Add((w.Points[0].Dx,w.Points[0].Dz,w.Half));if(w.B==n){var p=w.Points[w.Points.Length-1];arms.Add((-p.Dx,-p.Dz,w.Half));}}
+                double maxHalf=0;foreach(var a in arms)maxHalf=Math.Max(maxHalf,a.Half);
+                if(n.Gate<0&&arms.Count>=2&&maxHalf>0)
+                {
+                    float cx=(float)n.X,cz=(float)n.Z,cy=(float)n.Y+Asphalt,mh=(float)maxHalf+1.2f;
+                    var patch=on.On(Part.Road,See.Wide,cx,cz);
+                    patch.Quad(new Vector3(cx-mh,cy,cz-mh),new Vector3(cx-mh,cy,cz+mh),new Vector3(cx+mh,cy,cz+mh),new Vector3(cx+mh,cy,cz-mh),Vector3.up);
+                }
                 double r=12;if(n.Gate>=0){r=OuterLand.Mouth;arms.Add((0,1,SpatialCity.Half(SpatialCity.Road.Ring)));arms.Add((0,-1,SpatialCity.Half(SpatialCity.Road.Ring)));}
                 for(int i=0;i<arms.Count;i++)for(int k=i+1;k<arms.Count;k++)
                 {
-                    var a=arms[i];var b=arms[k];if(Math.Abs(a.Dx*b.Dx+a.Dz*b.Dz)>.1)continue;double cx=n.X+a.Dx*b.Half+b.Dx*a.Half,cz=n.Z+a.Dz*b.Half+b.Dz*a.Half,mx=cx+(a.Dx+b.Dx)*r,mz=cz+(a.Dz+b.Dz)*r;
+                    var a=arms[i];var b=arms[k];
+                    double dot=a.Dx*b.Dx+a.Dz*b.Dz;
+                    // Smooth asphalt taper where two collinear roads of different widths meet (e.g. 3-lane Bridge into 2-lane Airport road).
+                    if(dot<-.95&&Math.Abs(a.Half-b.Half)>.5)
+                    {
+                        var narrow=a.Half<b.Half?a:b;double big=Math.Max(a.Half,b.Half),small=narrow.Half,taper=28;
+                        double lx=-narrow.Dz,lz=narrow.Dx;float ny=(float)n.Y+Asphalt;
+                        var tp=on.On(Part.Road,See.Wide,(float)n.X,(float)n.Z);
+                        foreach(int q in new[]{-1,1})
+                        {
+                            var p0=new Vector3((float)(n.X+lx*q*small),ny,(float)(n.Z+lz*q*small));
+                            var p1=new Vector3((float)(n.X+lx*q*big),ny,(float)(n.Z+lz*q*big));
+                            var p2=new Vector3((float)(n.X+narrow.Dx*taper+lx*q*small),ny,(float)(n.Z+narrow.Dz*taper+lz*q*small));
+                            tp.Quad(p0,p1,p2,p0,Vector3.up);
+                        }
+                        continue;
+                    }
+                    if(Math.Abs(dot)>.1)continue;double cx=n.X+a.Dx*b.Half+b.Dx*a.Half,cz=n.Z+a.Dz*b.Half+b.Dz*a.Half,mx=cx+(a.Dx+b.Dx)*r,mz=cz+(a.Dz+b.Dz)*r;
                     Vector3 C(int q){double t=Math.PI*.5*q/8;return new Vector3((float)(mx-r*(a.Dx*Math.Cos(t)+b.Dx*Math.Sin(t))),(float)n.Y+Asphalt,(float)(mz-r*(a.Dz*Math.Cos(t)+b.Dz*Math.Sin(t))));}
                     var corner=new Vector3((float)cx,(float)n.Y+Asphalt,(float)cz);for(int q=0;q<8;q++)on.On(Part.Road,See.Wide,(float)cx,(float)cz).Quad(corner,C(q),(C(q)+C(q+1))*.5f,C(q+1),Vector3.up);
                 }

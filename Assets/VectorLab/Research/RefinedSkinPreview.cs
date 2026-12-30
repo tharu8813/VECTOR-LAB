@@ -2052,7 +2052,7 @@ namespace VectorLab.Research
         }
         // As many real cars around the player as this computer can work out beside everything else.
         private static int TownBodies=>Mathf.Clamp(SystemInfo.processorCount/2-3,1,6);
-        private float HeadlightGlow=>!HeadlightsOn?0:.95f*(controls.Shining==CarControls.Beam.High?1.45f:1);
+        private float HeadlightGlow=>!HeadlightsOn?0:1.45f*(controls.Shining==CarControls.Beam.High?1.5f:1);
         private void SetHeadlights(bool on)
         {
             if(DaytimeRenderer==null)return;
@@ -2168,12 +2168,15 @@ namespace VectorLab.Research
                 // In at once, out again gently when the wall is past.
                 cameraFree=free<cameraFree||cameraFree<=0?free:Mathf.Min(free,cameraFree+Mathf.Min(Time.unscaledDeltaTime,.05f)*1.5f);free=cameraFree;
                 // What it looks at comes nearer by the same measure, so the car keeps its place in the picture.
-                if(free<1){free=Mathf.Max(.12f,free);view=new RefinedDrivingHandling.CameraPose(head+(view.Position-head)*free,head+(view.Look-head)*free,view.Fov);}
+                // Keep camera outside the opaque car body shell (>= 0.32) so orbiting backward never clips inside the cabin and flashes black.
+                if(free<1){free=Mathf.Max(.32f,free);view=new RefinedDrivingHandling.CameraPose(head+(view.Position-head)*free,head+(view.Look-head)*free,view.Fov);}
             }
+            var prevForward=drivingCamera.transform.forward;
             var eye=transform.TransformPoint(view.Position);var aim=transform.TransformPoint(view.Look);
             drivingCamera.transform.position=eye;
             if((aim-eye).sqrMagnitude>1e-6f)drivingCamera.transform.LookAt(aim);
             var shake=ShakeNow(true);drivingCamera.transform.position+=drivingCamera.transform.rotation*shake.Shift;drivingCamera.transform.rotation*=Quaternion.Euler(shake.Turn);BlendView();
+            if(Vector3.Dot(prevForward,drivingCamera.transform.forward)<.85f)GraphicsRenderer?.ResetHistory(drivingCamera);
         }
         private CameraShake.Pose ShakeNow(bool behind)
         {

@@ -21,6 +21,8 @@ namespace VectorLab.Research
         bool Walks { set; }
         // What paint and glass mirror follows this place, in the world.
         void Surround(Vector3 at,float dt);
+        // Clears temporal history (TAA/DLSS/SSR/SSGI) on sharp camera cuts/turns such as looking backward.
+        void ResetHistory(Camera camera);
         // Whether this computer can trace reflections.
         bool RayTracing { get; }
         // Whether the graphics card has DLSS, and which kind of it to use from the next Apply on.

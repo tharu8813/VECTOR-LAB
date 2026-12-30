@@ -135,7 +135,7 @@ namespace VectorLab.Research
             // Unlit lamps show their glass; the saloon of the player has none.
             for(int i=0;i<3;i++)fleetTails[i]=Pictured("Fleet tail lamp "+i,Color.white,lampPicture,.85f);for(int i=0;i<2;i++)fleetHeads[i]=Pictured("Fleet head lamp "+i,Color.white,lampPicture,.9f);
             for(int i=0;i<2;i++)heads[i]=Make("Town head lamp "+i,new Color(.82f,.84f,.86f),.2f,.9f);
-            RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.2f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(.62f,.60f,.54f));RenderMaterials.SetGlow(fleetTails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(fleetTails[2],new Color(2.2f,.12f,.07f));RenderMaterials.SetGlow(fleetHeads[1],new Color(.62f,.60f,.54f));
+            RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.2f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(.95f,.92f,.84f));RenderMaterials.SetGlow(fleetTails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(fleetTails[2],new Color(2.2f,.12f,.07f));RenderMaterials.SetGlow(fleetHeads[1],new Color(.95f,.92f,.84f));
             figures=Figures();Stage(life);StageRiders();
 
             // Those with a file of their own; the others come out of the fleet when the first of them is met.
@@ -176,7 +176,7 @@ namespace VectorLab.Research
                 station[i]=lights.CreateFloodLight(root.transform,at,Vector3.down,i<4);station[i].name="Station lamp";station[i].range=i<4?16:i==4?7:10;station[i].color=new Color(.96f,.98f,1);station[i].enabled=false;
             }
             BuildHalls(lights);BuildSights(lights);BuildModels();StageBusStops();StageTaxiStands();
-            for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=28;beams[i].intensity=1350f;}
+            for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;beams[i].intensity=2200f;}
             beamBase=beams.Length>0?beams[0].intensity:0;
         }
         // Lamps beyond those with a light of their own shine as pools on the road, all in one mesh.

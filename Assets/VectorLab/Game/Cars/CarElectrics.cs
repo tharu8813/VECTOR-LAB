@@ -13,10 +13,10 @@ namespace VectorLab.Research
         public const int Parts=11;
         // How far the body around a part was pushed in, in metres, that loosens it and that kills
         // it. The motor of the wipers, the horn and the battery sit deeper and hold out longer.
-        public const float Loose=.15f,Dead=.20f,Deeper=1.2f;
+        public const float Loose=.22f,Dead=.32f,Deeper=1.2f;
         // The front lamps and the horn feel the blow itself; the tail whips in any crash, so there and deep inside only what stays bent counts.
         private static float Blow(int i)=>i>=(int)Part.Horn&&i!=(int)Part.Battery||i<4?1:0;
-        private static float Stays(int i)=>i==(int)Part.Wipers?3.2f:i==(int)Part.Battery?2.5f:i>=4&&i<8?8:1.2f;
+        private static float Stays(int i)=>i==(int)Part.Wipers?3.2f:i==(int)Part.Battery?2.5f:i>=4&&i<8?2.6f:1.2f;
         // A car on fire loses its wires after some seconds.
         public const double WiresBurn=14;
         // Seconds a dying lamp still flickers.

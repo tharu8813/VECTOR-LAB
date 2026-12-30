@@ -41,6 +41,24 @@ namespace VectorLab.Research
             Solid(bx1-4,bx0,sea-2,sea+2.8f,-120,-110);
             Solid(bx1-5,bx1+5,sea-2,sea+2.8f,-120,-54);
             Solid(bx1-3,bx1+3,sea-1,sea+16,-57,-51);
+            // Airport approach corridor: overhead gantry pillars, cargo logistics halls, airport hotel, and coastal tree avenues.
+            var d=new Dice(7301);
+            foreach(float gx in new[]{-4040f,-4520f})
+                foreach(int side in new[]{-1,1})
+                    Solid(gx-.8f,gx+.8f,-1,10,side*11.2f-.8f,side*11.2f+.8f);
+            // North cargo & logistics complex solids.
+            foreach(float cx in new[]{-4160f,-4360f,-4560f})
+                Solid(cx-46,cx+46,-1,13,68,128);
+            // South airport business hotel solid.
+            Solid(-4410,-4320,-1,24,-128,-74);
+            // Scenic coastal trees lining both sides of the Airport approach road (x = -3880..-4800).
+            for(float x=-3880;x>=-4800;x-=26)
+                foreach(int side in new[]{-1,1})
+                {
+                    float tz=side*15.5f+d.Range(-2.5f,2.5f);
+                    if(OuterLand.Edge(x,tz,out _,out _)>3.5)
+                        OuterTree(x,tz,d.Range(7.2f,11.2f),d.Next()<.45f?TreeShape.Kind.Cherry:TreeShape.Kind.Zelkova,d,false);
+                }
         }
 
         private static void DrawCoast(OuterBuild on)
@@ -174,6 +192,84 @@ namespace VectorLab.Research
                     on.On(Part.Wood,See.Near,px,pz).Rod(new Vector3(px,py-.2f,pz),new Vector3(px,py+2.4f,pz),.04f,.04f,6);
                     on.On(shades[k],See.Near,px,pz).Rod(new Vector3(px,py+2.05f,pz),new Vector3(px,py+2.55f,pz),1.45f,.1f,10);
                 }
+            }
+
+            // ---- Sea channel landmarks flanking Inman Bridge: 2 large container cargo ships + 2 rocky coastal islets ----
+            {
+                var ships=new[]{(-2320f,280f,0.18f),(-2780f,-300f,3.02f)};
+                var boxColors=new[]{Part.Red,Part.Blue,Part.Orange,Part.RoofGreen,Part.White};
+                foreach(var (sx,sz,turn) in ships)
+                {
+                    var hull=new MapBuilder();var deck=new MapBuilder();var bridge=new MapBuilder();var glass=new MapBuilder();
+                    hull.Box(-10,10,-1.5f,4.5f,-52,48,true);hull.Box(-7,7,-1.0f,5.5f,48,62,true);
+                    deck.Box(-10.2f,10.2f,4.5f,5.1f,-52,48,true);
+                    bridge.Box(-8.5f,8.5f,5.1f,18.5f,-46,-32,true);bridge.Box(-10.5f,10.5f,15.5f,17.8f,-43,-36,true);
+                    glass.Box(-10.6f,10.6f,16.1f,17.3f,-42.5f,-35.8f);
+                    var pos=new Vector3(sx,sea,sz);
+                    on.On(Part.Dark,See.Always,sx,sz).Append(hull,pos,turn,1,1);
+                    on.On(Part.Red,See.Always,sx,sz).Append(deck,pos,turn,1,1);
+                    on.On(Part.White,See.Always,sx,sz).Append(bridge,pos,turn,1,1);
+                    on.On(Part.LitGlass,See.Wide,sx,sz).Append(glass,pos,turn,1,1);
+                    // Colorful stacked shipping containers on deck.
+                    for(int r=0;r<4;r++)for(int c=0;c<4;c++)
+                    {
+                        var cb=new MapBuilder();float cx=-6.8f+c*4.5f,cz=-24f+r*16.5f,ch=4.8f+((r+c)%3)*2.6f;
+                        cb.Box(cx-2.0f,cx+2.0f,5.1f,5.1f+ch,cz-6.8f,cz+6.8f,true);
+                        on.On(boxColors[(r*3+c)%boxColors.Length],See.Always,sx,sz).Append(cb,pos,turn,1,1);
+                    }
+                }
+                // Two rocky coastal islets with green hilltops flanking the bridge.
+                foreach(var (ix,iz,ir,ih) in new[]{(-1980f,340f,58f,24f),(-3160f,-360f,68f,29f)})
+                {
+                    on.On(Part.Ashlar,See.Always,ix,iz).Rod(new Vector3(ix,sea-2,iz),new Vector3(ix,sea+ih*.55f,iz),ir,ir*.72f,14);
+                    on.On(Part.Forest,See.Always,ix,iz).Rod(new Vector3(ix,sea+ih*.48f,iz),new Vector3(ix,sea+ih,iz),ir*.74f,ir*.18f,14);
+                }
+            }
+
+            // ---- Airport Island approach scenery (x = -3900 .. -4860): overhead gantries, cargo complex, airport hotel, solar farm ----
+            {
+                float y0=Lift0;
+                // Two blue highway overhead gantries welcoming drivers to Inman International Airport.
+                foreach(float gx in new[]{-4040f,-4520f})
+                {
+                    foreach(int side in new[]{-1,1})
+                        on.On(Part.Metal,See.Wide,gx,side*11.2f).Rod(new Vector3(gx,y0-.5f,side*11.2f),new Vector3(gx,y0+8.6f,side*11.2f),.42f,.36f,10);
+                    on.On(Part.Metal,See.Wide,gx,0).Box(gx-.35f,gx+.35f,y0+7.8f,y0+8.5f,-11.6f,11.6f,true);
+                    on.On(Part.Blue,See.Wide,gx,0).Box(gx-.45f,gx+.45f,y0+6.2f,y0+8.4f,-8.5f,8.5f,true);
+                    on.On(Part.White,See.Wide,gx,0).Box(gx-.48f,gx+.48f,y0+6.5f,y0+8.1f,-7.8f,-1.8f,true);
+                    on.On(Part.Lamp,See.Middle,gx,0).Box(gx-.50f,gx+.50f,y0+8.4f,y0+8.65f,-7.5f,7.5f,true);
+                }
+                // North side: 3 large Inman Airport Air Cargo & Logistics Terminals (항공화물청사).
+                foreach(float cx in new[]{-4160f,-4360f,-4560f})
+                {
+                    on.On(Part.Ashlar,See.Wide,cx,98).Box(cx-52,cx+52,y0-.2f,y0+.06f,58,136,true);
+                    on.On(Part.Cladding,See.Wide,cx,98).Box(cx-44,cx+44,y0,y0+11.5f,70,126);
+                    on.On(Part.Blue,See.Wide,cx,98).Box(cx-44.5f,cx+44.5f,y0+10.2f,y0+12.2f,69.5f,126.5f,true);
+                    on.On(Part.LitGlass,See.Middle,cx,70).Box(cx-36,cx+36,y0+6.8f,y0+9.4f,69.6f,70.2f);
+                    // Loading dock bays along the road-facing facade.
+                    for(float dx=-32;dx<=32;dx+=10.5f)
+                        on.On(Part.Dark,See.Middle,cx+dx,70).Box(cx+dx-3.2f,cx+dx+3.2f,y0,y0+4.2f,69.5f,70.3f);
+                }
+                // South side: Modern 6-story Inman Airport Business Hotel + Solar Power Farm.
+                {
+                    float hx=-4365f,hz=-102f;
+                    on.On(Part.Ashlar,See.Wide,hx,hz).Box(hx-52,hx+52,y0-.2f,y0+.08f,hz-34,hz+38,true);
+                    on.On(Part.WallGranite,See.Wide,hx,hz).Box(hx-42,hx+42,y0,y0+22.5f,hz-22,hz+22);
+                    for(int fl=0;fl<5;fl++)
+                        on.On(Part.LitGlass,See.Wide,hx,hz).Box(hx-42.4f,hx+42.4f,y0+4.2f+fl*3.4f,y0+6.4f+fl*3.4f,hz-22.4f,hz+22.4f);
+                    on.On(Part.White,See.Wide,hx,hz).Box(hx-43.2f,hx+43.2f,y0+22.5f,y0+24.0f,hz-23.2f,hz+23.2f,true);
+                    // Hotel entrance porte-cochere canopy & glowing roof sign.
+                    on.On(Part.White,See.Middle,hx,hz+28).Box(hx-14,hx+14,y0+4.4f,y0+5.1f,hz+22,hz+32,true);
+                    on.On(Part.Lamp,See.Middle,hx,hz+28).Box(hx-10,hx+10,y0+4.25f,y0+4.42f,hz+24,hz+30,true);
+                    on.On(Part.Lamp,See.Wide,hx,hz).Box(hx-14,hx+14,y0+24.0f,y0+26.2f,hz+21.5f,hz+22.5f,true);
+                }
+                // Coastal Solar Panel Farm on the south meadow (x = -4020..-4240, z = -68..-148).
+                for(float sx=-4030;sx>=-4230;sx-=28)
+                    for(float sz=-72;sz>=-142;sz-=14)
+                    {
+                        on.On(Part.Metal,See.Middle,sx,sz).Rod(new Vector3(sx,y0-.2f,sz),new Vector3(sx,y0+1.4f,sz),.12f,.10f,6);
+                        on.On(Part.Blue,See.Middle,sx,sz).Quad(new Vector3(sx-9,y0+1.1f,sz+2.8f),new Vector3(sx+9,y0+1.1f,sz+2.8f),new Vector3(sx+9,y0+2.5f,sz-2.8f),new Vector3(sx-9,y0+2.5f,sz-2.8f),new Vector3(0,.92f,.38f));
+                    }
             }
         }
     }

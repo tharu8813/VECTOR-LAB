@@ -96,6 +96,7 @@ namespace VectorLab.Game
         private static uint Quality(DlssMode mode)=>(uint)(mode==DlssMode.Native?UnityEngine.NVIDIA.DLSSQuality.DLAA:mode==DlssMode.Balanced?UnityEngine.NVIDIA.DLSSQuality.Balanced:
             mode==DlssMode.Performance?UnityEngine.NVIDIA.DLSSQuality.MaximumPerformance:mode==DlssMode.UltraPerformance?UnityEngine.NVIDIA.DLSSQuality.UltraPerformance:UnityEngine.NVIDIA.DLSSQuality.MaximumQuality);
         public void SetScale(float scale){percent=Mathf.Clamp(scale*100,GraphicsOptions.MinScale*100,100);}
+        public void ResetHistory(Camera camera){if(camera!=null)HDCamera.GetOrCreate(camera)?.Reset();}
         // Without the last steps of the picture: the mirror's glass goes through them with the rest of the scene.
         public void ApplyMirror(Camera mirror,Camera camera)
         {

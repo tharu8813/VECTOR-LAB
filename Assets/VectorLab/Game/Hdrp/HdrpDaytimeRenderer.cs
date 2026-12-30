@@ -297,7 +297,7 @@ namespace VectorLab.Game
             var light=new GameObject(name).AddComponent<Light>();
             light.transform.SetParent(parent,false);
             light.type=LightType.Spot;var data=light.gameObject.AddComponent<HDAdditionalLightData>();
-            light.lightUnit=LightUnit.Candela;light.intensity=far?28000:1800;
+            light.lightUnit=LightUnit.Candela;light.intensity=far?36000:2400;
             light.spotAngle=far?LowCone:NearCone;light.innerSpotAngle=far?2:60;DrawBeams();if(!far)data.SetCookie(spread);light.range=far?180:45;
             light.color=new Color(1,.95f,.86f);light.shadows=LightShadows.None;
             if(far)
@@ -311,7 +311,7 @@ namespace VectorLab.Game
         public void SetBeam(Light far,bool high)
         {
             DrawBeams();if(far.cookie==(high?tall:beam)&&far.range>0&&Mathf.Approximately(far.range,high?260:140))return;
-            far.spotAngle=high?HighCone:LowCone;far.innerSpotAngle=far.spotAngle*.95f;far.intensity=high?62000:28000;far.range=high?260:140;
+            far.spotAngle=high?HighCone:LowCone;far.innerSpotAngle=far.spotAngle*.95f;far.intensity=high?80000:36000;far.range=high?260:140;
             if(far.TryGetComponent<HDAdditionalLightData>(out var data))data.SetCookie(high?tall:beam);
         }
         public void Release()

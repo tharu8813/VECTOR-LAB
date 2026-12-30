@@ -246,7 +246,9 @@ namespace VectorLab.Research
             carView.Cabin(out var origin,out var turn);
             var shake=ShakeNow(false);var eye=origin+turn*(carView.Eyes(side)+shake.Shift);var look=turn*Quaternion.Euler(shake.Turn)*Quaternion.Euler(Mathf.Clamp(cameraOrbit.Pitch,-40,55)+4,side,0);
             drivingCamera.fieldOfView=gameSettings?.SeatView??pictureView;cameraSnap=true;ApproachScreen(origin,turn,shake.Shift,ref eye,ref look);
+            var prevForward=drivingCamera.transform.forward;
             drivingCamera.transform.position=transform.TransformPoint(eye);drivingCamera.transform.rotation=transform.rotation*look;
+            if(Vector3.Dot(prevForward,drivingCamera.transform.forward)<.85f)GraphicsRenderer?.ResetHistory(drivingCamera);
             carView.Mirrors(drivingCamera,true,PictureNow.Mirrors,powertrain.Gear<0&&controls.Ignition,controls.Ignition?clusterPicture:null,controls.Supply!=CarControls.Power.Off&&!controls.Cranking?middlePicture:null,CabinCandela);return true;
         }
 
