@@ -68,18 +68,20 @@ namespace VectorLab.Research
                     var inward = new Vector3((float)dz, 0, (float)-dx).normalized;
                     lanterns.Add(new Lantern(new Vector3((float)x, (float)y, (float)z), inward, 6.4f, (float)(w.Half * .65)));
                 }
-                // Forested mountain ridge trees planted over the sculpted hill mound above the tunnel.
-                for (double s = spec.From + 10; s <= spec.To - 10; s += 11)
+                // Forested mountain ridge trees planted strictly ABOVE the outer arch roof.
+                for (double s = spec.From + 12; s <= spec.To - 12; s += 10)
                 {
-                    foreach (double across in new[] { -18.0, -9.5, 0, 9.5, 18.0 })
+                    foreach (double across in new[] { -20.0, -11.0, 0, 11.0, 20.0 })
                     {
-                        double jx = d.Range(-3.2f, 3.2f), jz = d.Range(-3.2f, 3.2f);
-                        OuterLand.At(w, s + jz, across + jx, out double x, out double z, out double y, out _, out _);
+                        double jx = d.Range(-2.5f, 2.5f), jz = d.Range(-2.5f, 2.5f);
+                        double ac = across + jx;
+                        OuterLand.At(w, s + jz, ac, out double x, out double z, out double y, out _, out _);
                         double tLen = Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (s - spec.From) / (spec.To - spec.From))));
-                        double tCross = Math.Max(0, 1 - Math.Abs(across) / 30.0);
-                        float mound = (float)(tLen * tCross * tCross * 13.5 + 8.6 * tLen * Math.Max(0, 1 - Math.Abs(across) / 14.0));
-                        if (mound < 2.5f) continue;
-                        var foot = new Vector3((float)x, (float)y + mound - .3f, (float)z);
+                        double c = Math.Max(0, 1 - Math.Abs(ac) / 36.0);
+                        double shellH = Math.Abs(ac) < (w.Half + 2.2) ? 2.4 + 5.6 * Math.Sqrt(Math.Max(0, 1 - (ac / (w.Half + 2.3)) * (ac / (w.Half + 2.3)))) + .8 : 0;
+                        float mound = (float)Math.Max(shellH + 1.2 * tLen, tLen * 14.5 * c * c);
+                        if (mound < 2.2f) continue;
+                        var foot = new Vector3((float)x, (float)y + mound - .25f, (float)z);
                         float high = d.Range(6.5f, 10.5f);
                         var kind = d.Next() < .6 ? TreeShape.Kind.Zelkova : TreeShape.Kind.Plane;
                         outerTrees.Add(new Planted(foot, d.Next() * 6.28f, high * d.Range(.86f, 1.1f), high, kind, d.Index(TreeShape.Shapes)));
@@ -157,16 +159,23 @@ namespace VectorLab.Research
                         lamp.Quad(RingPt(s, rIn - .06f, ang - dAng, 0), RingPt(e, rIn - .06f, ang - dAng, 0), RingPt(e, rIn - .06f, ang + dAng, 0), RingPt(s, rIn - .06f, ang + dAng, 0), Vector3.down);
                     }
 
-                    // Sculpted green mountain hillside mound covering the tunnel arch.
+                    // Sculpted green mountain hillside mound strictly OVER the concrete arch (never dipping into the tunnel bore!).
                     double t0 = Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (s - spec.From) / (spec.To - spec.From))));
                     double t1 = Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (e - spec.From) / (spec.To - spec.From))));
                     var hill = on.On(Part.Grass, See.Wide, (float)mx, (float)mz);
-                    float[] xs = { -34, -22, -13, -7, 0, 7, 13, 22, 34 };
+                    float[] xs = { -38, -26, -17, -(rOut + .8f), -rOut * .7f, 0, rOut * .7f, rOut + .8f, 17, 26, 38 };
                     float MoundH(float x, double t)
                     {
-                        double c = Math.Max(0, 1 - Math.Abs(x) / 34.0);
-                        double dome = Math.Max(0, 1 - (x * x) / (15.0 * 15.0));
-                        return (float)(t * (13.5 * c * c + 8.8 * dome));
+                        double ax = Math.Abs(x);
+                        double c = Math.Max(0, 1 - ax / 38.0);
+                        double hillCurve = (1.5 + 13.5 * t) * c * c;
+                        if (ax < rOut + .6f)
+                        {
+                            double u = Math.Min(1.0, ax / (rOut + .65));
+                            double archTop = hWall + (hCrown - hWall) * Math.Sqrt(Math.Max(0, 1 - u * u)) + .75;
+                            return (float)Math.Max(archTop + .45 + 6.5 * t * (1 - u * u * .5), hillCurve);
+                        }
+                        return (float)hillCurve;
                     }
                     for (int i = 0; i < xs.Length - 1; i++)
                     {
@@ -283,6 +292,13 @@ namespace VectorLab.Research
                         ? new StaticBoxContact(new Vector3(a0, -.5f, (float)t0), new Vector3(a1, Base + 6.5f, (float)t1))
                         : new StaticBoxContact(new Vector3((float)t0, -.5f, a0), new Vector3((float)t1, Base + 6.5f, a1)));
                 }
+                // Remove any sidewalk trees that would clip through the tunnel walls or roof.
+                trees.RemoveAll(t =>
+                {
+                    double ac = l.AlongZ ? Math.Abs(t.Foot.x - l.At) : Math.Abs(t.Foot.z - l.At);
+                    double al = l.AlongZ ? t.Foot.z : t.Foot.x;
+                    return ac < half + 3.6 && al > t0 - 14 && al < t1 + 14;
+                });
                 // Interior ceiling lights for both bores (feet on the outer tunnel wall outside the kerb, reaching inward).
                 for (double s = t0 + 10; s <= t1 - 10; s += 20)
                 {
@@ -322,16 +338,21 @@ namespace VectorLab.Research
                 {
                     BoxT(Part.White, side * (half + .28), side * (half + .42), 0, clearH, t0, t1, true);
                     BoxT(Part.Curb, side * (half + .42), side * (half + 1.05), -.2f, roofTop + .45f, t0, t1, true);
-                    // Angled concrete approach wing walls tapering down over 12 m at both ends.
+                    // Smooth sloped concrete approach wing walls tapering down over 12 m at both ends.
                     foreach (int end in new[] { -1, 1 })
                     {
-                        float e0 = end < 0 ? t0 : t1;
-                        for (int k = 0; k < 4; k++)
-                        {
-                            float s0 = e0 + end * k * 3f, s1 = e0 + end * (k + 1) * 3f;
-                            float h = clearH * (1f - (k + 1) * .21f);
-                            BoxT(Part.White, side * (half + .28), side * (half + .95), 0, h, s0, s1, true);
-                        }
+                        float e0 = end < 0 ? t0 : t1, e1 = e0 + end * 12f;
+                        float acIn = (float)(l.At + side * (half + .28)), acOut = (float)(l.At + side * (half + .95));
+                        Vector3 Pt(float ac, float al, float y) => l.AlongZ ? new Vector3(ac, Base + y, al) : new Vector3(al, Base + y, ac);
+                        var wall = on(Part.White, mx, mz);
+                        var nIn = l.AlongZ ? new Vector3(-side, 0, 0) : new Vector3(0, 0, -side);
+                        var nOut = -nIn;
+                        // Inner sloped face, outer sloped face, and sloped top cap.
+                        wall.Quad(Pt(acIn, e0, 0), Pt(acIn, e1, 0), Pt(acIn, e1, .75f), Pt(acIn, e0, clearH), nIn);
+                        wall.Quad(Pt(acOut, e0, 0), Pt(acOut, e0, clearH), Pt(acOut, e1, .75f), Pt(acOut, e1, 0), nOut);
+                        wall.Quad(Pt(acIn, e0, clearH), Pt(acIn, e1, .75f), Pt(acOut, e1, .75f), Pt(acOut, e0, clearH), Vector3.up);
+                        var nEnd = l.AlongZ ? new Vector3(0, 0, end) : new Vector3(end, 0, 0);
+                        wall.Quad(Pt(acIn, e1, 0), Pt(acOut, e1, 0), Pt(acOut, e1, .75f), Pt(acIn, e1, .75f), nEnd);
                     }
                 }
 

@@ -59,8 +59,8 @@ namespace VectorLab.Research
         private readonly Random dice;private readonly float platform,deep;private long tickets;private double clock;
         private readonly int[] seats;private readonly List<Rider>[] here,aboard;
         private const double Edge=MetroLine.Edge,StairTop=ShopRooms.StairFrom+ShopRooms.StairLong;
-        // Those who travel, for each stop; more for the one the player is at, and so many in its hall at the most.
-        public const int PerStop=20,Busy=38,Most=28;
+        // Balanced station population consistent with the street above ground (no sudden swarm underground).
+        public const int PerStop=12,Busy=16,Most=14;
         public MetroLife(MetroTrack[] tracks,double time,int seed=5,Func<int,bool> woman=null,int first=-1)
         {
             Woman=woman??(look=>look%2==0);Tracks=tracks;var track=Track=tracks[0];clock=time;dice=new Random(seed);platform=track.Stops[0].PlatformWide;deep=track.Stops[0].HallDeep;int trains=0,look=3;foreach(var t in tracks)trains+=t.Trains;seats=new int[trains*MetroLine.Cars*MetroLine.Seats.Length];

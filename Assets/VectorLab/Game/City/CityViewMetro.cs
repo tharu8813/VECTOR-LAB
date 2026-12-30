@@ -43,7 +43,7 @@ namespace VectorLab.Research
         }
         public void DrawPassengers(MetroLife life,Vector3 eye,Func<int,int,Transform> wagon,bool below)
         {
-            if(figures==null)return;shades.Clear();if(dimmed==null){dimmed=new MaterialPropertyBlock();below_=new MaterialPropertyBlock();dimmed.SetColor("_BaseColor",new Color(DayBelow,DayBelow,DayBelow));below_.SetColor("_BaseColor",new Color(DayBelow,DayBelow,DayBelow));}float glow=shopGlow*.62f*TrainShare;dimmed.SetColor("_EmissiveColor",new Color(glow,glow*.97f,glow*.92f));foreach(var g in passengers.Values)ShowWorn(g,g.Renderer.enabled,false);int room=2;foreach(var p in life.People)
+            if(figures==null)return;shades.Clear();if(dimmed==null){dimmed=new MaterialPropertyBlock();below_=new MaterialPropertyBlock();dimmed.SetColor("_BaseColor",new Color(DayBelow,DayBelow,DayBelow));below_.SetColor("_BaseColor",new Color(DayBelow,DayBelow,DayBelow));}float glow=shopGlow*.62f*TrainShare;dimmed.SetColor("_EmissiveColor",new Color(glow,glow*.97f,glow*.92f));foreach(var g in passengers.Values)ShowWorn(g,g.Renderer.enabled,false);int room=16;foreach(var p in life.People)
             {
                 bool there=passengers.TryGetValue(p,out var d);Vector3 at,real;Transform by=root.transform;SpatialCityVenues.Site site=null;
                 if(p.Now==MetroLife.State.Gone){if(there)gonePassengers.Add(p);continue;}
@@ -57,7 +57,7 @@ namespace VectorLab.Research
                 var block=p.Aboard?dimmed:p.Level>0&&!p.OnStairs?below_:null;for(int i=0;i<d.Renderer.sharedMaterials.Length;i++)d.Renderer.SetPropertyBlock(block,i);
                 foreach(var w in d.Worn)w.SetPropertyBlock(WornBlock(w.sharedMaterial,p.Aboard||p.Level>0&&!p.OnStairs));
                 double heading=p.Heading;if(site!=null){var w=site.Right*(float)Math.Cos(p.Heading)+site.Into*(float)Math.Sin(p.Heading);heading=Math.Atan2(w.z,w.x);}
-                bool seen=!p.Hidden&&(real-eye).sqrMagnitude>.45f*.45f&&(p.Aboard||p.Level>0||p.OnStairs?below||eye.y<3:true);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(away<16){var look=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));AddShade(by.TransformPoint(at),by.TransformDirection(look),(float)p.Seat);}if(!seen){d.Moving=false;HideHeld(d);Show(d,0);Bowl(d,p,false);continue;}
+                bool seen=!p.Hidden&&(real-eye).sqrMagnitude>.45f*.45f&&(p.OnStairs?below||eye.y<6f:p.Aboard||p.Level>0?below||eye.y<3:true);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(away<16){var look=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));AddShade(by.TransformPoint(at),by.TransformDirection(look),(float)p.Seat);}if(!seen){d.Moving=false;HideHeld(d);Show(d,0);Bowl(d,p,false);continue;}
                 int level=away<9?0:away<20?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
                 var kind=Telephone(d,p.Kind,!there);double pace=p.Speed/d.Scale,seated=p.Seat>0||kind==TownPeople.Kind.Talk||kind==TownPeople.Kind.Listen?p.Seat:-1;Vector3 pelvis;bool near=away<14&&p.Seat<=0;
                 if(near)

@@ -50,8 +50,11 @@ namespace VectorLab.Research
         private void StepTrain()
         {
             var site=indoor?.Site;bool there=site!=null&&site.Sunk;if(metro!=MetroTrack.Current){ForgetMetro();metros=MetroTrack.All;metro=MetroTrack.Current;}
-            if(footWorld!=null)footWorld.Below=Below;if(metro==null||!there&&!Riding){ShowMetro(false);return;}ShowMetro(true);
-            if(Riding)StepRide();else
+            if(footWorld!=null)footWorld.Below=Below;
+            var nearExit=!there&&!Riding&&foot!=null?SpatialCityEntrances.Near((float)foot.Position.X,(float)foot.Position.Z,metroShown?42:34):null;
+            bool active=there||Riding||nearExit!=null;
+            if(metro==null||!active){ShowMetro(false);return;}ShowMetro(true);
+            if(Riding)StepRide();else if(there)
             {
                 int stop=site.Number;foreach(var c in MetroTrack.At(site))
                 {
@@ -64,15 +67,15 @@ namespace VectorLab.Research
             if(metroLife==null)
             {
                 // Worked out beside the game: where one can walk in all the stations.
-                if(metroLifeWork==null){var tracks=metros;double now_=MetroNow;var view=cityView;int first=there?site.Number:-1;metroLifeWork=System.Threading.Tasks.Task.Run(()=>new MetroLife(tracks,now_,5,view.IsWoman,first));}if(!metroLifeWork.IsCompleted)return;var made=metroLifeWork;metroLifeWork=null;if(made.IsFaulted)Debug.LogException(made.Exception);metroLife=made.IsFaulted||made.Result.Track!=metro?new MetroLife(metros,MetroNow,5,cityView.IsWoman):made.Result;metroStepped=MetroNow;cityLife?.WentDown.Clear();
+                if(metroLifeWork==null){var tracks=metros;double now_=MetroNow;var view=cityView;int first=there?site.Number:nearExit!=null?nearExit.Station.Number:-1;metroLifeWork=System.Threading.Tasks.Task.Run(()=>new MetroLife(tracks,now_,5,view.IsWoman,first));}if(!metroLifeWork.IsCompleted)return;var made=metroLifeWork;metroLifeWork=null;if(made.IsFaulted)Debug.LogException(made.Exception);metroLife=made.IsFaulted||made.Result.Track!=metro?new MetroLife(metros,MetroNow,5,cityView.IsWoman):made.Result;metroStepped=MetroNow;cityLife?.WentDown.Clear();
                 // Those who leave go on in the street; those who come from there are the ones one saw on the stairs.
                 var stops=metroLife.Stations;metroLife.Up=(stop,x,z,heading,look)=>{var s=stops[stop];var from=s.At((float)x,(float)z);var e=SpatialCityEntrances.Near(from.x,from.z,9)??SpatialCityEntrances.Exit(s,1);var at=e.At(0,-.7f);var way=e.Into*-1;cityLife?.ComeUp(new TrafficVector(at.x,at.z),Math.Atan2(way.z,way.x),look);};
             }
             if(cityLife!=null&&cityLife.WentDown.Count>0){foreach(var (from,look) in cityLife.WentDown){int stop=Array.IndexOf(metroLife.Stations,from);if(stop>=0)metroLife.Arrive(stop,look);}cityLife.WentDown.Clear();}
             double now=MetroNow,dt=now-metroStepped;if(dt<0||dt>2){metroStepped=now;dt=0;}
-            metroLife.PlayerIn=true;metroLife.PlayerAboard=Riding;metroLife.PlayerPlace=-1;
+            metroLife.PlayerIn=there||Riding;metroLife.PlayerAboard=Riding;metroLife.PlayerPlace=-1;
             if(Riding){var r=indoor.Rooms[0];r.Local(foot.Position.X,foot.Position.Z,out float a,out float b);metroLife.PlayerTrain=rideTrain;metroLife.PlayerCar=rideCar;metroLife.PlayerX=a-r.W*.5f;metroLife.PlayerZ=b-r.D*.5f;if(seatOn!=null)metroLife.PlayerPlace=indoor.Things.IndexOf(seatOn);}
-            else{var r=indoor.Rooms[Mathf.Max(0,inRoom)];r.Local(foot.Position.X,foot.Position.Z,out float a,out float b);metroLife.PlayerStop=indoor.Site.Number;metroLife.PlayerLevel=Mathf.Max(0,inRoom);metroLife.PlayerX=a;metroLife.PlayerZ=b;}
+            else if(there){var r=indoor.Rooms[Mathf.Max(0,inRoom)];r.Local(foot.Position.X,foot.Position.Z,out float a,out float b);metroLife.PlayerStop=indoor.Site.Number;metroLife.PlayerLevel=Mathf.Max(0,inRoom);metroLife.PlayerX=a;metroLife.PlayerZ=b;}
             while(dt>1e-6){double step=Math.Min(dt,1/50.0);metroStepped+=step;metroLife.Step(step,metroStepped);dt-=step;}
         }
         private Indoor Wagon_(MetroCall call,int car){int k=call.Id*4+car;if(!wagonRooms.TryGetValue(k,out var w)){w=new Indoor(call,car);wagonRooms.Add(k,w);}return w;}
