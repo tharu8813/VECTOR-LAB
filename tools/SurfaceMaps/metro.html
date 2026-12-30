@@ -15,16 +15,24 @@ function line(x,y,r,n='1',c=BLUE){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g
 // 52-55 the shops of the hall, 56 and 57 cards to fill and the counter for tickets
 [['오늘편의점','24 HOURS','#1f7a43','#ffffff','#ffe14d'],['역전빵집','BAKERY','#5b3219','#fbeccb','#e8b36a'],['환승커피','COFFEE','#17191d','#f3ead6','#c9a266'],['출구분식','떡볶이 · 라면','#c8321c','#ffffff','#ffd63a']].forEach(([t,e,c,i,a],k)=>part(k*256,648,256,72,(w,h)=>{box(0,0,w,h,c);box(0,h-6,w,6,a);text(t,w/2,30,38,i,'center',900,236);text(e,w/2,56,13,a,'center',700,236)}));
 [['교통카드 충전 · 구입','Card top-up','#e8781c'],['매표소 · 고객안내센터','Tickets · Help','#0b4ea2']].forEach(([t,e,c],k)=>part(1632,1536+k*48,416,48,(w,h)=>{box(0,0,w,h,c);text(t,12,25,28,'#fff','left',900,262);text(e,w-12,26,17,'#fff','right',700,124)}));
-// 6 the first line with its stops, a ring; 155 the second one
-function ring(x,y,l){part(x,y,1024,224,(w,h)=>{const L=LINES[l],n=L.stops.length,pitch=l?176:128,x0=l?160:128;box(0,0,w,h,'#fbfcfd');line(46,40,26,String(l+1),L.c);text((l+1)+'호선 노선도',84,41,34,'#14181d','left');text('Line '+(l+1)+' · 순환 Loop',310,43,20,'#5b6570','left',700);g.strokeStyle=L.c;g.lineWidth=16;g.beginPath();g.roundRect(70,92,884,92,46);g.stroke();
- L.stops.forEach((s,k)=>{const q=x0+k*pitch,both=s==6;g.fillStyle='#fff';g.beginPath();g.arc(q,92,both?22:17,0,7);g.fill();g.lineWidth=7;g.strokeStyle=L.c;g.stroke();if(both){g.lineWidth=6;g.strokeStyle=LINES[1-l].c;g.beginPath();g.arc(q,92,13,0,7);g.stroke()}text(NAMES[s][0],q,134,24,'#14181d','center',900,pitch-8);text(NAMES[s][1],q,161,14,'#5b6570','center',700,pitch-8)});arrow(x0+pitch*1.5,92,22,0,'#fff');arrow(512,184,22,2,'#fff');text('첫차 05:30 · 막차 24:00',w-24,40,19,'#5b6570','right',700)})}
-ring(0,720,0);ring(0,3560,1);
-// 156 all lines and the station where they meet
-part(1024,3560,1024,224,(w,h)=>{box(0,0,w,h,'#fbfcfd');text('도시철도 노선도',24,28,28,'#14181d','left');text('Metro map',250,30,17,'#5b6570','left',700);const at={};
- [[0,96],[5,96],[1,210],[4,210],[2,330],[3,330]].forEach(([s,x],i)=>at[s]=[x,i%2?178:84]);at[6]=[500,131];at[11]=[600,34];at[7]=[640,84];at[8]=[800,84];at[10]=[640,178];at[9]=[800,178];
- const path=(c,p)=>{g.strokeStyle=c;g.lineWidth=12;g.lineJoin='round';g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.stroke()};path(BLUE,[[60,84],[430,84],at[6],[430,178],[60,178]]);g.strokeStyle=TEAL;g.lineWidth=12;g.beginPath();g.moveTo(500,131);g.lineTo(500,34);g.lineTo(600,34);g.stroke();path(GREEN,[at[6],[570,84],[880,84],[880,178],[570,178]]);
- for(const s in at){const [x,y]=at[s],both=s==6,up=y<131;if(s==11){g.fillStyle='#fff';g.beginPath();g.arc(x,y,11,0,7);g.fill();g.lineWidth=6;g.strokeStyle=TEAL;g.stroke();text(NAMES[s][0],x+22,y,20,'#14181d','left');continue}g.fillStyle='#fff';g.beginPath();g.arc(x,y,both?20:11,0,7);g.fill();g.lineWidth=6;g.strokeStyle=both?'#14181d':x<500?BLUE:GREEN;g.stroke();text(NAMES[s][0],x,both?y+40:up?y-24:y+24,both?26:20,'#14181d');}text('갈아타는 곳',500,196,17,'#5b6570','center',700);
- line(930,100,20,'1',BLUE);text('1호선',958,101,20,'#14181d','left',900,60);line(930,158,20,'2',GREEN);text('2호선',958,159,20,'#14181d','left',900,60);line(930,42,20,'A',TEAL);text('공항철도',958,43,20,'#14181d','left',900,62)});
+// 6 the first line with its stops (linear); 155 the second one (linear)
+function lineMap(x,y,l){part(x,y,1024,224,(w,h)=>{const L=LINES[l],n=L.stops.length,x0=84,x1=w-84,pitch=(x1-x0)/(n-1);box(0,0,w,h,'#fbfcfd');line(46,40,26,String(l+1),L.c);text((l+1)+'호선 노선도',84,41,34,'#14181d','left');text('Line '+(l+1)+' · '+(l==0?'한누리대 ↔ 은행나무':'한누리대 ↔ 서율역'),310,43,20,'#5b6570','left',700);
+ g.strokeStyle=L.c;g.lineWidth=16;g.lineCap='round';g.beginPath();g.moveTo(x0,104);g.lineTo(x1,104);g.stroke();
+ arrow(x0+pitch*.5,82,18,0,L.c);arrow(x1-pitch*.5,126,18,2,L.c);
+ L.stops.forEach((s,k)=>{const q=x0+k*pitch,on=LINES.filter(Q=>Q.stops.includes(s)),xfer=on.length>1;g.fillStyle='#fff';g.beginPath();g.arc(q,104,xfer?21:15,0,7);g.fill();g.lineWidth=6;g.strokeStyle=xfer?'#14181d':L.c;g.stroke();
+  if(xfer){on.forEach((Q,j)=>{const ox=q+(j-(on.length-1)/2)*22;line(ox,68,9,MARK(LINES.indexOf(Q)),Q.c)})}
+  text(NAMES[s][0],q,146,23,'#14181d','center',900,pitch-4);text(NAMES[s][1],q,173,13,'#5b6570','center',700,pitch-4)});
+ text('첫차 05:30 · 막차 24:00',w-24,40,19,'#5b6570','right',700)})}
+lineMap(0,720,0);lineMap(0,3560,1);
+// 156 all lines (3 linear routes) and the three transfer hubs
+part(1024,3560,1024,224,(w,h)=>{box(0,0,w,h,'#fbfcfd');text('도시철도 노선도',24,26,28,'#14181d','left');text('Metro map',246,28,17,'#5b6570','left',700);
+ const at={11:[70,136],5:[196,136],0:[304,174],1:[408,174],2:[516,136],6:[684,136],10:[786,174],9:[874,174],4:[294,76],3:[412,76],8:[530,76],7:[636,76]};
+ const poly=(c,ids,dy=0)=>{g.strokeStyle=c;g.lineWidth=10;g.lineJoin='round';g.lineCap='round';g.beginPath();ids.forEach((s,i)=>{const [x,y]=at[s];i?g.lineTo(x,y+dy):g.moveTo(x,y+dy)});g.stroke()};
+ poly(BLUE,[5,0,1,2,6,10,9],4);poly(GREEN,[5,4,3,8,7,6],-3);poly(TEAL,[11,5,2,6],-4);
+ for(const k in at){const s=+k,[x,y]=at[s],on=LINES.filter(Q=>Q.stops.includes(s)),xfer=on.length>1,top=y<100;
+  g.fillStyle='#fff';g.beginPath();g.arc(x,y,xfer?15:10,0,7);g.fill();g.lineWidth=5;g.strokeStyle=xfer?'#14181d':on[0].c;g.stroke();
+  text(NAMES[s][0],x,top?y-22:xfer?y+26:y+22,xfer?19:17,'#14181d','center',900,112);}
+ line(930,42,18,'A',TEAL);text('공항철도',954,43,19,'#14181d','left',900,66);line(930,96,18,'1',BLUE);text('1호선',954,97,19,'#14181d','left',900,66);line(930,150,18,'2',GREEN);text('2호선',954,151,19,'#14181d','left',900,66);text('환승: 한누리대 · 한빛시장 · 서율역',500,206,15,'#5b6570','center',700)});
 // 7-10 the lamps that tell of the train
 [['다음 열차를 기다려 주십시오','#ffb52e'],['열차가 들어오고 있습니다','#ff5a3c'],['당역 도착 · 내리고 타십시오','#6fe36a'],['출입문이 닫힙니다','#ff5a3c']].forEach(([t,c],k)=>part(0,944+k*96,1024,96,(w,h)=>{box(0,0,w,h,'#07080a');text(t,w/2,50,46,c,'center',900,w-60);g.fillStyle='rgba(7,8,10,.5)';for(let y=0;y<h;y+=4)g.fillRect(0,y,w,1.4);for(let x=0;x<w;x+=4)g.fillRect(x,0,1.4,h)}));
 // 11, 12 ways out
@@ -63,6 +71,6 @@ slots.forEach((q,i)=>half(i<24?i%4*512:(i-24)*448,i<24?3080+(i>>2)*64:4040,i<24?
 slots.forEach((q,i)=>half(i<27?i%9*208:1792,i<27?3464+Math.floor(i/9)*32:4040,416,64,(w,h)=>{box(0,0,w,h,'#07080a');text(MARK(q.l),30,34,44,['#58b7ff','#5fe07f','#5fe0ea'][q.l]);text(NAMES[q.next][0]+' 방면',60,34,40,'#ffb52e','left',900,344);g.fillStyle='rgba(7,8,10,.45)';for(let y=0;y<h;y+=4)g.fillRect(0,y,w,1.3);for(let x=0;x<w;x+=4)g.fillRect(x,0,1.3,h)}));
 // 157-159 from one line to the other
 part(0,3784,1024,128,(w,h)=>{box(0,0,w,h,'#14181d');text('갈아타는 곳',40,48,58,'#fff','left');text('Transfer',42,102,26,'#b8c2cc','left',700);line(480,64,40,'1',BLUE);line(590,64,40,'2',GREEN);line(700,64,40,'A',TEAL);text('1 · 2호선',w-26,44,36,'#fff','right');text('공항철도',w-26,90,30,'#9be3e8','right')});
-half(1536,3784,1024,128,(w,h)=>{box(0,0,w,h,TEAL);line(74,64,44,'A','#0a6a73');text('공항철도 타는 곳',140,48,56,'#fff','left');text('Airport Railroad',142,102,26,'#d8f6f8','left',700);arrow(640,64,70,1,'#fff');text('인만공항',w-28,48,40,'#fff','right');text('Inman Airport',w-28,96,24,'#d8f6f8','right',700,340)});
-half(1024,3784,1024,128,(w,h)=>{box(0,0,w,h,GREEN);line(74,64,44,'2','#1c7a37');text('2호선 타는 곳',140,48,56,'#fff','left');text('Line 2 trains',142,102,26,'#dcf7e2','left',700);arrow(600,64,70,1,'#fff');text('시청 · 청복궁',w-28,48,36,'#fff','right');text('City Hall · Cheongbokgung',w-28,96,24,'#dcf7e2','right',700,340)});
+half(1536,3784,1024,128,(w,h)=>{box(0,0,w,h,TEAL);line(74,64,44,'A','#0a6a73');text('공항철도 타는 곳',140,48,56,'#fff','left');text('Airport Railroad',142,102,26,'#d8f6f8','left',700);arrow(620,64,70,1,'#fff');text('인만공항 · 서율역',w-28,48,38,'#fff','right');text('Inman Airport · Seoyul',w-28,96,24,'#d8f6f8','right',700,340)});
+half(1024,3784,1024,128,(w,h)=>{box(0,0,w,h,GREEN);line(74,64,44,'2','#1c7a37');text('2호선 타는 곳',140,48,56,'#fff','left');text('Line 2 trains',142,102,26,'#dcf7e2','left',700);arrow(600,64,70,1,'#fff');text('시청 · 청복궁 · 별마루',w-28,48,34,'#fff','right');text('City Hall · Cheongbokgung',w-28,96,24,'#dcf7e2','right',700,340)});
 </script>

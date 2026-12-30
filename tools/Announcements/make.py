@@ -25,8 +25,12 @@ STOPS = [
     ("서율대입구", "Suh-yool National University", "ソユル大学入口", "瑞律大学"),
     ("인만공항", "In-mahn Airport", "インマン空港", "仁满机场"),
 ]
-# What is added where one changes from one line to the other.
-CHANGE = {6: (" 공항철도로 갈아타실 수 있습니다.", " Transfer here for the airport.", "空港鉄道は、お乗り換えです。", "可换乘机场铁路。")}
+# What is added where one changes from one line to the other (Hanbit Market, Hannuri Univ., Seoyul Station).
+CHANGE = {
+    2: (" 공항철도로 갈아타실 수 있습니다.", " Transfer here for the Airport Railroad.", "空港鉄道は、お乗り換えです。", "可换乘机场铁路。"),
+    5: (" 1호선, 2호선, 공항철도로 갈아타실 수 있습니다.", " Transfer here for Line 1, Line 2, and the Airport Railroad.", "1号線、2号線、空港鉄道はお乗り換えです。", "可换乘1号线、2号线和机场铁路。"),
+    6: (" 1호선, 2호선, 공항철도로 갈아타실 수 있습니다.", " Transfer here for Line 1, Line 2, and the Airport Railroad.", "1号線、2号線、空港鉄道はお乗り換えです。", "可换乘1号线、2号线和机场铁路。"),
+}
 LINES = {
     "next": ("다음 역은, {0}, {0}역입니다. 내리실 문은 오른쪽입니다.", "The next stop is {0}. The doors are on your right.",
              "次は、{0}、{0}駅です。お出口は、右側です。", "下一站是，{0}站。请从右侧车门下车。"),
