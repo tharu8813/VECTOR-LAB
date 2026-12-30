@@ -221,14 +221,16 @@ namespace VectorLab.Research
                 return Math.Max(main,up);
             }
             double seam=SpatialCity.EdgeMaxX+590;
-            // Massive forested Eastern Mountain Range separating Seoul from the countryside villages (pierced by the 440m East tunnel).
-            double mtDx=Math.Abs(x-2960);
+            // Massive forested Eastern Mountain Range stretching long north-south, separating Seoul from the countryside villages (pierced by the 440m East tunnel).
+            double mtDx=Math.Abs(x-2940);
             double mountain=0;
-            if(mtDx<300)
+            if(mtDx<380)
             {
-                double across=Smooth(1-mtDx/300.0);
-                double ridge=.76+.18*Math.Sin(z*.0065+.4)+.12*Math.Cos(x*.019-z*.011)+.07*Math.Sin(z*.028+x*.017);
-                mountain=74*across*across*ridge;
+                double across=Smooth(1-mtDx/380.0);
+                // Undulating multi-peak ridge running far north and south across the entire horizon.
+                double ridge=.82+.22*Math.Sin(z*.0048+.5)+.14*Math.Cos(x*.015-z*.009)+.08*Math.Sin(z*.023+x*.014);
+                double flank=Smooth(Math.Min(1,(Math.Abs(z-40)+180)/420.0));
+                mountain=(84+22*flank)*across*across*ridge;
             }
             if(x<=seam)return SpatialCityScenery.Hill(x,z)+mountain;
             double open=Smooth((x-seam)/320),y=5.5*Math.Sin(x/205+.3)*Math.Cos(z/240+.4)+3.2*Math.Sin((x+z)/150+1)+2;

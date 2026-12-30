@@ -42,6 +42,9 @@ namespace VectorLab.Research
             ahead.y=0;ahead=ahead.sqrMagnitude>1e-6f?ahead.normalized:Vector3.forward;var right=new Vector3(ahead.z,0,-ahead.x);
             // One side a frame is enough: the synthesizer lets them glide.
             side=!side;var way=side?right:right*-1;double wall=city!=null?TownWall(ear,way):Wall(boxes,ear,way);if(side)wallRight=wall;else wallLeft=wall;
+            bool inTunnel=city!=null&&SpatialCityScenery.InTunnel(ear.x,ear.z);
+            state.Tunnel=inTunnel?1.0:0.0;
+            if(inTunnel){wallLeft=5.5;wallRight=5.5;}
             state.WallLeft=wallLeft;state.WallRight=wallRight;
             if(city==null){Array.Clear(ids,0,3);return;}
             // Those heard already keep their place unless another one is clearly nearer.

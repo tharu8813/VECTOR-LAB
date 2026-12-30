@@ -49,6 +49,8 @@ namespace VectorLab.Research
         private static void Block(float x0,float x1,float z0,float z1)
         {
             float mx=(x0+x1)*.5f,mz=(z0+z1)*.5f;double mid=Out(mx,mz);if(mid<BeyondFrom-30||mid>BeyondTo+60)return;
+            // Keep the eastern mountain tunnel corridor completely free of apartments/city blocks so the mountain range looks natural.
+            if(OuterLand.Here&&x1>OuterLand.RingEast+20&&z0<OuterLand.GateZ+520&&z1>OuterLand.GateZ-520)return;
             // West and south of the small town lie hills, with a hamlet here and there.
             bool wild=!SpatialCity.Seoul&&mx<120&&mz<330;if(wild&&dice.Next()<.62f)return;
             bool whole=Ground(x0,x1,z0,z1,out float lat,out float high);var kind=wild?Kind.Homes:Choose(mx,mz,(float)mid);

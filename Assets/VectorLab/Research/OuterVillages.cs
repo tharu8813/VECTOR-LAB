@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // pavilion under the great tree, tractors and bales of straw. Every thing is made in a frame of its own, its front towards +z.
     public static partial class SpatialCityScenery
     {
-        public enum Rural { House, OldHouse, Barn, Hall, Pavilion, Silo, Bales, Tractor, Greenhouse }
+        public enum Rural { House, OldHouse, Barn, Hall, Pavilion, Silo, Bales, Tractor, Greenhouse, Market, BusStop }
         public sealed class OuterBuilding
         {
             public Rural Kind;public Vector3 At;public float Turn,Wide,Deep,High;public int Seed;
@@ -37,9 +37,11 @@ namespace VectorLab.Research
                     // A second row behind the first here and there.
                     if(d.Next()<.45f)House(w,s-14,side,yard+deep+d.Range(15,22),d.Next()<.5f?Rural.House:Rural.Barn,d.Range(9,13),d.Range(7,9),d);
                 }
-                // Hall, pavilion and what stands about.
+                // Hall, pavilion, village market, rural bus stop, and great zelkova tree.
                 double at=0,near=1e9;for(double s=0;s<w.Length;s+=2){OuterLand.At(w,s,0,out double x,out double z,out _,out _,out _);double far=sunny?(x-3460)*(x-3460)+(z-780)*(z-780):(x-3500)*(x-3500)+(z+708)*(z+708);if(far<near){near=far;at=s;}}
                 House(w,at-13,1,15,Rural.Hall,14,9,d);House(w,at+12,1,10,Rural.Pavilion,4.6f,4.6f,d);
+                House(w,at-34,-1,12.5,Rural.Market,11.5f,7.5f,d);
+                House(w,at+28,-1,4.6,Rural.BusStop,4.4f,2.2f,d);
                 {OuterLand.At(w,at+21,w.Half+13,out double x,out double z,out _,out _,out _);if(OuterLand.Edge(x,z,out _,out _)>5)OuterTree(x,z,15,TreeShape.Kind.Zelkova,d);}
                 for(double s=30;s<w.Length-26;s+=42)
                 {
@@ -48,12 +50,26 @@ namespace VectorLab.Research
                 }
                 powerPoles.Add(new Vector3(float.NaN,0,0));
             }
-            // Silos, greenhouses, bales and tractors at the edges of the fields.
-            for(int k=0;k<900&&d.Next()>=0;k++)
+            // Scenic cherry & zelkova tree avenue and roadside rural bus stop along the East country road after the mountain tunnel.
+            foreach(var w in OuterLand.Ways)
             {
-                int have=0;foreach(var b in outerBuildings)if(b.Kind>=Rural.Silo)have++;if(have>=34)break;
-                double x=3180+d.Next()*1200,z=-900+d.Next()*1850;double edge=OuterLand.Edge(x,z,out double gx,out double gz);if(edge<5||edge>30||x>4180&&z<-560||!Wood(x,z)||HomeNear(x,z,17)||Steep(x,z,6))continue;
-                var kind=have%5==0?Rural.Silo:have%5==1?Rural.Greenhouse:have%5==2?Rural.Tractor:Rural.Bales;
+                if(w.Name!="East"||w.Kind!=OuterLand.Kind.Country)continue;
+                double fromS=w.A.Gate>=0?715:35;
+                for(double s=fromS;s<w.Length-35;s+=28)
+                    foreach(int side in new[]{-1,1})
+                    {
+                        OuterLand.At(w,s,side*(w.Half+5.2),out double tx,out double tz,out _,out _,out _);
+                        if(OuterLand.Edge(tx,tz,out _,out _)>3.2&&!HomeNear(tx,tz,9))
+                            OuterTree(tx,tz,d.Range(6.8f,10.5f),d.Next()<.45f?TreeShape.Kind.Cherry:TreeShape.Kind.Zelkova,d,false);
+                    }
+                if(w.A.Gate<0&&w.Length>200)House(w,w.Length*.45,1,5.2,Rural.BusStop,4.4f,2.2f,d);
+            }
+            // Silos, greenhouses, bales and tractors at the edges of the fields.
+            for(int k=0;k<1400&&d.Next()>=0;k++)
+            {
+                int have=0;foreach(var b in outerBuildings)if(b.Kind>=Rural.Silo&&b.Kind<=Rural.Greenhouse)have++;if(have>=58)break;
+                double x=3160+d.Next()*1280,z=-920+d.Next()*1880;double edge=OuterLand.Edge(x,z,out double gx,out double gz);if(edge<5||edge>34||x>4180&&z<-560||!Wood(x,z)||HomeNear(x,z,16)||Steep(x,z,6))continue;
+                var kind=have%6==0?Rural.Silo:(have%6==1||have%6==4)?Rural.Greenhouse:have%6==2?Rural.Tractor:Rural.Bales;
                 float w_=kind==Rural.Silo?4.4f:kind==Rural.Greenhouse?6.4f:kind==Rural.Tractor?1.9f:5;
                 float dp_=kind==Rural.Silo?4.4f:kind==Rural.Greenhouse?18f:kind==Rural.Tractor?3.4f:2.6f;
                 float h_=kind==Rural.Silo?d.Range(7,10):kind==Rural.Greenhouse?3.0f:kind==Rural.Tractor?2.3f:1.25f;
@@ -94,7 +110,7 @@ namespace VectorLab.Research
         {
             // On the lowest of its corners' ground, with a plinth under the rest.
             var b=new OuterBuilding{Kind=kind,Turn=(float)turn,Wide=wide,Deep=deep,High=high,Seed=d.Index(9999),At=new Vector3((float)x,0,(float)z)};double top=-99;foreach(int i in new[]{-1,1})foreach(int j in new[]{-1,1}){var p=b.To(i*wide*.5f,0,j*deep*.5f);top=Math.Max(top,OuterLand.Rise(p.x,p.z));}b.At=new Vector3((float)x,(float)top+(kind<=Rural.Hall?.18f:0),(float)z);
-            outerBuildings.Add(b);if(kind==Rural.Pavilion){foreach(int i in new[]{-1,1})foreach(int j in new[]{-1,1}){var p=b.To(i*(wide*.5f-.3f),0,j*(deep*.5f-.3f));outerSolids.Add(new StaticBoxContact(p-new Vector3(.13f,.6f,.13f),p+new Vector3(.13f,3,.13f)));}return;}
+            outerBuildings.Add(b);if(kind==Rural.Pavilion||kind==Rural.BusStop){foreach(int i in new[]{-1,1})foreach(int j in new[]{-1,1}){var p=b.To(i*(wide*.5f-.3f),0,j*(deep*.5f-.3f));outerSolids.Add(new StaticBoxContact(p-new Vector3(.13f,.6f,.13f),p+new Vector3(.13f,3,.13f)));}return;}
             outerSolids.Add(StaticBoxContact.Turned(b.At+Vector3.up*(high*.5f-.5f),new Vector3(wide*.5f,high*.5f+.5f,deep*.5f),b.Along));
         }
         private static bool House(OuterLand.Way w,double s,int side,double off,Rural kind,float wide,float deep,Dice d)
@@ -265,6 +281,37 @@ namespace VectorLab.Research
                 {
                     var paint=b.Seed%2==0?Part.Red:Part.Blue;B(paint).Box(-.36f,.36f,.75f,1.35f,.1f,1.65f,true);B(Part.Dark).Box(-.34f,.34f,.55f,.78f,-1.2f,1.55f,true);B(Part.Dark).Box(-.3f,.3f,.8f,1.28f,1.65f,1.67f);foreach(int q in new[]{-1,1}){B(Part.Dark).Rod(new Vector3(q*.52f,.72f,-.85f),new Vector3(q*.92f,.72f,-.85f),.72f,.72f,18);B(Part.LineYellow).Rod(new Vector3(q*.90f,.72f,-.85f),new Vector3(q*.94f,.72f,-.85f),.36f,.36f,12);B(Part.Dark).Rod(new Vector3(q*.52f,.42f,1.15f),new Vector3(q*.80f,.42f,1.15f),.42f,.42f,14);B(Part.LineYellow).Rod(new Vector3(q*.78f,.42f,1.15f),new Vector3(q*.82f,.42f,1.15f),.2f,.2f,10);B(paint).Box(q*.72f-.24f,q*.72f+.24f,1.46f,1.52f,-1.5f,-.25f,true);
                     foreach(float z in new[]{-1.35f,-.15f})B(Part.Dark).Rod(new Vector3(q*.5f,1.3f,z),new Vector3(q*.5f,2.25f,z),.035f,.035f,5,false);}B(paint).Box(-.62f,.62f,2.25f,2.32f,-1.5f,.05f,true);B(Part.Dark).Box(-.25f,.25f,1.1f,1.2f,-1.05f,-.6f,true);B(Part.Dark).Box(-.25f,.25f,1.2f,1.7f,-1.1f,-1.02f);B(Part.Metal).Rod(new Vector3(.25f,1.3f,1.1f),new Vector3(.25f,2,1.1f),.035f,.035f,6);break;
+                }
+                case Rural.Market:
+                {
+                    // Korean rural supermarket / Nonghyup village store: concrete apron, tiled wall, wide glass storefront, striped awning, roof sign, and produce crates.
+                    B(Part.Ashlar).Box(-hx-.7f,hx+.7f,under,0,-hz-.5f,hz+2.4f,true);
+                    B(Part.WallWhiteTile).Box(-hx,hx,0,y+.5f,-hz,hz);
+                    B(Part.RoofGreen).Box(-hx-.25f,hx+.25f,y+.5f,y+.78f,-hz-.25f,hz+.25f,true);
+                    // Prominent blue/white signboard fascia along front parapet.
+                    B(Part.Blue).Box(-hx+.15f,hx-.15f,y+.52f,y+1.48f,hz+.02f,hz+.18f,true);
+                    B(Part.Lamp).Box(-hx+.45f,hx-.45f,y+.72f,y+1.28f,hz+.18f,hz+.22f,true);
+                    // Wide storefront windows + central sliding glass entrance.
+                    Pane(-hx+.65f,-1.15f,.45f,2.25f,hz,1);Pane(1.15f,hx-.65f,.45f,2.25f,hz,1);Pane(-.95f,.95f,0,2.25f,hz,1);
+                    // Sloped striped sun awning & outdoor drink cooler / produce display.
+                    B(Part.Awning).Box(-hx+.1f,hx-.1f,2.35f,2.52f,hz,hz+1.35f,true);
+                    B(Part.Red).Box(-hx+.55f,-hx+1.45f,0,1.65f,hz+.12f,hz+.78f,true);
+                    B(Part.Wood).Box(hx-2.2f,hx-.55f,0,.72f,hz+.12f,hz+.92f,true);
+                    break;
+                }
+                case Rural.BusStop:
+                {
+                    // Rural Korean roadside bus shelter: paved pad, steel posts, sloped blue roof, back windbreak glass, wooden bench, and blue stop pole.
+                    B(Part.Ashlar).Box(-hx-.35f,hx+.35f,under,.08f,-hz-.25f,hz+.65f,true);
+                    foreach(int sx in new[]{-1,1})foreach(int sz in new[]{-1,1})
+                        B(Part.Metal).Rod(new Vector3(sx*(hx-.22f),.06f,sz*(hz-.22f)),new Vector3(sx*(hx-.22f),2.45f,sz*(hz-.22f)),.055f,.055f,8,false);
+                    B(Part.Blue).Box(-hx-.25f,hx+.25f,2.42f,2.58f,-hz-.25f,hz+.35f,true);
+                    B(Part.LitGlass).Box(-hx+.22f,hx-.22f,.35f,2.25f,-hz+.14f,-hz+.20f,true);
+                    B(Part.Wood).Box(-hx+.55f,hx-.55f,.42f,.52f,-hz+.28f,-hz+.82f,true);
+                    B(Part.Metal).Rod(new Vector3(hx+.55f,0,hz+.15f),new Vector3(hx+.55f,2.55f,hz+.15f),.04f,.04f,8,false);
+                    B(Part.Blue).Box(hx+.30f,hx+.80f,1.95f,2.52f,hz+.10f,hz+.20f,true);
+                    B(Part.Lamp).Box(hx+.36f,hx+.74f,2.10f,2.42f,hz+.20f,hz+.23f,true);
+                    break;
                 }
             }
         }

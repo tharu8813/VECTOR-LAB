@@ -229,7 +229,7 @@ namespace VectorLab.Research
         private bool InDriverSeat=>cameraMode==RefinedDrivingHandling.CameraMode.Driver&&carView!=null&&!cityFixed&&!OnFoot;
         // Follows the exposure, so the cabin keeps its share of the picture by day. At night only the lit keys and lines give a little, and the grey sky of a rainy day is bright enough.
         // What falls on the car: nothing under a deck.
-        private float CarRain=>!Raining||CityActive&&spatialSession!=null&&SpatialCityParking.Covered(spatialSession.Center)?0:(float)weather.Rain;
+        private float CarRain=>!Raining||CityActive&&spatialSession!=null&&(SpatialCityParking.Covered(spatialSession.Center)||SpatialCityScenery.InTunnel(spatialSession.Center.x,spatialSession.Center.z))?0:(float)weather.Rain;
         private float CabinCandela=>Mathf.Max(0,skyLook.Mix(3.4f*(1-.6f*weather.Cover),1.2f,HeadlightsOn?.035f:0))*Mathf.Pow(2,Mathf.Lerp(skyLook.Exposure,skyLook.Covered,weather.Cover));
         // No more pictures for the mirrors once the eye is elsewhere.
         private void LeaveSeat()

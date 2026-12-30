@@ -207,9 +207,9 @@ namespace VectorLab.Research
             dryLook.Clear();wetRoads.Clear();soakedFilm=soakedPuddles=soakedGutters=0;
             if(RenderMaterials.IsHdrp&&roadMaterial!=null)
             {
-                wetRoads.Add(MeadowActive?new WetRoad{Material=roadMaterial,Dry="DirtRoad",Wet="WetDirtRoad",Shine=.14f,Soaked=new Color(.56f,.52f,.48f)}:
-                    new WetRoad{Material=roadMaterial,Dry="Asphalt",Wet="WetAsphalt",Shine=.30f,Soaked=new Color(.52f,.53f,.55f)});
-                foreach(var m in mapMaterials)if(m!=null&&m.name=="Town Gutter")wetRoads.Add(new WetRoad{Material=m,Dry="Gutter",Wet="WetGutter",Shine=.24f,Soaked=new Color(.55f,.55f,.55f),Gutter=true});
+                wetRoads.Add(MeadowActive?new WetRoad{Material=roadMaterial,Dry="DirtRoad",Wet="WetDirtRoad",Shine=.12f,Soaked=new Color(.56f,.52f,.48f)}:
+                    new WetRoad{Material=roadMaterial,Dry="Asphalt",Wet="WetAsphalt",Shine=.18f,Soaked=new Color(.52f,.53f,.55f)});
+                foreach(var m in mapMaterials)if(m!=null&&m.name=="Town Gutter")wetRoads.Add(new WetRoad{Material=m,Dry="Gutter",Wet="WetGutter",Shine=.16f,Soaked=new Color(.55f,.55f,.55f),Gutter=true});
             }
             carView?.Soak(0);Dampen();
         }
@@ -242,7 +242,7 @@ namespace VectorLab.Research
         }
         private void Soak(Material m)
         {
-            if(m==null||!m.HasProperty("_BaseColor")||!m.HasProperty("_Smoothness"))return;
+            if(m==null||m.name=="Town Dark"||!m.HasProperty("_BaseColor")||!m.HasProperty("_Smoothness"))return;
             if(!dryLook.TryGetValue(m,out var dry))dryLook[m]=dry=(m.GetColor("_BaseColor"),m.GetFloat("_Smoothness"));
             bool front=m.HasProperty("_MaskMap")&&m.GetTexture("_MaskMap")!=null;float dark=Mathf.Lerp(1,front?.88f:.66f,soakedFilm);
             m.SetColor("_BaseColor",new Color(dry.Tint.r*dark,dry.Tint.g*dark,dry.Tint.b*dark,dry.Tint.a));

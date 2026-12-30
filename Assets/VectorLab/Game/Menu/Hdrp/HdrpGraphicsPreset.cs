@@ -168,10 +168,10 @@ namespace VectorLab.Game
                 // An open shutter of a fifth of the frame, high quality tiles so edges beside the small map do not show patchy blur.
                 occlusion=profile.Add<ScreenSpaceAmbientOcclusion>();
                 blur=profile.Add<MotionBlur>();blur.intensity.Override(Blurring);blur.maximumVelocity.Override(40);blur.minimumVelocity.Override(4f);blur.quality.levelAndOverride=(2,true);
-                // What the lens itself adds round something glaring: a short streak. No ghosts: with a low sun ahead they stood as a bright spot in the shadow of the car.
-                var lens=profile.Add<ScreenSpaceLensFlare>();lens.intensity.Override(HdrpDaytimeRenderer.Knob("lens",.10f));lens.tintColor.Override(new Color(1,.94f,.86f));lens.bloomMip.Override(2);
+                // What the lens itself adds round something glaring: subtle streak that won't blind oncoming headlights or sunset roads.
+                var lens=profile.Add<ScreenSpaceLensFlare>();lens.intensity.Override(HdrpDaytimeRenderer.Knob("lens",.045f));lens.tintColor.Override(new Color(1,.94f,.86f));lens.bloomMip.Override(2);
                 lens.firstFlareIntensity.Override(0);lens.secondaryFlareIntensity.Override(0);lens.warpedFlareIntensity.Override(0);lens.samples.Override(2);lens.vignetteEffect.Override(1);
-                lens.streaksIntensity.Override(HdrpDaytimeRenderer.Knob("streaks",.25f));lens.streaksLength.Override(.20f);lens.streaksThreshold.Override(1.65f);
+                lens.streaksIntensity.Override(HdrpDaytimeRenderer.Knob("streaks",.10f));lens.streaksLength.Override(.16f);lens.streaksThreshold.Override(2.4f);
                 volume=new GameObject("Graphics options").AddComponent<Volume>();
                 volume.isGlobal=true;volume.priority=20;volume.sharedProfile=profile;
                 // Mirrors and what glass reflects are small pictures: shadows near by do, or the town would be drawn four more times for each.

@@ -22,10 +22,11 @@ namespace VectorLab.Research
         private int StallHere=>StallOf(Here,(float)foot.Position.X,(float)foot.Position.Z);
         private static int StallOf(Indoor.Room r,float x,float z){if(r==null||r.Fit!=ShopRooms.Fit.Metro)return -1;r.Local(x,z,out float a,out float b);return ShopRooms.StallAt(a,b);}
         private ShopRooms.Fit? FitHere{get{int k=StallHere;return k>=0?ShopRooms.Stalls[k].Fit:Here?.Fit;}}
-        private bool UnderRoof=>BusAboard||Here!=null&&Here.Fit!=ShopRooms.Fit.Roof||InTower||WayDown>.25f;
-        // The drops one sees: none far below the streets, and none under a roof near the camera.
-        private float RainSeen=>!OnFoot?weather.Rain:Below?0:weather.Rain*(1-Mathf.Clamp01((float)WayDown*1.6f));
-        private float RainHeard=>!OnFoot?weather.Rain:Below?0:UnderRoof?weather.Rain*.22f:weather.Rain;
+        private bool InTunnelNow=>CityActive&&spatialSession!=null&&SpatialCityScenery.InTunnel(OnFoot?foot.Position.X:DrivingCenter.x,OnFoot?foot.Position.Z:DrivingCenter.z);
+        private bool UnderRoof=>BusAboard||Here!=null&&Here.Fit!=ShopRooms.Fit.Roof||InTower||WayDown>.25f||InTunnelNow;
+        // The drops one sees: none far below the streets, none inside tunnels, and none under a roof near the camera.
+        private float RainSeen=>InTunnelNow?0:!OnFoot?weather.Rain:Below?0:weather.Rain*(1-Mathf.Clamp01((float)WayDown*1.6f));
+        private float RainHeard=>InTunnelNow?weather.Rain*.12f:!OnFoot?weather.Rain:Below?0:UnderRoof?weather.Rain*.22f:weather.Rain;
         private void ShelterFromRain()
         {if(!CityActive||drivingCamera==null)RainShelter.Clear();else RainShelter.Look(transform.InverseTransformPoint(drivingCamera.transform.position),OnFoot?indoor:null);}
         private Vector3 FootStands=>new Vector3((float)foot.Position.X,(float)footY,(float)foot.Position.Z);

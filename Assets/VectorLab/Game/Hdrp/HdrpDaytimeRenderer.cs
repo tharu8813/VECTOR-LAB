@@ -168,7 +168,7 @@ namespace VectorLab.Game
             solid.globalWindSpeed.Override(new WindParameter.WindParamaterValue{mode=WindParameter.WindOverrideMode.Custom,customValue=45,multiplyValue=1});
             solid.shadows.Override(true);solid.shadowResolution.Override(VolumetricClouds.CloudShadowResolution.High512);solid.shadowDistance.Override(6000);
             // Haze over the far hills, deeper corners and a little more contrast.
-            glow=cloudProfile.Add<Bloom>();glow.highQualityFiltering=true;glow.threshold.Override(1.18f);glow.scatter.Override(.58f);
+            glow=cloudProfile.Add<Bloom>();glow.highQualityFiltering=true;glow.threshold.Override(1.45f);glow.scatter.Override(.52f);
             haze=cloudProfile.Add<Fog>();haze.enabled.Override(true);haze.colorMode.Override(FogColorMode.SkyColor);haze.baseHeight.Override(0);haze.enableVolumetricFog.Override(false);
             foreach(var p in haze.parameters)if(p is FogControlParameter control)mistControl=control;
             var corner=cloudProfile.Add<ScreenSpaceAmbientOcclusion>();corner.intensity.Override(Knob("ao",1.3f));corner.radius.Override(Knob("aoradius",1.1f));corner.directLightingStrength.Override(Knob("aodirect",.12f));
@@ -203,8 +203,8 @@ namespace VectorLab.Game
             air.aerosolDensity.Override(Mathf.Lerp(.0119f,Knob("dust",.045f),high));air.colorSaturation.Override(Mathf.Lerp(1,Knob("skycolor",.80f),high));
             air.groundTint.Override(Color.Lerp(new Color(.12f,.10f,.09f),new Color(.36f,.34f,.31f)*Knob("ground",1),high));air.exposure.Override(Knob("sky",.32f)*high);
             float raise=Knob("lift",.03f)*high,cool=Knob("cool",-.01f)*high;lift.shadows.Override(new Vector4(1,1,1+cool,raise));lift.midtones.Override(new Vector4(1,1,1,Knob("mid",0)*high));lift.highlights.Override(new Vector4(1,1,1,Knob("top",0)*high));
-            // The disc of a high sun is so bright that its glow would cover the whole picture; low suns and lamps keep theirs.
-            glow.intensity.Override(Knob("bloom",.2f)*Mathf.Lerp(1,Knob("bloomday",.28f),Mathf.Clamp01((float)look.SunHeight/4)));
+            // The disc of a high sun is so bright that its glow would cover the whole picture; low suns and lamps keep a controlled bloom.
+            glow.intensity.Override(Knob("bloom",.13f)*Mathf.Lerp(1,Knob("bloomday",.32f),Mathf.Clamp01((float)look.SunHeight/6)));
             // Equal steps of cover add equal amounts of mist.
             haze.meanFreePath.Override(1/Mathf.Lerp(1/Mathf.Lerp(3200,Knob("haze",4200),high),1/420f,cover));haze.maximumHeight.Override(Mathf.Lerp(320,400,cover));haze.maxFogDistance.Override(Mathf.Lerp(8000,6000,cover));
             haze.enableVolumetricFog.Override(HdrpGraphicsPreset.Shafts);ShowMist(HdrpGraphicsPreset.Mist);haze.anisotropy.Override(.55f);haze.albedo.Override(new Color(.95f,.96f,1));haze.denoisingMode.Override(FogDenoisingMode.Both);haze.globalLightProbeDimmer.Override(.8f);haze.sliceDistributionUniformity.Override(.6f);
@@ -297,7 +297,7 @@ namespace VectorLab.Game
             var light=new GameObject(name).AddComponent<Light>();
             light.transform.SetParent(parent,false);
             light.type=LightType.Spot;var data=light.gameObject.AddComponent<HDAdditionalLightData>();
-            light.lightUnit=LightUnit.Candela;light.intensity=far?40000:2600;
+            light.lightUnit=LightUnit.Candela;light.intensity=far?28000:1800;
             light.spotAngle=far?LowCone:NearCone;light.innerSpotAngle=far?2:60;DrawBeams();if(!far)data.SetCookie(spread);light.range=far?180:45;
             light.color=new Color(1,.95f,.86f);light.shadows=LightShadows.None;
             if(far)
@@ -311,7 +311,7 @@ namespace VectorLab.Game
         public void SetBeam(Light far,bool high)
         {
             DrawBeams();if(far.cookie==(high?tall:beam)&&far.range>0&&Mathf.Approximately(far.range,high?260:140))return;
-            far.spotAngle=high?HighCone:LowCone;far.innerSpotAngle=far.spotAngle*.95f;far.intensity=high?95000:40000;far.range=high?260:140;
+            far.spotAngle=high?HighCone:LowCone;far.innerSpotAngle=far.spotAngle*.95f;far.intensity=high?62000:28000;far.range=high?260:140;
             if(far.TryGetComponent<HDAdditionalLightData>(out var data))data.SetCookie(high?tall:beam);
         }
         public void Release()

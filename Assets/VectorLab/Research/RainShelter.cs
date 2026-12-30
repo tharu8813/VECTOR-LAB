@@ -42,6 +42,9 @@ namespace VectorLab.Research
             {
                 var s=SpatialCityParking.Tower(eye.x,eye.z,40);places.Add(new Place{Middle=new Vector3((s.X0+s.X1)*.5f,SpatialCityParking.Height(SpatialCityParking.Levels-1)-.1f,(float)s.Middle),Along=Vector3.right,Wide=(s.X1-s.X0)*.5f,Deep=s.Half});
             }
+            // No rain falls inside mountain tunnels or underground urban underpasses.
+            if(SpatialCityScenery.InTunnel(eye.x,eye.z)&&places.Count<Most)
+                places.Add(new Place{Middle=new Vector3(eye.x,eye.y+12f,eye.z),Along=Vector3.right,Wide=140f,Deep=140f});
         }
     }
 }

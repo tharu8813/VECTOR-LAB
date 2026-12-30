@@ -59,30 +59,31 @@ namespace VectorLab.Research
                             new Vector3(way.x, 0, way.z).normalized));
                     }
                 }
-                // Interior ceiling lanterns (feet placed outside the road verge, reaching inward into the arch).
-                for (double s = spec.From + 18; s <= spec.To - 18; s += 32)
+                // Interior cool-white ceiling lanterns (feet placed outside the road verge, reaching inward into the arch).
+                for (double s = spec.From + 12; s <= spec.To - 12; s += 18)
                 {
                     OuterLand.At(w, s, wallIn + .4, out double x, out double z, out double y, out double dx, out double dz);
                     var inward = new Vector3((float)dz, 0, (float)-dx).normalized;
                     lanterns.Add(new Lantern(new Vector3((float)x, (float)y, (float)z), inward, 6.4f, (float)(w.Half * .65)));
                 }
-                // Dense mountain forest planted across the towering ridge over the 440 m tunnel.
-                for (double s = spec.From + 10; s <= spec.To - 10; s += 14)
+                // Dense mountain forest planted across the towering, long north-south ridge over and flanking the 440 m tunnel.
+                for (double s = spec.From - 20; s <= spec.To + 20; s += 16)
                 {
-                    foreach (double across in new[] { -48.0, -32.0, -18.0, -8.0, 2.0, 12.0, 24.0, 38.0, 52.0 })
+                    foreach (double across in new[] { -145.0, -115.0, -86.0, -60.0, -40.0, -24.0, -12.0, 2.0, 14.0, 28.0, 46.0, 68.0, 96.0, 128.0, 155.0 })
                     {
-                        double jx = d.Range(-4.5f, 4.5f), jz = d.Range(-4.5f, 4.5f);
+                        double jx = d.Range(-5.5f, 5.5f), jz = d.Range(-5.5f, 5.5f);
                         double ac = across + jx;
-                        OuterLand.At(w, s + jz, ac, out double x, out double z, out double y, out _, out _);
+                        OuterLand.At(w, Math.Max(10, Math.Min(w.Length - 10, s + jz)), ac, out double x, out double z, out double y, out _, out _);
+                        if (Math.Abs(ac) < w.Half + 6 && (s < spec.From + 12 || s > spec.To - 12)) continue;
                         double tLen = Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (s - spec.From) / (spec.To - spec.From))));
                         double shellH = Math.Abs(ac) < (w.Half + 2.5) ? 2.4 + 5.6 * Math.Sqrt(Math.Max(0, 1 - (ac / (w.Half + 2.6)) * (ac / (w.Half + 2.6)))) + 1.0 : 0;
-                        double ridge = Math.Max(OuterLand.Ground(x, z) - y, 10 + 54 * tLen * tLen);
+                        double ridge = Math.Max(OuterLand.Ground(x, z) - y, (s >= spec.From && s <= spec.To ? 10 + 58 * tLen * tLen : 0));
                         float mound = (float)Math.Max(shellH + 1.2, ridge);
-                        if (mound < 6.0f) continue;
+                        if (mound < 5.0f) continue;
                         var foot = new Vector3((float)x, (float)y + mound - .5f, (float)z);
-                        float high = d.Range(8.0f, 13.5f);
+                        float high = d.Range(8.5f, 15.0f);
                         var kind = d.Next() < .55 ? TreeShape.Kind.Zelkova : TreeShape.Kind.Plane;
-                        outerTrees.Add(new Planted(foot, d.Next() * 6.28f, high * d.Range(.86f, 1.15f), high, kind, d.Index(TreeShape.Shapes)));
+                        outerTrees.Add(new Planted(foot, d.Next() * 6.28f, high * d.Range(.86f, 1.18f), high, kind, d.Index(TreeShape.Shapes)));
                     }
                 }
             }
@@ -127,6 +128,23 @@ namespace VectorLab.Research
 
                     // Raised side walkways, delineator reflectors, & lower tiled concrete side walls with expansion joints.
                     bool joint = ((int)Math.Round((s - spec.From) / step)) % 2 == 0;
+                    // Matte dry tunnel road overlay (never gets rain puddles or blinding sun glare) + crisp lane markings.
+                    float roadW = (float)w.Half + .26f;
+                    on.On(Part.Dark, See.Wide, (float)mx, (float)mz).Quad(BasePt(s, -roadW, .022), BasePt(e, -roadW, .022), BasePt(e, roadW, .022), BasePt(s, roadW, .022), Vector3.up);
+                    var yc = on.On(Part.LineYellow, See.Middle, (float)mx, (float)mz);
+                    foreach (float o in new[] { -.12f, .12f })
+                        yc.Quad(BasePt(s, o - .05f, .034), BasePt(e, o - .05f, .034), BasePt(e, o + .05f, .034), BasePt(s, o + .05f, .034), Vector3.up);
+                    var wc = on.On(Part.LineWhite, See.Middle, (float)mx, (float)mz);
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        float edgeX = side * ((float)w.Half - .12f);
+                        wc.Quad(BasePt(s, edgeX - .06f, .034), BasePt(e, edgeX - .06f, .034), BasePt(e, edgeX + .06f, .034), BasePt(s, edgeX + .06f, .034), Vector3.up);
+                        if (joint && w.Lanes > 1)
+                        {
+                            float divX = side * (float)w.Lane;
+                            wc.Quad(BasePt(s + 1.0, divX - .05f, .034), BasePt(Math.Min(e, s + 4.2), divX - .05f, .034), BasePt(Math.Min(e, s + 4.2), divX + .05f, .034), BasePt(s + 1.0, divX + .05f, .034), Vector3.up);
+                        }
+                    }
                     foreach (int side in new[] { -1, 1 })
                     {
                         float c0 = side * ((float)w.Half + .25f), c1 = side * rIn, cOut = side * rOut;
@@ -538,8 +556,10 @@ namespace VectorLab.Research
                 }
 
                 // 1. Sunken sloped & flat underground asphalt road surface + sloped lane markings.
+                // Covered bore uses matte dry Part.Dark so rain puddles and sun glare never appear inside the tunnel!
                 const double step = 3.0;
                 var road = on(Part.Road, mx, mz);
+                var dryRoad = on(Part.Dark, mx, mz);
                 var yLine = on(Part.LineYellow, mx, mz);
                 var wLine = on(Part.LineWhite, mx, mz);
                 for (double s = r0; s < r1 - .01; s += step)
@@ -550,7 +570,8 @@ namespace VectorLab.Research
                     var p10 = Pt(-half, e, y1); var p11 = Pt(half, e, y1);
                     var n = Vector3.Cross(p10 - p00, p01 - p00).normalized;
                     if (n.y < 0) n = -n;
-                    road.Quad(p00, p10, p11, p01, n);
+                    bool inBore = (s + e) * .5 >= b0 && (s + e) * .5 <= b1;
+                    (inBore ? dryRoad : road).Quad(p00, p10, p11, p01, n);
 
                     // Double yellow centerline right on the sunken asphalt.
                     foreach (double c in new[] { -.12, .12 })

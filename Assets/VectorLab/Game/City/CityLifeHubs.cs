@@ -53,7 +53,12 @@ namespace VectorLab.Research
             overpassWalkers.Clear();
             if (people <= 0) return;
             hubRand = new TrafficRandom(seed + 2300);
-            if (OuterLand.Here) LayAirportHub();
+            if (OuterLand.Here)
+            {
+                LayAirportHub();
+                LayRuralHub(3, 3460, 780, 9600);
+                LayRuralHub(4, 3500, -708, 9700);
+            }
             if (SpatialCity.Seoul)
             {
                 LayGwanghwamunHub();
@@ -146,6 +151,74 @@ namespace VectorLab.Research
                 });
             };
             SpawnHubCitizens(zone, 8200, true);
+            hubZones.Add(zone);
+        }
+
+        // Active countryside villagers walking between village hall, pavilion, market, bus stop, and farmhouses (Living Citizens Rule).
+        private void LayRuralHub(int id, double cx, double cz, int seed)
+        {
+            var zone = new HubZone_
+            {
+                Id = id,
+                Center = new TrafficVector(cx, cz),
+                Wake = 320,
+                Sleep = 400,
+                Count = 10,
+                Wanted = () =>
+                {
+                    double h = Hour;
+                    return h >= 7.0 && h < 20.5 ? 10 : 4;
+                },
+                PlaceHeight = p => { p.Depth = 0; p.DepthBefore = 0; p.Within = false; }
+            };
+            void Add(double x, double z, double facing, Act act, double from, double to, Load give = Load.None)
+            {
+                zone.Spots.Add(new HubSpot_ { Hub = id, P = new TrafficVector(x, z), Facing = facing, Do = act, From = from, To = to, Inside = false, Give = give });
+            }
+            // Gather real outdoor front-yard / village-square spots from the countryside buildings in this village.
+            foreach (var b in SpatialCityScenery.OuterBuildings)
+            {
+                if (Math.Abs(b.At.x - cx) > 120 || Math.Abs(b.At.z - cz) > 120) continue;
+                if (b.Kind != SpatialCityScenery.Rural.Hall && b.Kind != SpatialCityScenery.Rural.Pavilion &&
+                    b.Kind != SpatialCityScenery.Rural.Market && b.Kind != SpatialCityScenery.Rural.BusStop &&
+                    b.Kind != SpatialCityScenery.Rural.House && b.Kind != SpatialCityScenery.Rural.OldHouse) continue;
+                var front = b.To(0, 0, b.Deep * .5f + 2.0f);
+                var face = b.To(0, 0, 1) - b.At;
+                double ang = Math.Atan2(face.z, face.x);
+                var act = b.Kind == SpatialCityScenery.Rural.Pavilion || b.Kind == SpatialCityScenery.Rural.BusStop ? Act.Sit
+                    : b.Kind == SpatialCityScenery.Rural.Market ? Act.Browse : Act.Chat;
+                var give = b.Kind == SpatialCityScenery.Rural.Market ? Load.Bag : Load.None;
+                Add(front.x, front.z, ang + Math.PI, act, 14, 42, give);
+            }
+            if (zone.Spots.Count < 4)
+            {
+                for (int k = 0; k < 8; k++)
+                {
+                    double a = k * Math.PI * .25;
+                    Add(cx + Math.Cos(a) * 18, cz + Math.Sin(a) * 18, a + Math.PI, Act.Chat, 12, 32);
+                }
+            }
+            double x0 = cx - 135, x1 = cx + 135, z0 = cz - 135, z1 = cz + 135;
+            zone.Survey = () =>
+            {
+                var near = new int[32];
+                return new Walkable(x0, z0, x1, z1, 1.4, (x, z) =>
+                {
+                    if (x < x0 + 2 || x > x1 - 2 || z < z0 + 2 || z > z1 - 2) return 0;
+                    var p = new TrafficVector(x, z);
+                    double gy = OuterLand.Rise(x, z);
+                    int n = solids.Select(x, z, .45f, near);
+                    for (int i = 0; i < n; i++)
+                    {
+                        var box = solids.Box(near[i]);
+                        if (box.Max.y > gy + .4 && box.Min.y < gy + 1.9 && FootWorld.Touch(box, p, .42, out _, out _)) return 0;
+                    }
+                    // Prefer road shoulders / village lanes over deep fields.
+                    double edge = OuterLand.Edge(x, z, out _, out _);
+                    return edge < 0 ? 3 : edge < 4.5 ? 1 : 2;
+                });
+            };
+            SpawnHubCitizens(zone, seed, false);
             hubZones.Add(zone);
         }
 

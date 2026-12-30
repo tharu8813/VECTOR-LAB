@@ -1992,7 +1992,7 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.Awning,"Awning",new Color(.5f,.12f,.1f));Add(SpatialCityScenery.Part.SignalBox,null,new Color(.035f,.04f,.04f),null,.35f);
             Add(SpatialCityScenery.Part.RoofGreen,"Concrete",new Color(.13f,.33f,.22f),new Color(.24f,.56f,.38f));Add(SpatialCityScenery.Part.RoofTile,"Cladding",new Color(.17f,.19f,.22f),new Color(.22f,.25f,.30f));Add(SpatialCityScenery.Part.RoofRed,"Cladding",new Color(.40f,.17f,.12f),new Color(.52f,.22f,.15f));
             Add(SpatialCityScenery.Part.Sand,"Sand",new Color(.55f,.44f,.31f));Add(SpatialCityScenery.Part.Soil,"Sand",new Color(.17f,.13f,.10f),new Color(.36f,.32f,.29f));Add(SpatialCityScenery.Part.Water,null,new Color(.045f,.08f,.085f),null,.95f);Add(SpatialCityScenery.Part.Cable,null,new Color(.03f,.03f,.032f),null,.3f);
-            Add(SpatialCityScenery.Part.RoadSign,"RoadSign",new Color(.6f,.6f,.6f));Add(SpatialCityScenery.Part.Panel,null,new Color(.44f,.57f,.58f),null,.7f);Add(SpatialCityScenery.Part.LineWhite,"Paint",stone,new Color(.74f,.75f,.74f));Add(SpatialCityScenery.Part.LineYellow,"Paint",stone,new Color(.74f,.55f,.13f));
+            Add(SpatialCityScenery.Part.RoadSign,"RoadSign",new Color(.6f,.6f,.6f));Add(SpatialCityScenery.Part.Panel,null,new Color(.44f,.57f,.58f),null,.7f);Add(SpatialCityScenery.Part.LineWhite,"Paint",stone,new Color(.86f,.87f,.86f),0,.08f);Add(SpatialCityScenery.Part.LineYellow,"Paint",stone,new Color(.90f,.66f,.14f),0,.08f);
             Add(SpatialCityScenery.Part.GuideSign,"GuideSign",new Color(.05f,.4f,.27f));Add(SpatialCityScenery.Part.CitySign,"CitySign",new Color(.2f,.2f,.2f));Add(SpatialCityScenery.Part.Lacquer,null,new Color(.27f,.062f,.042f),null,.35f);
             Add(SpatialCityScenery.Part.Ashlar,"Ashlar",stone,new Color(.74f,.735f,.72f));Add(SpatialCityScenery.Part.Giwa,"Giwa",new Color(.24f,.25f,.27f));Add(SpatialCityScenery.Part.Plaza,"Plaza",stone,new Color(.70f,.70f,.70f));Add(SpatialCityScenery.Part.Court,"Court",stone,new Color(.66f,.655f,.64f));Add(SpatialCityScenery.Part.Dancheong,"Dancheong",new Color(.22f,.36f,.28f));Add(SpatialCityScenery.Part.Boards,"Boards",new Color(.5f,.5f,.5f));
             Add(SpatialCityScenery.Part.Rooms,"Boards",new Color(.1f,.12f,.13f),new Color(.115f,.20f,.255f));Add(SpatialCityScenery.Part.Statue,"Concrete",stone,new Color(.90f,.885f,.84f));Add(SpatialCityScenery.Part.Bronze,null,new Color(.115f,.125f,.095f),null,.46f,.62f);Add(SpatialCityScenery.Part.Gold,null,new Color(.52f,.375f,.15f),null,.52f,.72f);
@@ -2052,7 +2052,7 @@ namespace VectorLab.Research
         }
         // As many real cars around the player as this computer can work out beside everything else.
         private static int TownBodies=>Mathf.Clamp(SystemInfo.processorCount/2-3,1,6);
-        private float HeadlightGlow=>!HeadlightsOn?0:2*(controls.Shining==CarControls.Beam.High?1.6f:1);
+        private float HeadlightGlow=>!HeadlightsOn?0:.95f*(controls.Shining==CarControls.Beam.High?1.45f:1);
         private void SetHeadlights(bool on)
         {
             if(DaytimeRenderer==null)return;

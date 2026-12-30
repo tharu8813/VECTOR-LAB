@@ -284,12 +284,12 @@ namespace VectorLab.Research
             hallLoud=Math.Max(hallLoud*.99997,tunnel);
             if(hallLoud<1e-3)return;
             // Four paths through the tube, mixed into each other at every turn.
-            double w=hall[0].Back(hallLength[0]),x=hall[1].Back(hallLength[1]),y=hall[2].Back(hallLength[2]),z=hall[3].Back(hallLength[3]),into=around*tunnel*.5;
+            double w=hall[0].Back(hallLength[0]),x=hall[1].Back(hallLength[1]),y=hall[2].Back(hallLength[2]),z=hall[3].Back(hallLength[3]),into=around*tunnel*.62;
             hallLow[0]+=(w-hallLow[0])*hallCut;hallLow[1]+=(x-hallLow[1])*hallCut;hallLow[2]+=(y-hallLow[2])*hallCut;hallLow[3]+=(z-hallLow[3])*hallCut;
             w=w*.35+hallLow[0]*.65;x=x*.35+hallLow[1]*.65;y=y*.35+hallLow[2]*.65;z=z*.35+hallLow[3]*.65;
             w*=hallKeep[0];x*=hallKeep[1];y*=hallKeep[2];z*=hallKeep[3];
             hall[0].Push(into+.5*(w+x+y+z));hall[1].Push(into+.5*(w-x+y-z));hall[2].Push(into+.5*(w+x-y-z));hall[3].Push(into+.5*(w-x-y+z));
-            left+=(w+y)*.42;right+=(x+z)*.42;
+            left+=(w+y)*.56;right+=(x+z)*.56;
         }
         // Air tumbling in through the opening: deep, uneven, and with the square of the speed.
         private void Buffet(double white,double other,ref double left,ref double right)
