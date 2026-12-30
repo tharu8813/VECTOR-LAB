@@ -181,6 +181,11 @@ namespace VectorLab.Research
                 // Up and down at an even slope with long round crests.
                 for(int i=0;i<n;i++){double s=i*way.Pace,up=Smooth((s-a)/(m-SpanHalf-a)),down=Smooth((b-s)/(b-m-SpanHalf));double high=s<m?up:down;y[i]=s<a?Math.Max(0,Ground(p[i].X,p[i].Z)-.14)*Smooth((s-60)/80):way.B.Y+(SpanHigh-way.B.Y)*high;if(s<a)y[i]*=Smooth((a-s)/120);}
             }
+            else if(way.Name=="East"&&way.A.Gate>=0)
+            {
+                // Keep the Eastern mountain tunnel road smooth along the valley floor while the 75m mountain rises above it.
+                for(int i=0;i<n;i++)y[i]=Low+.6*Smooth((i*way.Pace-120)/200)*Smooth((way.Length-i*way.Pace-80)/180);
+            }
             else for(int i=0;i<n;i++)y[i]=Ground(p[i].X,p[i].Z);
             if(way.Name!="Bridge")
             {
@@ -215,7 +220,17 @@ namespace VectorLab.Research
                 double shore=x-ShoreX(z);if(shore>0)return SpatialCityScenery.Hill(x,z);double main=Math.Max(-9,Low+.14+shore*.06),isle=IslandEdge(x,z),up=isle<-62?Low:isle<0?-2.6+(Low+2.6)*Smooth(-isle/62):Math.Max(-9,-2.6-isle*.06);
                 return Math.Max(main,up);
             }
-            double seam=SpatialCity.EdgeMaxX+590;if(x<=seam)return SpatialCityScenery.Hill(x,z);
+            double seam=SpatialCity.EdgeMaxX+590;
+            // Massive forested Eastern Mountain Range separating Seoul from the countryside villages (pierced by the 440m East tunnel).
+            double mtDx=Math.Abs(x-2960);
+            double mountain=0;
+            if(mtDx<300)
+            {
+                double across=Smooth(1-mtDx/300.0);
+                double ridge=.76+.18*Math.Sin(z*.0065+.4)+.12*Math.Cos(x*.019-z*.011)+.07*Math.Sin(z*.028+x*.017);
+                mountain=74*across*across*ridge;
+            }
+            if(x<=seam)return SpatialCityScenery.Hill(x,z)+mountain;
             double open=Smooth((x-seam)/320),y=5.5*Math.Sin(x/205+.3)*Math.Cos(z/240+.4)+3.2*Math.Sin((x+z)/150+1)+2;
             // Level where something large stands; low round the reservoir; hills all round.
             double cx=Math.Max(0,Math.Abs(x-CircuitX)-CircuitHalfX),cz=z<CircuitZ?Math.Max(0,CircuitZ-CircuitSouth-z):Math.Max(0,z-CircuitZ-CircuitNorth),off=Math.Sqrt(cx*cx+cz*cz);y*=Hollow(off,20,260);
@@ -225,7 +240,7 @@ namespace VectorLab.Research
             double far=Math.Max(Smooth((Math.Abs(z+60)-1330)/560),Smooth((x-5470)/330)),wave=.72+.2*Math.Sin(x*.0083+z*.0051+1)+.12*Math.Sin(x*.021-z*.0157)+.06*Math.Sin(z*.043+x*.031);
             // The hills behind the circuit begin where its own ground ends.
             if(z>0)far*=Hollow(off,20,200);
-            y=Low+y*open*(1-far)+135*far*wave;return open>=1?y:SpatialCityScenery.Hill(x,z)*(1-open)+y*open;
+            y=Low+y*open*(1-far)+135*far*wave+mountain;return open>=1?y:SpatialCityScenery.Hill(x,z)*(1-open)+y*open+mountain*(1-open);
         }
         private const double Low=.1;
 

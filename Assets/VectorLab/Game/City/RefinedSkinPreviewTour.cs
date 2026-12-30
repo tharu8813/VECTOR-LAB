@@ -205,6 +205,7 @@ namespace VectorLab.Research
             new Stop{Name="T1-mountain-tunnel",Map=SpatialMap.Seoul,Tunnel=0},
             new Stop{Name="T2-urban-tunnel",Map=SpatialMap.Seoul,Tunnel=1},
             new Stop{Name="T3-urban-tunnel-road",Map=SpatialMap.Seoul,Tunnel=2},
+            new Stop{Name="T4-mountain-exit",Map=SpatialMap.Seoul,Tunnel=3},
         };
         private static readonly string[] Counted={"Draw Calls Count","Batches Count","SetPass Calls Count","Triangles Count","Shadow Casters Count","Used Textures Bytes","Render Textures Bytes","Video Memory Bytes","GC Allocated In Frame"};
         private System.Collections.IEnumerator Tour(string folder,string only)

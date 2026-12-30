@@ -20,10 +20,8 @@ namespace VectorLab.Research
 
         private static readonly OuterTunnelSpec[] outerTunnelSpecs =
         {
-            // Eastern countryside highway mountain tunnel (180 m) through the rolling green ridge.
-            new OuterTunnelSpec("East", OuterLand.Kind.Country, 340, 520, 4101),
-            // Western airport expressway hill tunnel (150 m) on the approach to Inman Airport.
-            new OuterTunnelSpec("Airport", OuterLand.Kind.Country, 320, 470, 4102)
+            // Long 440 m mountain tunnel piercing the massive Eastern Mountain Range between Seoul and the countryside villages.
+            new OuterTunnelSpec("East", OuterLand.Kind.Country, 250, 690, 4101)
         };
 
         private static OuterLand.Way FindOuterTunnelWay(OuterTunnelSpec spec)
@@ -68,23 +66,23 @@ namespace VectorLab.Research
                     var inward = new Vector3((float)dz, 0, (float)-dx).normalized;
                     lanterns.Add(new Lantern(new Vector3((float)x, (float)y, (float)z), inward, 6.4f, (float)(w.Half * .65)));
                 }
-                // Forested mountain ridge trees planted strictly ABOVE the outer arch roof.
-                for (double s = spec.From + 12; s <= spec.To - 12; s += 10)
+                // Dense mountain forest planted across the towering ridge over the 440 m tunnel.
+                for (double s = spec.From + 10; s <= spec.To - 10; s += 14)
                 {
-                    foreach (double across in new[] { -20.0, -11.0, 0, 11.0, 20.0 })
+                    foreach (double across in new[] { -48.0, -32.0, -18.0, -8.0, 2.0, 12.0, 24.0, 38.0, 52.0 })
                     {
-                        double jx = d.Range(-2.5f, 2.5f), jz = d.Range(-2.5f, 2.5f);
+                        double jx = d.Range(-4.5f, 4.5f), jz = d.Range(-4.5f, 4.5f);
                         double ac = across + jx;
                         OuterLand.At(w, s + jz, ac, out double x, out double z, out double y, out _, out _);
                         double tLen = Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (s - spec.From) / (spec.To - spec.From))));
-                        double c = Math.Max(0, 1 - Math.Abs(ac) / 36.0);
-                        double shellH = Math.Abs(ac) < (w.Half + 2.2) ? 2.4 + 5.6 * Math.Sqrt(Math.Max(0, 1 - (ac / (w.Half + 2.3)) * (ac / (w.Half + 2.3)))) + .8 : 0;
-                        float mound = (float)Math.Max(shellH + 1.2 * tLen, tLen * 14.5 * c * c);
-                        if (mound < 2.2f) continue;
-                        var foot = new Vector3((float)x, (float)y + mound - .25f, (float)z);
-                        float high = d.Range(6.5f, 10.5f);
-                        var kind = d.Next() < .6 ? TreeShape.Kind.Zelkova : TreeShape.Kind.Plane;
-                        outerTrees.Add(new Planted(foot, d.Next() * 6.28f, high * d.Range(.86f, 1.1f), high, kind, d.Index(TreeShape.Shapes)));
+                        double shellH = Math.Abs(ac) < (w.Half + 2.5) ? 2.4 + 5.6 * Math.Sqrt(Math.Max(0, 1 - (ac / (w.Half + 2.6)) * (ac / (w.Half + 2.6)))) + 1.0 : 0;
+                        double ridge = Math.Max(OuterLand.Ground(x, z) - y, 10 + 54 * tLen * tLen);
+                        float mound = (float)Math.Max(shellH + 1.2, ridge);
+                        if (mound < 6.0f) continue;
+                        var foot = new Vector3((float)x, (float)y + mound - .5f, (float)z);
+                        float high = d.Range(8.0f, 13.5f);
+                        var kind = d.Next() < .55 ? TreeShape.Kind.Zelkova : TreeShape.Kind.Plane;
+                        outerTrees.Add(new Planted(foot, d.Next() * 6.28f, high * d.Range(.86f, 1.15f), high, kind, d.Index(TreeShape.Shapes)));
                     }
                 }
             }
@@ -159,31 +157,36 @@ namespace VectorLab.Research
                         lamp.Quad(RingPt(s, rIn - .06f, ang - dAng, 0), RingPt(e, rIn - .06f, ang - dAng, 0), RingPt(e, rIn - .06f, ang + dAng, 0), RingPt(s, rIn - .06f, ang + dAng, 0), Vector3.down);
                     }
 
-                    // Sculpted green mountain hillside mound strictly OVER the concrete arch (never dipping into the tunnel bore!).
+                    // Massive forested mountain slope bridging seamlessly over the concrete arch into the surrounding 74m mountain range!
                     double t0 = Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (s - spec.From) / (spec.To - spec.From))));
                     double t1 = Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (e - spec.From) / (spec.To - spec.From))));
                     var hill = on.On(Part.Grass, See.Wide, (float)mx, (float)mz);
-                    float[] xs = { -38, -26, -17, -(rOut + .8f), -rOut * .7f, 0, rOut * .7f, rOut + .8f, 17, 26, 38 };
-                    float MoundH(float x, double t)
+                    float[] xs = { -75, -52, -34, -20, -(rOut + .8f), -rOut * .65f, 0, rOut * .65f, rOut + .8f, 20, 34, 52, 75 };
+                    Vector3 MountainPt(double atS, float x, double t)
                     {
+                        OuterLand.At(w, atS, x, out double gx, out double gz, out double roadY, out _, out _);
                         double ax = Math.Abs(x);
-                        double c = Math.Max(0, 1 - ax / 38.0);
-                        double hillCurve = (1.5 + 13.5 * t) * c * c;
-                        if (ax < rOut + .6f)
+                        double groundY = OuterLand.Ground(gx, gz);
+                        double riseY = OuterLand.Rise(gx, gz);
+                        // Blend from the real mountain terrain outside back across the arch crown (never dipping into the tunnel bore!).
+                        double bridgeH = Math.Max(groundY, roadY + 12 + 54 * t * t);
+                        double h = ax > 42 ? riseY : (ax > rOut + 1.5f ? riseY + (bridgeH - riseY) * OuterLand.Smooth(1 - (ax - rOut - 1.5) / 28.0) : bridgeH);
+                        if (ax < rOut + .9f)
                         {
-                            double u = Math.Min(1.0, ax / (rOut + .65));
-                            double archTop = hWall + (hCrown - hWall) * Math.Sqrt(Math.Max(0, 1 - u * u)) + .75;
-                            return (float)Math.Max(archTop + .45 + 6.5 * t * (1 - u * u * .5), hillCurve);
+                            double u = Math.Min(1.0, ax / (rOut + .95));
+                            double archTop = roadY + hWall + (hCrown - hWall) * Math.Sqrt(Math.Max(0, 1 - u * u)) + .85;
+                            double portalCap = archTop + .55 + 48 * t * (1 - u * u * .35);
+                            h = Math.Max(archTop + .45, Math.Min(h, portalCap));
                         }
-                        return (float)hillCurve;
+                        return new Vector3((float)gx, (float)h - .15f, (float)gz);
                     }
                     for (int i = 0; i < xs.Length - 1; i++)
                     {
                         float x0 = xs[i], x1 = xs[i + 1];
-                        var p00 = BasePt(s, x0, MoundH(x0, t0) - .2f);
-                        var p01 = BasePt(s, x1, MoundH(x1, t0) - .2f);
-                        var p10 = BasePt(e, x0, MoundH(x0, t1) - .2f);
-                        var p11 = BasePt(e, x1, MoundH(x1, t1) - .2f);
+                        var p00 = MountainPt(s, x0, t0);
+                        var p01 = MountainPt(s, x1, t0);
+                        var p10 = MountainPt(e, x0, t1);
+                        var p11 = MountainPt(e, x1, t1);
                         var n = Vector3.Cross(p10 - p00, p01 - p00).normalized;
                         if (n.y < 0) n = -n;
                         hill.Quad(p00, p10, p11, p01, n);
@@ -519,8 +522,17 @@ namespace VectorLab.Research
             {
                 var w = FindOuterTunnelWay(outerTunnelSpecs[0]);
                 if (w == null) return false;
-                eye = OuterAt(w, outerTunnelSpecs[0].From - 36, 0, 2.8f);
-                aim = OuterAt(w, outerTunnelSpecs[0].From + 18, 0, 3.6f);
+                eye = OuterAt(w, outerTunnelSpecs[0].From - 58, 0, 3.2f);
+                aim = OuterAt(w, outerTunnelSpecs[0].From + 35, 0, 9.5f);
+                return true;
+            }
+            if (which == 3)
+            {
+                var w = FindOuterTunnelWay(outerTunnelSpecs[0]);
+                if (w == null) return false;
+                // Emerging from the east portal looking out toward the countryside villages!
+                eye = OuterAt(w, outerTunnelSpecs[0].To - 22, 0, 2.4f);
+                aim = OuterAt(w, outerTunnelSpecs[0].To + 120, 0, 4.5f);
                 return true;
             }
             if (cityTunnels.Count == 0) return false;
