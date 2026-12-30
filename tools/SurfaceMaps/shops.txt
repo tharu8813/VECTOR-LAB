@@ -35,7 +35,7 @@ W|bakery|1|efe3cd|5a321a|c07a35|b|밀밭제과|BAKERY
 P|con|0|5b2a86|ffffff|ffcf2e|m|모아24|편의점
 D|food|3|1b1b1b|fff4e0|d8392b|k|돌담갈비|숯불구이
 M|food|3|f6efe2|a22417|d79a3a|m|손칼국수|직접 뽑는 면
-P|pharm|7|f7fbff|0d7d5a|e23a2c|m|온누리봄약국|약
+P|pharm|7|f7fbff|0d7d5a|e23a2c|m|온새미봄약국|약
 S|wear|5|2b2b2e|e9d9b8|c9a45a|b|아뜰리에 린|tailor
 D|optic|4|0f2036|ffffff|49b6e8|m|바다안경원|EYEWEAR
 P|tech|4|ffffff|d1187f|231f20|m|통하는모바일|휴대폰 성지
@@ -51,7 +51,7 @@ P|pub|3|102c5c|ffe9a0|e23a2c|m|바삭통닭|옛날 통닭
 W|food|3|2f241c|fbe6c0|b5341c|k|온기국밥|돼지국밥
 D|bakery|1|3a1f2c|ffd9e3|e0819f|s|슈가베어|cake & cookies
 P|stationery|0|f4a21d|ffffff|1d3a6a|g|무지개팬시|문구 · 팬시 · 선물
-P|stationery|0|235a9c|ffffff|ffd84a|m|알파복사문구|제본 · 출력 · 사무용품
+P|stationery|0|235a9c|ffffff|ffd84a|m|가람복사문구|제본 · 출력 · 사무용품
 W|pet|6|e8d5b8|4a321e|c97a3a|g|꼬리살랑펫|사료 · 간식 · 용품
 P|pet|4|fdf0e4|b0542a|6aa860|g|포근애견미용|애견미용 · 스파
 M|pet|6|e4f0e8|245a3a|f0a030|m|야옹멍멍샵|반려동물 용품
@@ -69,13 +69,13 @@ D|music|2|1a1820|ffd48a|e05a4a|s|바이닐다방|LP & AUDIO
 M|music|2|2a3444|f4eee0|d4a84a|b|하모니악기사|악기 · 레슨
 W|sushi|3|2a1f18|f4e8d4|c83a28|k|하루초밥|생선초밥 · 사시미
 D|sushi|3|1c1816|fff0d0|d8341f|k|멘야라멘|돈코츠 · 소유라멘
-M|sushi|3|f0e6d2|243248|c43020|k|도쿄우동|수타우동 · 돈카츠
+M|sushi|3|f0e6d2|243248|c43020|k|우동공방|수타우동 · 돈카츠
 P|hardware|0|1f4e8c|ffffff|f5b830|m|만능철물|공구 · 열쇠 · 자재
 P|hardware|0|d44a1c|ffffff|ffe14a|m|서율공구백화점|전동공구 · 페인트
 V|vacant|4|7a7d80|585a5c|6a6c6e|m|임대 문의|상가 임대
 V|vacant|4|8a867e|68645e|76726c|m|상가 임대|문의 환영
 V|vacant|4|686c70|4a4e52|5a5e62|m|점포 임대|공실
 S|lobby|4|3a3c40|f0ead8|c9a24a|b|한빛빌딩|HANBIT
-D|lobby|4|e6e4df|2a2c30|8a6a24|m|대성타워|DAESUNG
+D|lobby|4|e6e4df|2a2c30|8a6a24|m|다성타워|DASEONG
 S|lobby|4|b8b0a2|3a2c20|7a5a34|b|미래프라자|MIRAE
 D|lobby|4|24303c|ffffff|9ab8d0|m|중앙빌딩|JUNGANG

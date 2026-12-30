@@ -20,7 +20,7 @@ STOPS = [
     ("한누리대", "Hahn-nooree University", "ハンヌリ大学", "韩世大学"),
     ("서율", "Suh-yool Station", "ソユル", "瑞律"),
     ("시청", "City Hall", "市庁", "市厅"),
-    ("경복궁", "Kyung-bok-goong", "キョンボックン", "景福宫"),
+    ("청복궁", "Chung-bok-goong", "チョンボックン", "青福宫"),
     ("은행나무", "Ginkgo", "ウネンナム", "银杏"),
     ("서율대입구", "Suh-yool National University", "ソユル大学入口", "瑞律大学"),
     ("인만공항", "In-mahn Airport", "インマン空港", "仁满机场"),
