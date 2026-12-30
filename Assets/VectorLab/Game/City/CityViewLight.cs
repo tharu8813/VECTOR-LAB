@@ -31,7 +31,7 @@ namespace VectorLab.Research
                     case SpatialCityScenery.Part.Letters:k=Between(0,.95f,1.15f);break;
                     case SpatialCityScenery.Part.Office:case SpatialCityScenery.Part.Brick:case SpatialCityScenery.Part.Tile:case SpatialCityScenery.Part.Glass:case SpatialCityScenery.Part.Apartment:
                     case SpatialCityScenery.Part.OfficeTwo:case SpatialCityScenery.Part.BrickTwo:case SpatialCityScenery.Part.TileTwo:case SpatialCityScenery.Part.GlassTwo:case SpatialCityScenery.Part.ApartmentTwo:k=Between(0,1,1.8f);break;
-                    case SpatialCityScenery.Part.Lamp:k=3*lamps;break;
+                    case SpatialCityScenery.Part.Lamp:k=1.55f*lamps;break;
                     default:continue;
                 }
                 RenderMaterials.SetGlow(pair.Value,pair.Key==SpatialCityScenery.Part.Lamp?new Color(k,k*.86f,k*.62f):new Color(k,k,k));

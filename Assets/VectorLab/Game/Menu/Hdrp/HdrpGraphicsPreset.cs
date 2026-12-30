@@ -124,7 +124,7 @@ namespace VectorLab.Game
                 picture.AntiAliasing==AntiAliasing.Fast?HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing:
                 picture.AntiAliasing==AntiAliasing.Temporal?HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing:HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             // Moving things carry their motion with them; only sheet metal that is just bending does not, and there the older picture is dropped.
-            data.TAAQuality=HDAdditionalCameraData.TAAQualityLevel.High;data.taaSharpenStrength=.28f;data.taaHistorySharpening=.12f;data.taaAntiFlicker=.8f;data.taaMotionVectorRejection=.18f;data.taaAntiHistoryRinging=true;data.taaBaseBlendFactor=.9f;
+            data.TAAQuality=HDAdditionalCameraData.TAAQualityLevel.High;data.taaSharpenStrength=.10f;data.taaHistorySharpening=0f;data.taaAntiFlicker=.95f;data.taaMotionVectorRejection=.18f;data.taaAntiHistoryRinging=true;data.taaBaseBlendFactor=.92f;
             data.SMAAQuality=HDAdditionalCameraData.SMAAQualityLevel.High;
             data.allowDynamicResolution=dlssOn||picture.AutoScale||picture.Scale<1;
             data.customRenderingSettings=true;
@@ -159,7 +159,7 @@ namespace VectorLab.Game
                 // Paint, chrome, glass-like lamps and rims; not asphalt, rubber or grass.
                 reflections.rayLength=120;reflections.fullResolution=true;
                 // Looks back at earlier frames, but without holding on to them: the bending of the body has no motion vectors.
-                reflections.denoise=true;reflections.denoiserAntiFlickeringStrength=0;
+                reflections.denoise=true;reflections.denoiserAntiFlickeringStrength=.85f;reflections.minSmoothness=.35f;reflections.smoothnessFadeStart=.55f;
                 rays.cullingDistance.Override(300);
                 glow=profile.Add<GlobalIllumination>();glow.tracing.Override(RayCastingMode.RayMarching);glow.rayMiss.Override(RayMarchingFallbackHierarchy.ReflectionProbesAndSky);
                 glow.quality.levelAndOverride=(0,true);glow.denoiseSS=true;glow.depthBufferThickness.Override(.12f);
@@ -169,9 +169,9 @@ namespace VectorLab.Game
                 occlusion=profile.Add<ScreenSpaceAmbientOcclusion>();
                 blur=profile.Add<MotionBlur>();blur.intensity.Override(Blurring);blur.maximumVelocity.Override(40);blur.minimumVelocity.Override(4f);blur.quality.levelAndOverride=(2,true);
                 // What the lens itself adds round something glaring: a short streak. No ghosts: with a low sun ahead they stood as a bright spot in the shadow of the car.
-                var lens=profile.Add<ScreenSpaceLensFlare>();lens.intensity.Override(HdrpDaytimeRenderer.Knob("lens",.16f));lens.tintColor.Override(new Color(1,.94f,.86f));lens.bloomMip.Override(2);
+                var lens=profile.Add<ScreenSpaceLensFlare>();lens.intensity.Override(HdrpDaytimeRenderer.Knob("lens",.10f));lens.tintColor.Override(new Color(1,.94f,.86f));lens.bloomMip.Override(2);
                 lens.firstFlareIntensity.Override(0);lens.secondaryFlareIntensity.Override(0);lens.warpedFlareIntensity.Override(0);lens.samples.Override(2);lens.vignetteEffect.Override(1);
-                lens.streaksIntensity.Override(HdrpDaytimeRenderer.Knob("streaks",.35f));lens.streaksLength.Override(.22f);lens.streaksThreshold.Override(.5f);
+                lens.streaksIntensity.Override(HdrpDaytimeRenderer.Knob("streaks",.25f));lens.streaksLength.Override(.20f);lens.streaksThreshold.Override(1.65f);
                 volume=new GameObject("Graphics options").AddComponent<Volume>();
                 volume.isGlobal=true;volume.priority=20;volume.sharedProfile=profile;
                 // Mirrors and what glass reflects are small pictures: shadows near by do, or the town would be drawn four more times for each.
@@ -195,7 +195,7 @@ namespace VectorLab.Game
             blur.active=picture.MotionBlur;rays.active=traced;reflections.active=traced||mirrored;
             glow.active=Bounced;glow.enable.Override(true);glow.fullResolutionSS.Override(picture.BounceLight==DetailLevel.High);
             // Trace at the selected scale, but resolve indirect light against full-resolution edges.
-            glow.maxRaySteps=picture.BounceLight==DetailLevel.Low?(int)HdrpDaytimeRenderer.Knob("glowsteps",32):picture.BounceLight==DetailLevel.Medium?64:96;glow.halfResolutionDenoiserSS=false;glow.denoiserRadiusSS=.6f;glow.secondDenoiserPassSS=HdrpDaytimeRenderer.Knob("glowsecond",1)>0;
+            glow.maxRaySteps=picture.BounceLight==DetailLevel.Low?(int)HdrpDaytimeRenderer.Knob("glowsteps",32):picture.BounceLight==DetailLevel.Medium?64:96;glow.halfResolutionDenoiserSS=false;glow.denoiserRadiusSS=.85f;glow.secondDenoiserPassSS=HdrpDaytimeRenderer.Knob("glowsecond",1)>0;
             reflections.enabled.Override(true);reflections.tracing.value=traced?RayCastingMode.RayTracing:RayCastingMode.RayMarching;
             // Fine enough that a house still throws its shadow at the end of the last step; the scene itself was made with only 512.
             SizeSunShadow(low?512:reduced?1024:(int)HdrpDaytimeRenderer.Knob("shadowmap",2048));

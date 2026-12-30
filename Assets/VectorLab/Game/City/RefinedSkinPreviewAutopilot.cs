@@ -60,9 +60,10 @@ namespace VectorLab.Research
             // To wherever the directions lead, also when they change on the way; they end a little before the car is there.
             var goal=cityLife.PilotGoal;if(Guiding){if(!goal.HasValue||(goal.Value-guide.Goal).Length>1){if(!cityLife.PilotTo(guide.Goal))guide.Stop();else if(goal.HasValue)Toast(UiIcon.Mark,GoalName);}}
             else if(goal.HasValue&&guide!=null&&!guide.Arrived)cityLife.PilotTo(null);
-            // Keep Navigation 100% synchronized with Autopilot's actual planned lane route.
-            if(Guiding&&cityLife.PilotGoal.HasValue&&cityLife.Player.Driver!=null&&cityLife.PilotGoalLane>=0)
-                guide.FollowLanes(cityLife.Player.Driver.PlannedRoute,cityLife.Player.Driver.PlannedIndex,cityLife.Player.LaneDistance,cityLife.PilotGoalAt);
+            // Keep Navigation synchronized with Autopilot's planned lane route only when it actually ends at the current destination lane.
+            var planned=cityLife.Player.Driver?.PlannedRoute;
+            if(Guiding&&cityLife.PilotGoal.HasValue&&planned!=null&&planned.Count>0&&cityLife.PilotGoalLane>=0&&planned[planned.Count-1]==cityLife.PilotGoalLane)
+                guide.FollowLanes(planned,cityLife.Player.Driver.PlannedIndex,cityLife.Player.LaneDistance,cityLife.PilotGoalAt,cityLife.PilotGoalLane);
             int userSide=controls.Turning==CarControls.Signal.Left?1:controls.Turning==CarControls.Signal.Right?-1:0;
             if(userSide!=pilotSignal&&!controls.Hazards)
             {

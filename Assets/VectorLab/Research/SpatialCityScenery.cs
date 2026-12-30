@@ -672,7 +672,7 @@ namespace VectorLab.Research
                     else
                     {
                         if(lanes>1)for(double a=from+2;a+3<to;a+=8)Line(s*wide,a,a+3,.12,white);
-                        if(l.Kind!=SpatialCity.Road.Lane)ApproachArrows(l,s,list);
+                        ApproachArrows(l,s,list);
                     }
                     Line(s*(edge-.32),from,to,.1,white);if(bay<=0)continue;
                     BaySpan(l,out double first,out int bays);for(int b=0;b<=bays;b++)Line(s*(edge+half-.25)*.5,first+b*BayLength-.05,first+b*BayLength+.05,half-edge+.2,white);
@@ -704,6 +704,8 @@ namespace VectorLab.Research
                 if(!c.OnRing)continue;bool alongZ=c.AlongZ==SpatialCity.Road.Ring;double middle=alongZ?c.X:c.Z,at=alongZ?c.Z:c.X;int right=alongZ?1:-1;
                 double all=SpatialCity.Lanes(SpatialCity.Road.Ring)*SpatialCity.LaneWidth;Stop(alongZ,middle,at-c.Stop-.1,right,all);Stop(alongZ,middle,at+c.Stop+.1,-right,all);
             }
+            // Curved white dashed left-turn guide lines inside signalized multi-lane intersections.
+            LeftTurnGuides(list);
             // Yellow round the places where taxis wait.
             foreach(var s in TaxiStands.All)
             {

@@ -101,6 +101,8 @@ namespace VectorLab.Research
         private readonly Dictionary<int,(Mesh[] Meshes,Material[] Materials)> looks=new Dictionary<int,(Mesh[],Material[])>();
         private static TownPeople loaded;
         private readonly Light[] street,beams,station;
+        private readonly float beamBase;
+        private readonly List<(float Away,DrawnCar Car)> nearBeams=new List<(float,DrawnCar)>();
         private readonly IDaytimeRenderer dayLights;
         private readonly IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery;
         private readonly TownPeople.Turn[] turns=new TownPeople.Turn[TownPeople.Bones];
@@ -133,7 +135,7 @@ namespace VectorLab.Research
             // Unlit lamps show their glass; the saloon of the player has none.
             for(int i=0;i<3;i++)fleetTails[i]=Pictured("Fleet tail lamp "+i,Color.white,lampPicture,.85f);for(int i=0;i<2;i++)fleetHeads[i]=Pictured("Fleet head lamp "+i,Color.white,lampPicture,.9f);
             for(int i=0;i<2;i++)heads[i]=Make("Town head lamp "+i,new Color(.82f,.84f,.86f),.2f,.9f);
-            RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(2,1.9f,1.7f));RenderMaterials.SetGlow(fleetTails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(fleetTails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(fleetHeads[1],new Color(2,1.9f,1.7f));
+            RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.2f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(1.35f,1.30f,1.18f));RenderMaterials.SetGlow(fleetTails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(fleetTails[2],new Color(2.2f,.12f,.07f));RenderMaterials.SetGlow(fleetHeads[1],new Color(1.35f,1.30f,1.18f));
             figures=Figures();Stage(life);StageRiders();
 
             // Those with a file of their own; the others come out of the fleet when the first of them is met.
@@ -162,7 +164,7 @@ namespace VectorLab.Research
                 lamps.Add(new Lamp{At=at,Along=along,Walkers=walkers,Colour=c,Renderer=item});
             }
             var all=SpatialCityScenery.Lanterns;order=new int[all.Count];far=new float[all.Count];farSorted=new float[all.Count];for(int i=0;i<order.Length;i++)order[i]=i;
-            street=new Light[lights!=null?48:0];beams=new Light[lights!=null?4:0];
+            street=new Light[lights!=null?48:0];beams=new Light[lights!=null?10:0];
             for(int i=0;i<street.Length;i++)
             {street[i]=lights.CreateFloodLight(root.transform,Vector3.up*7,Vector3.down,true);street[i].name="Street lamp";street[i].intensity=StreetLamp;street[i].range=26;street[i].color=new Color(1,.86f,.66f);}
             if(lights!=null)BuildFarLamps(all);
@@ -175,6 +177,7 @@ namespace VectorLab.Research
             }
             BuildHalls(lights);BuildSights(lights);BuildModels();StageBusStops();StageTaxiStands();
             for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}
+            beamBase=beams.Length>0?beams[0].intensity:0;
         }
         // Lamps beyond those with a light of their own shine as pools on the road, all in one mesh.
         private MeshRenderer farLamps;
@@ -444,14 +447,36 @@ namespace VectorLab.Research
                 farLamps.sharedMaterial.SetVector(FarColour,new Vector4(.24f,.170f,.092f)*look.Lamps);
             }
             for(int i=0;i<street.Length&&i<order.Length;i++)
-            {var l=all[order[i]];street[i].transform.localPosition=l.Head-Vector3.up*.05f;street[i].transform.localRotation=Quaternion.LookRotation(Vector3.down+l.Way*.25f,l.Way);
-                // The high ones over wide roads are stronger, so that as much of it reaches the ground.
-                if(street[i].enabled)street[i].intensity=StreetLamp*look.Lamps*Mathf.Clamp(l.Tall*l.Tall/55,1,2.4f);}
-            // Headlights of the nearest cars that are moving.
-            int used=0;for(float ring=30;ring<=90&&used<beams.Length;ring+=30)foreach(var d in cars)
             {
-                if(used>=beams.Length)break;var p=d.Root.transform.localPosition;float away=(p-eye).magnitude;if(d.Car.Loose||d.Lit%2!=1||away>ring||away<=ring-30)continue;
-                beams[used].enabled=true;beams[used].transform.localPosition=p+d.Root.transform.localRotation*new Vector3(0,.65f,2.35f);beams[used].transform.localRotation=d.Root.transform.localRotation*Quaternion.Euler(8,0,0);used++;
+                var l=all[order[i]];street[i].transform.localPosition=l.Head-Vector3.up*.05f;street[i].transform.localRotation=Quaternion.LookRotation(Vector3.down+l.Way*.25f,l.Way);
+                // Smoothly fade outer pooled streetlights into FarLamps so lights never pop/flicker at the boundary.
+                float dist=Mathf.Sqrt(far[order[i]]);
+                float edgeFade=farLamps!=null&&farNear>30?Mathf.Clamp01((farNear+14f-dist)/22f):1f;
+                // The high ones over wide roads are stronger, so that as much of it reaches the ground.
+                if(street[i].enabled)street[i].intensity=StreetLamp*look.Lamps*Mathf.Clamp(l.Tall*l.Tall/55,1,2.4f)*edgeFade;
+            }
+            // Headlights of the nearest moving cars, sorted by distance with smooth range fade so wet-road reflections never flash on/off.
+            nearBeams.Clear();
+            foreach(var d in cars)
+            {
+                if(d.Car.Loose||d.Lit%2!=1)continue;
+                var p=d.Root.transform.localPosition;float away=(p-eye).magnitude;
+                if(away>95f)continue;
+                nearBeams.Add((away,d));
+            }
+            nearBeams.Sort((a,b)=>a.Away.CompareTo(b.Away));
+            int used=0;
+            for(int k=0;k<nearBeams.Count&&used<beams.Length;k++)
+            {
+                var (away,d)=nearBeams[k];
+                float fade=Mathf.Clamp01((95f-away)/22f)*look.Lamps;
+                if(fade<=.01f)continue;
+                var p=d.Root.transform.localPosition;
+                beams[used].enabled=true;
+                beams[used].intensity=beamBase*fade;
+                beams[used].transform.localPosition=p+d.Root.transform.localRotation*new Vector3(0,.65f,2.35f);
+                beams[used].transform.localRotation=d.Root.transform.localRotation*Quaternion.Euler(8,0,0);
+                used++;
             }
             for(;used<beams.Length;used++)beams[used].enabled=false;
         }

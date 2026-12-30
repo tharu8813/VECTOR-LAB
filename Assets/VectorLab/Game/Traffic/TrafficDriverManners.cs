@@ -204,7 +204,7 @@ namespace VectorLab.Game.Traffic
         {
             if(!anew||Errand!=null||Passing||turning||OffLane||changing||CurrentLane.IsConnector||Car.Claim>=0)return;
             // A bus at least does not turn off by a way that was meant for something else.
-            if(Remaining<ChangeDistance+DecisionDistance+8&&(!Car.Bound||Car.LaneDistance>24||CurrentLane.Length<30)){if(Onward>=0&&!NextIsNeighbour&&Remaining>DecisionDistance&&NextLane>=0&&world.Network.Lanes[NextLane].Turn==TurnKind.Right){Plan(false);}return;}anew=false;if(Car.Lane!=Destination)Plan(true);
+            if(Remaining<ChangeDistance+DecisionDistance+8&&(!Car.Bound||Car.LaneDistance>24||CurrentLane.Length<30)){if(Onward>=0&&!NextIsNeighbour&&Remaining>DecisionDistance&&NextLane>=0&&(Car.Bound||world.Network.Lanes[NextLane].Turn==TurnKind.Right)){anew=false;Plan(false);}return;}anew=false;if(Car.Lane!=Destination)Plan(true);
         }
         // Has been standing at the end of that way for a while.
         public void Stands(TrafficErrand errand)

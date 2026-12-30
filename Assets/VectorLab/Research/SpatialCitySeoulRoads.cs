@@ -20,20 +20,22 @@ namespace VectorLab.Research
                 for(double a=a0+2;a+3<a1;a+=8)line(s*wide*n,a,a+3,.12,white);
                 if(halts)line(s*wide*n,up?a1:from,up?to:a0,.12,white);
             }
-            if(!halts&&!(ahead.Signalled&&to-from>=16))return;
-            int onward=l.AlongZ?up?1:3:up?0:2;bool straight=ahead.Arm[onward],left=ahead.Arm[(onward+1)%4],right=ahead.Arm[(onward+3)%4];
+            if(to-from<10)return;
+            int onward=l.AlongZ?up?1:3:up?0:2;bool straight=ahead.Arm[onward],left=ahead.Arm[(onward+1)%4]&&!ahead.Divided,right=ahead.Arm[(onward+3)%4];
+            if(!straight&&!left&&!right)return;
             bool uturn=ahead.Arrows&&lanes>=3;
-            bool rightOnly=lanes>=4&&straight&&right;
+            bool rightOnly=ahead.Signalled&&lanes>=4&&straight&&right;
             int parts=0;if(!straight){int into=SpatialCity.Lanes(l.AlongZ?ahead.AlongX:ahead.AlongZ);parts=Math.Max(1,Math.Min(into,lanes-lanes/3));}
             double way=up?1:-1;
-            if(uturn)
+            if(uturn&&to-from>=16)
             {
                 // Korean white dashed U-turn zone marking along the inner centerline edge before the stop line.
                 double zoneEnd=(up?to:from)-way*2.5,zoneStart=zoneEnd-way*Math.Min(14,Math.Max(4,to-from-6));
                 double lo=Math.Min(zoneStart,zoneEnd),hi=Math.Max(zoneStart,zoneEnd);
                 for(double a=lo;a+1.0<=hi;a+=2.0)line(s*.28,a,a+1.0,.15,white);
             }
-            var backs=to-from>=42?new[]{7.0,19.0}:new[]{7.0};
+            double firstBack=Math.Min(7.0,(to-from)*.42);
+            var backs=to-from>=42?new[]{7.0,19.0}:new[]{firstBack};
             foreach(double back in backs)for(int n=0;n<lanes;n++)
             {
                 // As the lanes of the traffic lead on.
@@ -41,21 +43,18 @@ namespace VectorLab.Research
                 PaintArrow(list,l,s*wide*(n+.5),(up?to:from)-way*back,way,goes,toLeft,toRight,uturn&&n==0);
             }
         }
-        // Directional lane arrows behind stop lines on 1- and 2-lane streets.
+        // Directional lane arrows on all 1- and 2-lane streets (including alleys, bends, and unsignalized junctions).
         private static void ApproachArrows(SpatialCity.Link l,int s,List<RefinedDrivingTrack.Mark> list)
         {
             double from=l.Begin,to=l.End,wide=SpatialCity.Width(l.Kind);int lanes=SpatialCity.Lanes(l.Kind);
-            if(to-from<18)return;
+            if(to-from<10)return;
             bool up=s==(l.AlongZ?1:-1);var ahead=up?l.B:l.A;
             int onward=l.AlongZ?up?1:3:up?0:2;
-            var cross=l.AlongZ?ahead.AlongX:ahead.AlongZ;
-            bool majorOverMinor=!ahead.Signalled&&ahead.Arm[onward]&&(lanes>SpatialCity.Lanes(cross)||l.Kind!=SpatialCity.Road.Lane&&cross==SpatialCity.Road.Lane);
-            bool halts=!majorOverMinor&&(ahead.Signalled||ahead.Arms==4||ahead.Arms==3&&!ahead.Arm[onward]);
-            if(!halts)return;
             bool straight=ahead.Arm[onward],left=ahead.Arm[(onward+1)%4]&&!ahead.Divided,right=ahead.Arm[(onward+3)%4];
             if(!straight&&!left&&!right)return;
             double way=up?1:-1;
-            var backs=to-from>=42?new[]{7.0,19.0}:new[]{7.0};
+            double firstBack=Math.Min(7.0,(to-from)*.42);
+            var backs=to-from>=42?new[]{7.0,19.0}:new[]{firstBack};
             foreach(double back in backs)for(int n=0;n<lanes;n++)
             {
                 bool goes=straight,toLeft=left&&n==0,toRight=right&&n==lanes-1;
@@ -112,6 +111,52 @@ namespace VectorLab.Research
             {
                 if(!(e<0?left:right))continue;
                 Bar(e*.42,-.35,.16,.98,e*90);foreach(int q in new[]{-1,1})Bar(e*.72,-.35+q*.2,.15,.7,e*(90+q*36));
+            }
+        }
+        // Korean white dashed curved left-turn guide lines inside signalized multi-lane intersections.
+        private static void LeftTurnGuides(List<RefinedDrivingTrack.Mark> list)
+        {
+            const RefinedDrivingTrack.MarkKind white=RefinedDrivingTrack.MarkKind.White;
+            double[] ax={1,0,-1,0},az={0,1,0,-1};
+            foreach(var c in SpatialCity.Crossings)
+            {
+                if(!c.Signalled||c.OnRing||c.Arms<3)continue;
+                double d=Math.Max(3.5,c.Stop-SpatialCity.CrosswalkNear-.6);
+                for(int inArm=0;inArm<4;inArm++)
+                {
+                    int onward=(inArm+2)%4,outArm=(inArm+3)%4;
+                    if(!c.Arm[inArm]||!c.Arm[outArm])continue;
+                    var inRoad=inArm%2==1?c.AlongZ:c.AlongX;
+                    var outRoad=outArm%2==1?c.AlongZ:c.AlongX;
+                    int inLanes=SpatialCity.Lanes(inRoad),outLanes=SpatialCity.Lanes(outRoad);
+                    if(Math.Max(inLanes,outLanes)<2)continue;
+                    double inWide=SpatialCity.Width(inRoad),outWide=SpatialCity.Width(outRoad);
+                    int turnLanes=c.Arm[onward]?1:Math.Max(1,Math.Min(outLanes,inLanes-inLanes/3));
+                    // Direction of travel entering from inArm and exiting along outArm; right-hand normals for keep-right lanes.
+                    double idx=-ax[inArm],idz=-az[inArm],irx=idz,irz=-idx;
+                    double odx=ax[outArm],odz=az[outArm],orx=odz,orz=-odx;
+                    for(int k=0;k<=turnLanes;k++)
+                    {
+                        double inOff=k==0?.18:k*inWide;
+                        double outOff=k==0?.18:Math.Min(k,outLanes)*outWide;
+                        double p0x=c.X+ax[inArm]*d+irx*inOff,p0z=c.Z+az[inArm]*d+irz*inOff;
+                        double p2x=c.X+ax[outArm]*d+orx*outOff,p2z=c.Z+az[outArm]*d+orz*outOff;
+                        double a=(p2x-p0x)*idx+(p2z-p0z)*idz;
+                        if(a<2)continue;
+                        double p1x=p0x+idx*a,p1z=p0z+idz*a;
+                        // Estimate arc length and place evenly spaced curved dashes.
+                        double approx=Math.Sqrt((p1x-p0x)*(p1x-p0x)+(p1z-p0z)*(p1z-p0z))+Math.Sqrt((p2x-p1x)*(p2x-p1x)+(p2z-p1z)*(p2z-p1z));
+                        int dashes=Math.Max(4,(int)Math.Round(approx*.78/1.85));
+                        for(int i=0;i<dashes;i++)
+                        {
+                            double t=(i+.5)/dashes,u=1-t;
+                            double x=u*u*p0x+2*u*t*p1x+t*t*p2x,z=u*u*p0z+2*u*t*p1z+t*t*p2z;
+                            double tx=2*u*(p1x-p0x)+2*t*(p2x-p1x),tz=2*u*(p1z-p0z)+2*t*(p2z-p1z);
+                            float yaw=(float)(Math.Atan2(tx,tz)*180/Math.PI);
+                            list.Add(new RefinedDrivingTrack.Mark((float)x,(float)z,.13f,.85f,white,yaw));
+                        }
+                    }
+                }
             }
         }
     }

@@ -101,9 +101,12 @@ namespace VectorLab.Research
             BuildLine(startAt,endAt);return true;
         }
         // Locks the displayed navigation route and turn-by-turn cues to Autopilot's exact planned lane list.
-        public bool FollowLanes(IReadOnlyList<int> planned,int fromIndex,double startAt,double endAt)
+        public bool FollowLanes(IReadOnlyList<int> planned,int fromIndex,double startAt,double endAt,int expectedGoalLane=-1)
         {
             if(!Active||walks||planned==null||fromIndex<0||fromIndex>=planned.Count)return false;
+            int lastLane=planned[planned.Count-1];
+            if(expectedGoalLane>=0&&lastLane!=expectedGoalLane)return false;
+            if((network.Lanes[lastLane].PointAt(TrafficMath.Clamp(endAt,0,network.Lanes[lastLane].Length))-Goal).Length>420)return false;
             int count=planned.Count-fromIndex;
             if(lanes.Count==count)
             {
