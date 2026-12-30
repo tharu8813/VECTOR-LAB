@@ -44,15 +44,22 @@ namespace VectorLab.Research
             public Action<Person> PlaceHeight;
         }
         private readonly List<HubZone_> hubZones = new List<HubZone_>();
+        private readonly List<Person> overpassWalkers = new List<Person>();
         private TrafficRandom hubRand;
 
         private void LayHubs(int seed, int people)
         {
             hubZones.Clear();
+            overpassWalkers.Clear();
             if (people <= 0) return;
             hubRand = new TrafficRandom(seed + 2300);
             if (OuterLand.Here) LayAirportHub();
-            if (SpatialCity.Seoul) LayGwanghwamunHub();
+            if (SpatialCity.Seoul)
+            {
+                LayGwanghwamunHub();
+                LayTerminalHub();
+                LayOverpassCitizens();
+            }
         }
 
         private void LayAirportHub()
@@ -243,6 +250,187 @@ namespace VectorLab.Research
             hubZones.Add(zone);
         }
 
+        private void LayTerminalHub()
+        {
+            SpatialCity.Block station = null;
+            foreach (var b in SpatialCity.Blocks)
+                if (b.Use == SpatialCity.District.Landmark && b.Z0 < -300) { station = b; break; }
+            if (station == null) return;
+            double x0 = station.X0 + station.Walk, x1 = station.X1 - station.Walk;
+            double z0 = station.Z0 + station.Walk, z1 = station.Z1 - station.Walk;
+            double plaza = x1 - 46, o0 = z0 + 6, o1 = o0 + 66, mz = (o0 + o1) * .5, n0 = o1 + 9, n1 = z1 - 3, nz = (n0 + n1) * .5;
+
+            var zone = new HubZone_
+            {
+                Id = 2,
+                Center = new TrafficVector(plaza, (z0 + z1) * .5),
+                Wake = 460,
+                Sleep = 560,
+                Count = 36,
+                Wanted = () =>
+                {
+                    double h = Hour;
+                    return h >= 6 && h < 23 ? 36 : 14;
+                },
+                PlaceHeight = p =>
+                {
+                    p.Depth = 0;
+                    p.Within = p.Position.X < plaza - 1;
+                }
+            };
+            void Add(double x, double z, double facing, Act act, double from, double to, bool inside, Load give = Load.None) =>
+                zone.Spots.Add(new HubSpot_ { Hub = 2, P = new TrafficVector(x, z), Facing = facing, Do = act, From = from, To = to, Inside = inside, Give = give });
+
+            // Station forecourt (curbside taxi/bus pickup, old station facade, and glass concourse entrances).
+            for (double z = z0 + 12; z <= z1 - 12; z += 18)
+            {
+                Add(x1 - 7.5, z, Math.PI, Act.View, 6, 18, false);
+                Add(plaza + 8.5, z, Math.PI, Act.View, 8, 22, false);
+            }
+            // Old Seoyul Station forecourt viewing & benches.
+            foreach (double z in new[] { mz - 16, mz - 6, mz + 6, mz + 16 })
+                Add(plaza + 5.5, z, Math.PI, Act.View, 10, 26, false);
+            // New Glass Concourse interior (ticket counters, departure boards, waiting lounges, coffee kiosks).
+            foreach (double dz in new[] { -26.0, -14, -4, 4, 14, 26 })
+            {
+                Add(plaza - 10, nz + dz, Math.PI, Act.Serve, 8, 22, true, Load.Cup);
+                Add(plaza - 22, nz + dz, Math.PI, Act.View, 10, 26, true);
+                Add(plaza - 28, nz + dz, 0, Act.Browse, 8, 20, true, Load.Bag);
+            }
+
+            double minX = plaza - 32, maxX = x1 - 3, minZ = z0 + 3, maxZ = z1 - 3;
+            zone.Survey = () =>
+            {
+                var near = new int[64];
+                double baseY = SpatialCityScenery.Base;
+                return new Walkable(minX, minZ, maxX, maxZ, 1.0, (x, z) =>
+                {
+                    if (x < minX + .5 || x > maxX - .5 || z < minZ + .5 || z > maxZ - .5) return 0;
+                    if (SpatialCityEntrances.Before((float)x, (float)z)) return 0;
+                    var p = new TrafficVector(x, z);
+                    int n = solids.Select(x, z, .38f, near);
+                    for (int i = 0; i < n; i++)
+                    {
+                        var b = solids.Box(near[i]);
+                        if (b.Max.y > baseY + .40 && b.Min.y < baseY + 1.85 && FootWorld.Touch(b, p, .38, out _, out _)) return 0;
+                    }
+                    return 1;
+                });
+            };
+            SpawnHubCitizens(zone, 10600, true);
+            hubZones.Add(zone);
+        }
+
+        // Active citizens physically climbing the 24-step sidewalk stairs and crossing the 4 Seoul pedestrian overpasses (보도육교)!
+        private void LayOverpassCitizens()
+        {
+            int count = SpatialCityScenery.OverpassCount;
+            for (int idx = 0; idx < count; idx++)
+            {
+                if (!SpatialCityScenery.OverpassInfo(idx, out double at, out double mid, out double half, out bool alongZ)) continue;
+                for (int k = 0; k < 5; k++)
+                {
+                    double t = hubRand.Next();
+                    var load = t < .25 ? Load.Pack : t < .45 ? Load.Cup : t < .62 ? Load.Bag : Load.None;
+                    int dir = k % 2 == 0 ? 1 : -1;
+                    var start = OverpassPt(at, mid, half, alongZ, dir * (half + 1.47), 1.65 + 11.2 + 2.0);
+                    var p = new Person
+                    {
+                        Side = hubRand.Next(),
+                        Pace = hubRand.Range(0.95, 1.32),
+                        Look = 11800 + idx * 97 + k * 19,
+                        Stride = hubRand.Next(),
+                        Margin = hubRand.Range(1.0, 1.8),
+                        Hub = true,
+                        HubId = 100 + idx,
+                        Load = load,
+                        Doing = Doing.Walk,
+                        Position = start,
+                        Before = start,
+                        Heading = hubRand.Range(0, Math.PI * 2),
+                        HubMoved = World.Time,
+                        HubClosest = 1e9
+                    };
+                    p.HeadingBefore = p.Heading;
+                    BuildOverpassLeg(p, idx, dir);
+                    People.Add(p);
+                    overpassWalkers.Add(p);
+                }
+            }
+        }
+
+        private static TrafficVector OverpassPt(double at, double mid, double half, bool alongZ, double ac, double alOff) =>
+            alongZ ? new TrafficVector(at + ac, mid + alOff) : new TrafficVector(mid + alOff, at + ac);
+
+        private void BuildOverpassLeg(Person p, int idx, int fromSide)
+        {
+            if (!SpatialCityScenery.OverpassInfo(idx, out double at, out double mid, out double half, out bool alongZ)) return;
+            double laneOff = (p.Look % 3 - 1) * .45;
+            double stairAc = half + 1.47, footAl = 1.65 + 11.2 + 1.6, topAl = 1.65;
+            var pFootA = OverpassPt(at, mid, half, alongZ, fromSide * stairAc, footAl);
+            var pTopA = OverpassPt(at, mid, half, alongZ, fromSide * stairAc, topAl);
+            var pBridgeA = OverpassPt(at, mid, half, alongZ, fromSide * (half + .5), laneOff);
+            var pMid = OverpassPt(at, mid, half, alongZ, hubRand.Range(-half * .4, half * .4), laneOff);
+            var pBridgeB = OverpassPt(at, mid, half, alongZ, -fromSide * (half + .5), laneOff);
+            var pTopB = OverpassPt(at, mid, half, alongZ, -fromSide * stairAc, topAl);
+            var pFootB = OverpassPt(at, mid, half, alongZ, -fromSide * stairAc, footAl);
+            var pStrollB = OverpassPt(at, mid, half, alongZ, -fromSide * stairAc, footAl + hubRand.Range(4, 11));
+            p.Path.Clear();
+            p.Path.Add(new Goal { P = pFootA });
+            p.Path.Add(new Goal { P = pTopA });
+            p.Path.Add(new Goal { P = pBridgeA });
+            // Pause briefly mid-overpass to look out over the boulevard traffic below!
+            if (hubRand.Next() < .55)
+            {
+                double viewAngle = alongZ ? (hubRand.Next() < .5 ? Math.PI * .5 : -Math.PI * .5) : (hubRand.Next() < .5 ? 0 : Math.PI);
+                p.Path.Add(new Goal { P = pMid, Do = Act.View, Facing = viewAngle, Stay = hubRand.Range(4, 14) });
+            }
+            p.Path.Add(new Goal { P = pBridgeB });
+            p.Path.Add(new Goal { P = pTopB });
+            p.Path.Add(new Goal { P = pFootB });
+            p.Path.Add(new Goal { P = pStrollB, Do = Act.View, Facing = hubRand.Range(0, Math.PI * 2), Stay = hubRand.Range(3, 10) });
+            p.HubMoved = World.Time;
+            p.HubClosest = 1e9;
+        }
+
+        private void StepOverpassWalker(Person p)
+        {
+            int idx = p.HubId - 100;
+            if (!SpatialCityScenery.OverpassInfo(idx, out double at, out double mid, out double half, out bool alongZ)) return;
+            var center = alongZ ? new TrafficVector(at, mid) : new TrafficVector(mid, at);
+            if ((You - center).Length > 280) { p.Velocity = default; return; }
+            if (p.Path.Count == 0)
+            {
+                double curAc = (alongZ ? p.Position.X : p.Position.Z) - at;
+                BuildOverpassLeg(p, idx, curAc >= 0 ? 1 : -1);
+            }
+            var goal = p.Path[0];
+            var to = goal.P - p.Position;
+            double left = to.Length;
+            if (left < p.HubClosest - .04) { p.HubClosest = left; p.HubMoved = World.Time; }
+            bool last = goal.Do != Act.None;
+            if (left < (last ? .22 : .38) || World.Time > p.HubMoved + 8 && left < 1.2)
+            {
+                p.Path.RemoveAt(0);
+                p.HubClosest = 1e9;
+                p.HubMoved = World.Time;
+                if (last) Begin(p, goal);
+                Register(p, false);
+                return;
+            }
+            p.Doing = Doing.Walk;
+            double pace = PaceOf(p);
+            double rise = SpatialCityScenery.OverpassHeight(idx, p.Position.X, p.Position.Z);
+            // Slightly slower, natural stair-climbing cadence on the 24-step flights.
+            if (rise > .15 && rise < 5.05) pace *= .74;
+            if (last) pace = Math.Min(pace, .35 + left * 1.5);
+            var wish = to * (1 / Math.Max(left, 1e-6)) * pace;
+            Walkers(p, wish);
+            p.Depth = SpatialCityScenery.OverpassHeight(idx, p.Position.X, p.Position.Z);
+            p.Within = false;
+            Register(p, false);
+        }
+
         private void SpawnHubCitizens(HubZone_ zone, int lookBase, bool airport)
         {
             for (int i = 0; i < zone.Count; i++)
@@ -350,6 +538,7 @@ namespace VectorLab.Research
 
         private void StepHub(Person p)
         {
+            if (p.HubId >= 100) { StepOverpassWalker(p); return; }
             HubZone_ zone = null;
             foreach (var z in hubZones) if (z.Id == p.HubId) { zone = z; break; }
             if (zone == null || !zone.Awake || zone.Grid == null || !zone.Grid.IsCompleted) { SleepHub(p); return; }

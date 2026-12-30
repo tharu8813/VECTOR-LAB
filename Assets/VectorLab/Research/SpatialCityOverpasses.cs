@@ -216,6 +216,34 @@ namespace VectorLab.Research
             }
         }
 
+        public static int OverpassCount { get { Lay(); return overpasses.Count; } }
+
+        public static bool OverpassInfo(int index, out double at, out double mid, out double half, out bool alongZ)
+        {
+            Lay();
+            at = mid = half = 0; alongZ = false;
+            if (index < 0 || index >= overpasses.Count) return false;
+            var op = overpasses[index];
+            at = op.Link.At; mid = op.Mid; half = op.Half; alongZ = op.Link.AlongZ;
+            return true;
+        }
+
+        // Height above sidewalk (0..5.2 m) for active citizens climbing the 24-step overpass stairs and crossing the deck.
+        public static double OverpassHeight(int index, double x, double z)
+        {
+            if (index < 0 || index >= overpasses.Count) return 0;
+            var op = overpasses[index];
+            var l = op.Link;
+            double ac = Math.Abs((l.AlongZ ? x : z) - l.At);
+            double al = (l.AlongZ ? z : x) - op.Mid;
+            const double halfW = 1.65, stairLen = 11.2, deckRise = 5.2;
+            // On the main bridge deck span across the road.
+            if (ac <= op.Half + .85 || al <= halfW) return deckRise;
+            // Descending the parallel sidewalk staircase from al = halfW down to al = halfW + stairLen.
+            double t = Math.Max(0, Math.Min(1, (al - halfW) / stairLen));
+            return deckRise * (1 - t);
+        }
+
         public static bool OverpassCamera(out Vector3 eye, out Vector3 aim)
         {
             Lay();

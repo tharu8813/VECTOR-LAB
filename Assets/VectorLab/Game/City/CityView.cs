@@ -484,6 +484,7 @@ namespace VectorLab.Research
         {
             var car=d.Car;if(car.Hidden){if(d.Root.activeSelf)d.Root.SetActive(false);return;}lit&=!car.Empty;if(DrawBody(d,share,eye,lit))return;Rest(d);
             CityLife.Pose(car,alpha,out var p,out double heading,out var v);
+            if(!lit&&!car.Empty&&SpatialCityScenery.InTunnel(p.X,p.Z))lit=true;
             if(car.Loose){p-=v*((1-share)/120.0);heading-=car.Spin*(1-share)/120.0;}
             var place=new Vector3((float)p.X,(float)(SpatialCityScenery.UnderpassHeight(p.X,-5,p.Z,out double uy,out double sx,out double sz)?uy:SpatialCityHill.Rise(p.X,p.Z,out sx,out sz)),(float)p.Z);float away=(place-eye).magnitude;bool seen=away<Far(car.Parked?FarParked:FarCar);
             if(d.Root.activeSelf!=seen)d.Root.SetActive(seen);if(!seen)return;Cast(d.Renderer,away<CastCar);
@@ -588,7 +589,7 @@ namespace VectorLab.Research
             var q=d.Person;double x=q.Before.X+(q.Position.X-q.Before.X)*alpha,z=q.Before.Z+(q.Position.Z-q.Before.Z)*alpha;
             var place=new Vector3((float)x,(float)(SpatialCity.Height(x,z,out _,out _)+q.DepthBefore+(q.Depth-q.DepthBefore)*alpha)+(q.Within?.02f:0),(float)z);float away=(place-eye).magnitude;float beside=(place.x-eye.x)*(place.x-eye.x)+(place.z-eye.z)*(place.z-eye.z);
             // Somebody who walks through the camera does not fill the picture.
-            bool seen=away<(q.Within?FarWithin:q.Bike!=null&&q.Bike.On?Far(FarBike):Far(FarPerson))&&(beside>.55f*.55f||eye.y>place.y+2.3f);
+            bool seen=away<(q.Within?(q.Hub?95f:FarWithin):q.Bike!=null&&q.Bike.On?Far(FarBike):Far(FarPerson))&&(beside>.55f*.55f||eye.y>place.y+2.3f);
             // Who was set down in another street comes into the picture from its edge, or when the eye gets near.
             if((place-d.Last).sqrMagnitude>36&&d.Last!=default&&away>150)d.Late=true;d.Last=place;if(d.Late){if(away<150||!OnScreen(place))d.Late=false;else seen=false;}
             bool full=q.Within||q.Bike!=null||q.Runner||q.Load==CityLife.Load.Box||q.Act==CityLife.Act.Table,wet=!full&&(rain>CityUmbrellas.Opens(q.Look)||d.Set.Parasol&&rain<=0&&life.Hour>=10&&life.Hour<16.5&&q.Act!=CityLife.Act.Sit),lies=q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise;

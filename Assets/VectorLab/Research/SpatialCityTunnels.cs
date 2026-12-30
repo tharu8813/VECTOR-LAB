@@ -412,6 +412,26 @@ namespace VectorLab.Research
             return false;
         }
 
+        // True when a vehicle is inside either the 440m Eastern mountain tunnel or a sunken urban underpass bore (auto-headlights!).
+        public static bool InTunnel(double x, double z)
+        {
+            for (int i = 0; i < cityTunnels.Count; i++)
+            {
+                var ct = cityTunnels[i];
+                var l = ct.Link;
+                double ac = l.AlongZ ? x - l.At : z - l.At;
+                double s = l.AlongZ ? z : x;
+                if (Math.Abs(ac) <= ct.Half + .5 && s >= ct.BoreFrom - 8 && s <= ct.BoreTo + 8) return true;
+            }
+            if (OuterLand.Here && x > 2600 && x < 3300 && Math.Abs(z - 40) < 160 && OuterLand.Find(x, z, out var w, out double os, out double left))
+            {
+                foreach (var spec in outerTunnelSpecs)
+                    if (w.Name == spec.WayName && w.Kind == spec.Kind && os >= spec.From - 12 && os <= spec.To + 12 && Math.Abs(left) <= w.Half + 2)
+                        return true;
+            }
+            return false;
+        }
+
         internal static void AddUnderpassWells(List<(float X0, float X1, float Z0, float Z1)> list)
         {
             foreach (var ct in cityTunnels)
