@@ -7,7 +7,7 @@ namespace VectorLab.Game.Traffic
     // The cost of reaching a lane is the time until its end.
     public sealed class LaneRouter
     {
-        private const double LaneChangeCost=4,LeftTurnCost=4,ShortestChangeLane=16;
+        private const double LaneChangeCost=4,LeftTurnCost=4,ShortestChangeLane=8,PreferredChangeLane=16;
         internal const double RightTurnCost=2,UTurnCost=8;
         private readonly RoadNetwork network;
         private readonly double[] cost;
@@ -53,7 +53,7 @@ namespace VectorLab.Game.Traffic
                     Visit(next,lane,cost[lane]+b.Length/b.SpeedLimit+turn,goal,useHeuristic);
                 }
                 if(a.Length<ShortestChangeLane||lane==start&&!mayChangeFirst)continue;
-                double change=LaneChangeCost;int overs=over[lane]+1;if(Ahead>=0&&overs>((first[lane]?Ahead:a.Length)-ChangeRest)/ChangeRoom)change+=TooManyCost;
+                double change=LaneChangeCost+(a.Length<PreferredChangeLane?6:0);int overs=over[lane]+1;if(Ahead>=0&&overs>((first[lane]?Ahead:a.Length)-ChangeRest)/ChangeRoom)change+=TooManyCost;
                 if(a.Left>=0)Visit(a.Left,lane,cost[lane]+change,goal,useHeuristic,overs,first[lane]);
                 if(a.Right>=0)Visit(a.Right,lane,cost[lane]+change,goal,useHeuristic,overs,first[lane]);
             }

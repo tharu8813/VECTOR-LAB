@@ -30,7 +30,7 @@ void PaintTyre(float3 at, float pixel, inout SurfaceData s, inout float3 bend)
     float r = length(at.yz), turn = atan2(-at.z, at.y), film = saturate((_Smoothness - .20) / .42); float3 out_ = float3(0, at.yz / max(r, 1e-3)), along = float3(0, -out_.z, out_.y);
     float side = smoothstep(.112, .118, abs(at.x)), dust = PaintDice(floor(at / .004)).x * saturate(1.5 - pixel / .003);
     // Raised writing and ribs.
-    float2 uv = float2(turn / PI, (r - .255) / .072), step_ = float2(1.0 / 2048, 1.0 / 256); float lod = max(0, log2(pixel / .00025));
+    float2 uv = float2(turn / PI, (r - .255) / .072), step_ = float2(1.0 / 2048, 1.0 / 256); float lod = max(0, log2(max(pixel, 1e-6) / .00025));
     float h = SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_BaseColorMap, uv, lod).r, u = SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_BaseColorMap, uv + float2(step_.x, 0), lod).r, v = SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_BaseColorMap, uv + float2(0, step_.y), lod).r;
     bend = (along * (u - h) - out_ * (v - h)) * 2.8 * side;
     float3 wall = float3(.046, .0445, .043) * (.35 + 1.55 * h) + .010 * dust;

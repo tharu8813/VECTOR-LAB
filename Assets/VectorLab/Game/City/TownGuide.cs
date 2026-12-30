@@ -82,20 +82,24 @@ namespace VectorLab.Research
         {
             Reckonings++;walks=onFoot;Legs.Clear();if(onFoot&&ReckonFoot(from))return true;Legs.Clear();var starts=Near(from,heading,onFoot);var ends=Near(Goal,0,true);if(starts.Count==0||ends.Count==0)return false;
             double best=double.PositiveInfinity,startAt=0,endAt=0;lanes.Clear();
-            int most=3;
-            for(int i=0;i<starts.Count&&i<most;i++)for(int k=0;k<ends.Count&&k<4;k++)
+            int most=6;
+            for(int i=0;i<starts.Count&&i<most;i++)
             {
-                var a=starts[i];var b=ends[k];if(b.Off>ends[0].Off+16)continue;double cost;
-                if(a.Lane==b.Lane&&b.S>=a.S-2){trial.Clear();trial.Add(a.Lane);cost=(b.S-a.S)/network.Lanes[a.Lane].SpeedLimit;}
-                else if(a.Lane==b.Lane)
+                if(!onFoot&&i>0&&starts[i].Off>starts[0].Off+14)continue;
+                for(int k=0;k<ends.Count&&k<4;k++)
                 {
-                    // Past it already: once round and back.
-                    cost=double.PositiveInfinity;List<int> loop=null;foreach(int next in network.Lanes[a.Lane].Successors){double c=router.Find(next,b.Lane,trial);if(c<cost){cost=c;loop=new List<int>(trial);}}
-                    if(loop==null)continue;trial.Clear();trial.Add(a.Lane);trial.AddRange(loop);cost+=(network.Lanes[a.Lane].Length-a.S-network.Lanes[b.Lane].Length+b.S)/network.Lanes[b.Lane].SpeedLimit;
+                    var a=starts[i];var b=ends[k];if(b.Off>ends[0].Off+16||ends[0].Off<58&&b.Off>=58)continue;double cost;
+                    if(a.Lane==b.Lane&&b.S>=a.S-2){trial.Clear();trial.Add(a.Lane);cost=(b.S-a.S)/network.Lanes[a.Lane].SpeedLimit;}
+                    else if(a.Lane==b.Lane)
+                    {
+                        // Past it already: once round and back.
+                        cost=double.PositiveInfinity;List<int> loop=null;foreach(int next in network.Lanes[a.Lane].Successors){double c=router.Find(next,b.Lane,trial);if(c<cost){cost=c;loop=new List<int>(trial);}}
+                        if(loop==null)continue;trial.Clear();trial.Add(a.Lane);trial.AddRange(loop);cost+=(network.Lanes[a.Lane].Length-a.S-network.Lanes[b.Lane].Length+b.S)/network.Lanes[b.Lane].SpeedLimit;
+                    }
+                    else{cost=router.Find(a.Lane,b.Lane,trial);if(double.IsInfinity(cost))continue;cost-=a.S/network.Lanes[a.Lane].SpeedLimit+(network.Lanes[b.Lane].Length-b.S)/network.Lanes[b.Lane].SpeedLimit;}
+                    // Prefers the side of the street where the place is, and avoids absurd detours when an adjacent start lane is reachable.
+                    cost+=b.Off*.35+a.Off*(onFoot?.6:.8);if(cost>=best)continue;best=cost;startAt=a.S;endAt=b.S;lanes.Clear();lanes.AddRange(trial);
                 }
-                else{cost=router.Find(a.Lane,b.Lane,trial);if(double.IsInfinity(cost))continue;cost-=a.S/network.Lanes[a.Lane].SpeedLimit+(network.Lanes[b.Lane].Length-b.S)/network.Lanes[b.Lane].SpeedLimit;}
-                // Prefers the side of the street where the place is, and avoids absurd detours when an adjacent start lane is reachable.
-                cost+=b.Off*.35+a.Off*(onFoot?.6:.8);if(cost>=best)continue;best=cost;startAt=a.S;endAt=b.S;lanes.Clear();lanes.AddRange(trial);
             }
             if(lanes.Count==0)return false;
             BuildLine(startAt,endAt);return true;

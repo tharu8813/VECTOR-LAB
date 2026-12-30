@@ -252,10 +252,22 @@ namespace VectorLab.Research
                 if(!(live[i].sqrMagnitude<1e12f))throw new InvalidOperationException("Nonfinite body node");
                 Owner[i]=Split?parts.ComponentOf(i):0;
             }
-            // Turned as the cabin is; nodes torn from it do not count.
+            // Turned as the cabin is; nodes torn from it or wildly stretched on impact do not count.
             var restCenter=Vector3.zero;
-            for(int i=0;i<Cabin;i++)if(Owner[i]==main){center+=live[i];restCenter+=Anchors[i];count++;}
-            if(count<4){center=live[0];restCenter=Anchors[0];}else{center/=count;restCenter/=count;}
+            bool hasSeatAnchor=Cabin>15&&Owner[14]==main&&Owner[15]==main;
+            Vector3 seatAnchor=hasSeatAnchor?(live[14]+live[15])*.5f:Vector3.zero;
+            for(int i=0;i<Cabin;i++)
+            {
+                if(Owner[i]!=main)continue;
+                if(hasSeatAnchor&&(live[i]-seatAnchor).sqrMagnitude>12.25f)continue;
+                center+=live[i];restCenter+=Anchors[i];count++;
+            }
+            if(count<4)
+            {
+                int fallback=Cabin>15&&Owner[14]==main?14:Cabin>15&&Owner[15]==main?15:0;
+                center=live[fallback];restCenter=Anchors[fallback];
+            }
+            else{center/=count;restCenter/=count;}
             Frame=Fit(main,Cabin,center,restCenter,Frame);
             origin=center-Frame.Apply(restCenter);
             bool changed=dirty;float seen=calm?Visible:VisibleCrushed;

@@ -131,6 +131,7 @@ namespace VectorLab.Research
         {
             if(!HasDriver||spatialSession==null||boardWay==0&&OnFoot)return;
             if(footView==null){var people=CityView.Figures();if(people==null)return;footView=new FootView(people,footFigure,transform,(name,color)=>MakeMaterial(name,color));}
+            footView.Ride(transform);
             carView.Cabin(out var at,out var turn);
             if(boardWay==0){footView.DrawInCar(carView.Model.Panels[DriverDoor],0,steering*CarView.SteeringRatio,footClock,at,turn,Vector3.zero,0,0,!InDriverSeat||viewBlend>.25f,carView.Seat,Sitting(dt,turn));return;}
             carView.LeverFree=true;boardIn=Mathf.MoveTowards(boardIn,boardWay<0?1:0,boardTime>=CarBoarding.End-.01?1:dt*3);

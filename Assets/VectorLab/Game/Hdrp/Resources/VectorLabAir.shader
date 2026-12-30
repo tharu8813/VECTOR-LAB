@@ -21,25 +21,30 @@ Shader "Hidden/VectorLab/Air"
     float4 _Film;
     // The camera's own depth: the one all shaders share may by now belong to a small picture for reflections.
     TEXTURE2D_X(_AirDepth);
+    // Guard against NaN/Inf/negative HDR values that would otherwise poison Bloom/TAA/DLSS and flash the screen black.
+    float3 CleanColor(float3 c){return any(!isfinite(c))?0:clamp(c,0,65000);}
     void Air(Varyings i,out float4 light,out float4 through)
     {
         float depth=LOAD_TEXTURE2D_X(_AirDepth,i.positionCS.xy).x;
         PositionInputs at=GetPositionInput(i.positionCS.xy,_ScreenSize.zw,depth,UNITY_MATRIX_I_VP,UNITY_MATRIX_V);
-        float3 way=-GetWorldSpaceNormalizeViewDir(at.positionWS);float exposure=GetCurrentExposureMultiplier();
+        if(any(!isfinite(at.positionWS))){light=0;through=1;return;}
+        float3 way=-GetWorldSpaceNormalizeViewDir(at.positionWS);float exposure=max(0,GetCurrentExposureMultiplier());
+        if(any(!isfinite(way))||!isfinite(exposure)){light=0;through=1;return;}
         // The city shines from below into the haze over it.
-        float3 city=_AirCity.rgb*exposure;
+        float3 city=CleanColor(_AirCity.rgb*exposure);
         if(depth==UNITY_RAW_FAR_CLIP_VALUE)
         {
-            float up=max(0,way.y);light=float4(city*(.75*exp(-up*_AirCity.w)+.25*exp(-up*_AirCity.w*.3)),0);through=1;return;
+            float up=max(0,way.y);light=float4(CleanColor(city*(.75*exp(-up*_AirCity.w)+.25*exp(-up*_AirCity.w*.3))),0);through=1;return;
         }
-        float far=max(0,length(at.positionWS)-_AirShape.y);
+        float far=clamp(length(at.positionWS)-_AirShape.y,0,20000);
         // Mean thickness of the dust along the way from the eye to there.
-        float eye=max(0,_WorldSpaceCameraPos.y),rise=way.y*far/_AirShape.x;
-        float dust=exp(-eye/_AirShape.x)*(abs(rise)<1e-3?1:clamp((1-exp(-rise))/rise,0,4));
-        float3 thick=_AirClear.rgb+_AirClear.w*dust,t=exp(-thick*far);
+        float dustH=max(_AirShape.x,1e-3);
+        float eye=clamp(_WorldSpaceCameraPos.y,0,20000),rise=clamp(way.y*far/dustH,-40,40);
+        float dust=exp(-eye/dustH)*(abs(rise)<1e-3?1:clamp((1-exp(-rise))/rise,0,4));
+        float3 thick=max(0,_AirClear.rgb+_AirClear.w*dust),t=saturate(exp(-thick*far));
         // Sky just over the horizon that way, blurred so that no single cloud is seen in it.
-        float3 low=normalize(float3(way.x,max(way.y,0)+.10,way.z)),sky=SampleSkyTexture(low,4,0).rgb*exposure;
-        light=float4((sky*_AirLight.rgb*_AirLight.w+city)*(1-t),0);through=float4(t,1);
+        float3 low=normalize(float3(way.x,max(way.y,0)+.10,way.z)),sky=CleanColor(SampleSkyTexture(low,4,0).rgb*exposure);
+        light=float4(CleanColor((sky*_AirLight.rgb*_AirLight.w+city)*(1-t)),0);through=float4(t,1);
     }
     ENDHLSL
     SubShader
@@ -74,20 +79,23 @@ Shader "Hidden/VectorLab/Air"
             float3 Wide(float2 uv,float level,float reach)
             {
                 float2 s=_ScreenSize.zw*reach;
-                return .28*CustomPassSampleCameraColor(uv,level)+.18*(CustomPassSampleCameraColor(uv+s*float2(1,.4),level)+CustomPassSampleCameraColor(uv+s*float2(-.4,1),level)
-                    +CustomPassSampleCameraColor(uv+s*float2(-1,-.4),level)+CustomPassSampleCameraColor(uv+s*float2(.4,-1),level));
+                return .28*CleanColor(CustomPassSampleCameraColor(uv,level))+.18*(CleanColor(CustomPassSampleCameraColor(uv+s*float2(1,.4),level))+CleanColor(CustomPassSampleCameraColor(uv+s*float2(-.4,1),level))
+                    +CleanColor(CustomPassSampleCameraColor(uv+s*float2(-1,-.4),level))+CleanColor(CustomPassSampleCameraColor(uv+s*float2(.4,-1),level)));
             }
             float4 Frag(Varyings i):SV_Target0
             {
                 float2 uv=i.positionCS.xy*_ScreenSize.zw;float size=_ScreenSize.y/1080;
-                float here=Luminance(CustomPassSampleCameraColor(uv,0));
-                float3 near=Wide(uv,3,8*size),around=Wide(uv,5,32*size);
+                float here=max(0,Luminance(CleanColor(CustomPassSampleCameraColor(uv,0))));
+                float3 near=CleanColor(Wide(uv,3,8*size)),around=CleanColor(Wide(uv,5,32*size));
+                float aroundLum=max(0,Luminance(around));
                 // In stops: neither the dark nor the bright side of an edge runs away.
-                float apart=log2((here+.004)/(Luminance(around)+.004));
+                float apart=log2((here+.004)/(aroundLum+.004));
                 float more=exp2(clamp(apart*_Film.x/(1+.35*abs(apart)),-_Film.w,_Film.w));
+                if(!isfinite(more))more=1;
                 // Light that went through the film and came back from behind it: red goes furthest.
-                float3 glare=max(0,near-_Film.z)/(1+near),wide=max(0,around-_Film.z)/(1+around);
-                return float4((glare*float3(.55,.20,.06)+wide*float3(.75,.24,.09))*_Film.y,more);
+                float3 glare=max(0,near-_Film.z)/(1+max(0,near)),wide=max(0,around-_Film.z)/(1+max(0,around));
+                float3 rim=CleanColor((glare*float3(.55,.20,.06)+wide*float3(.75,.24,.09))*_Film.y);
+                return float4(rim,more);
             }
             ENDHLSL
         }

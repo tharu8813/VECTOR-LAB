@@ -408,8 +408,18 @@ namespace VectorLab.Research
             glassMaterial.SetVectorArray(PanesId,panes);
             glassMaterial.SetFloat(LightId,time==SpatialDaytime.Time.Night?.10f:time==SpatialDaytime.Time.Evening?.45f:.95f);
         }
-        // The cabin as drawn, for a camera inside.
-        public void Cabin(out Vector3 origin,out Quaternion turn){var at=body.Object.transform;origin=at.localPosition;turn=at.localRotation;}
+        // The cabin as drawn, for a camera inside. Tracks the actual deformed driver's seat if the cabin frame shifts on impact.
+        public void Cabin(out Vector3 origin,out Quaternion turn)
+        {
+            var at=body.Object.transform;origin=at.localPosition;turn=at.localRotation;
+            if(cushion!=null&&cushion.Skin.VertexCount>0&&cushion.Skin.Bends>0)
+            {
+                var cur=cushion.Skin.Vertices;var rest=cushion.Skin.Rest;
+                int n=cushion.Skin.VertexCount,step=Math.Max(1,n/16),samples=0;var drift=Vector3.zero;
+                for(int i=0;i<n;i+=step){var d=cur[i]-rest[i];if(d.sqrMagnitude<100f){drift+=d;samples++;}}
+                if(samples>0){drift/=samples;if(drift.sqrMagnitude>1e-4f)origin+=turn*drift;}
+            }
+        }
         // The lever waits for the hand of the driver.
         public bool LeverFree=true;
         public float LeverGate { get; private set; }=3;
