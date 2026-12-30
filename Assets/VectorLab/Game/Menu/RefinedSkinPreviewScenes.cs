@@ -46,7 +46,7 @@ namespace VectorLab.Research
         private void BeginGame()
         {
             curtain.Still=motion.Still=menuCheck&&!uiFilm;running=false;
-            curtain.Close(SceneCurtain.Kind.Boot);if(drivingCamera!=null)drivingCamera.enabled=false;
+            curtain.Close(SceneCurtain.Kind.Boot);ShowDrivingCamera(false);
             journey=new Journey{Kind=SceneCurtain.Kind.Boot,Builds=true,Before=()=>{if(!SizeGiven&&(gameSettings.Width>0||gameSettings.Fullscreen))ApplyDisplay();}};
         }
         // A size given on the command line, or by the check, wins for this run.
@@ -96,7 +96,7 @@ namespace VectorLab.Research
             if(journey==null)
             {
                 // The scene behind the open main menu.
-                if(building!=null&&StepBuilding(.009f))SceneBehindMenu();
+                if(building!=null&&StepBuilding(.016f))SceneBehindMenu();
                 return false;
             }
             var j=journey;bool blink=j.Kind==SceneCurtain.Kind.Blink;
@@ -107,25 +107,46 @@ namespace VectorLab.Research
                 if(j.Builds){DropBuilding();j.Before?.Invoke();BeginBuilding();return true;}
                 j.Before?.Invoke();
             }
-            if(building!=null){if(j.Kind==SceneCurtain.Kind.Boot)WarnFirst(false);StepBuilding(.026f);return true;}
+            if(building!=null){if(j.Kind==SceneCurtain.Kind.Boot)WarnFirst(false);StepBuilding(.080f);return true;}
             if(j.Kind==SceneCurtain.Kind.Boot&&!j.Done&&WarnFirst(true))return true;
             if(!j.Done)
             {
                 // The title and the name of a place are there long enough to be read.
                 if(!curtain.Rested)return true;
                 // The first picture of all can take seconds: the graphics card makes its programs. The title says so before it.
-                if(j.Kind==SceneCurtain.Kind.Boot){if(j.Told++<3)return true;if(drivingCamera!=null)drivingCamera.enabled=true;}
-                j.Done=true;j.After?.Invoke();lastShown=false;j.Warm=blink||motion.Still?1:7;return false;
+                if(j.Kind==SceneCurtain.Kind.Boot){if(j.Told++<3)return true;ShowDrivingCamera(true);}
+                j.Done=true;j.After?.Invoke();lastShown=false;j.Warm=blink||motion.Still?1:3;return false;
             }
             // Shadows and reflections settle behind the curtain.
             if(j.Warm-->0)return false;
             if(j.Builds&&(j.Kind==SceneCurtain.Kind.Boot||j.Kind==SceneCurtain.Kind.Travel))MenuPlay(MenuSound.Kind.Arrive);
             journey=null;curtain.Open();return false;
         }
+#if UNITY_EDITOR
+        private Camera loadingCamera;
+#endif
+        private void ShowDrivingCamera(bool show)
+        {
+            if(drivingCamera==null)return;
+            drivingCamera.enabled=show;
+#if UNITY_EDITOR
+            // Keep Game View rendering behind the loading UI without drawing unfinished scenery.
+            if(!show&&loadingCamera==null)
+            {
+                loadingCamera=new GameObject("Loading background").AddComponent<Camera>();
+                loadingCamera.transform.SetParent(transform,false);
+                loadingCamera.clearFlags=CameraClearFlags.SolidColor;
+                loadingCamera.backgroundColor=Color.black;
+                loadingCamera.cullingMask=0;
+                loadingCamera.targetDisplay=drivingCamera.targetDisplay;
+            }
+            if(loadingCamera!=null)loadingCamera.enabled=!show;
+#endif
+        }
         private void BeginBuilding()
         {
             loadBegan=Time.realtimeSinceStartup;loadSlowest=0;loadSlow="";running=false;loadAt=new Loading("Ground",0);
-            if(drivingCamera!=null)drivingCamera.enabled=false;building=Build(true);
+            ShowDrivingCamera(false);building=Build(true);
         }
         // A little of the building; true when it is finished, or has failed.
         private bool StepBuilding(float seconds)
@@ -143,7 +164,7 @@ namespace VectorLab.Research
                 }
             }
             catch(Exception e){failed=true;running=false;Debug.LogException(e,this);SaveDrivingDiagnostic("load-failure",e);building=null;Release();}
-            building=null;loadAt=new Loading("Finish",1);if(drivingCamera!=null)drivingCamera.enabled=journey==null||journey.Kind!=SceneCurtain.Kind.Boot;
+            building=null;loadAt=new Loading("Finish",1);ShowDrivingCamera(journey==null||journey.Kind!=SceneCurtain.Kind.Boot);
             Debug.Log(FormattableString.Invariant($"VECTOR LAB LOAD | {spatialMap} in {Time.realtimeSinceStartup-loadBegan:F2} s, longest piece {loadSlowest*1000:F0} ms ({loadSlow})"));
             return true;
         }

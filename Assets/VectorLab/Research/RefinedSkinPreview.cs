@@ -343,8 +343,9 @@ namespace VectorLab.Research
         private Material roadMaterial,wheelMaterial,rimMaterial,rotorMaterial;
         private Mesh drivingWheelMesh;
         private int drivingSubsteps;
-        private const int MaxDrivingTicksPerUpdate=4;
-        private const double DrivingPhysicsBudgetMs=12;
+        // Allow up to 10 physics ticks (83 ms) per frame so game time stays real-time (1.0x) even during temporary FPS drops down to 12 FPS.
+        private const int MaxDrivingTicksPerUpdate=10;
+        private const double DrivingPhysicsBudgetMs=24;
         private long renderedTopology=-1;
         private bool renderedSedan,renderedHideBroken,beamGeometryDirty=true;
         private readonly int[] cachedPanelCounts=new int[5];
@@ -912,6 +913,7 @@ namespace VectorLab.Research
                     bool driftReady=(!OpenMapActive||FromProving)&&spatialDriftLab&&advancedTires&&spatialDifferential==RefinedAxleDifferential.Mode.LimitedSlip&&
                         spatialTcs&&assists.Has(SpatialAssistOptions.Esc);
                     int townBodies=TownBodies;
+                    if(CityActive)StreetThings.Preload();
                     var making=Beside(staged,()=>
                     {
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
@@ -941,7 +943,12 @@ namespace VectorLab.Research
                         experimentalTorqueSensitiveLsd:driftReady,experimentalAsymmetricLsd:driftReady,experimentalLsdCondition:driftReady,
                         experimentalDriftMode:driftReady,startInDriftMode:false);
                     spatialSession.Rig.Solver.TrackProjectionEnergy=false;
-                    if(CityActive){cityLife=new CityLife();cityLife.PlayerDrives(CarCatalog.Index(carName));cityLife.GiveBodies(spatialSession.Road,spatialSession.ObstacleField,townBodies);}
+                    if(CityActive)
+                    {
+                        // Overlap heavy city mesh generation with CityLife & car initialization across CPU cores.
+                        if(townPieces==null||townPlan!=SpatialCity.Current)townPreload=System.Threading.Tasks.Task.Run(()=>SpatialCityScenery.CreateMeshes());
+                        cityLife=new CityLife();cityLife.PlayerDrives(CarCatalog.Index(carName));cityLife.GiveBodies(spatialSession.Road,spatialSession.ObstacleField,townBodies);
+                    }
                     });
                     while(!making.IsCompleted)yield return new Loading("Ground",.04f,true);
                     making.GetAwaiter().GetResult();
@@ -1677,7 +1684,8 @@ namespace VectorLab.Research
         private readonly System.Collections.Generic.List<Material> mapMaterials=new System.Collections.Generic.List<Material>();
         // The shapes of the town last built and what the card holds of them. Nothing changes them: a felled pole gets a copy.
         private readonly System.Collections.Generic.Dictionary<SpatialDrivingRoadPreset.SurfaceMesh,Mesh> townMeshes=new System.Collections.Generic.Dictionary<SpatialDrivingRoadPreset.SurfaceMesh,Mesh>();
-        private System.Collections.Generic.List<SpatialCityScenery.Piece> townPieces;private SpatialCity.Plan townPlan;private bool keepingTown;
+        private System.Collections.Generic.List<SpatialCityScenery.Piece> townPieces;
+        private System.Threading.Tasks.Task<System.Collections.Generic.List<SpatialCityScenery.Piece>> townPreload;private SpatialCity.Plan townPlan;private bool keepingTown;
         private void ForgetTown(){foreach(var mesh in townMeshes.Values)if(mesh!=null)Destroy(mesh);townMeshes.Clear();townPieces=null;keepingTown=false;}
         private readonly System.Collections.Generic.List<Mesh> mapMeshes=new System.Collections.Generic.List<Mesh>();
         private SpatialMeadowGrassView meadowGrass;
@@ -2004,15 +2012,20 @@ namespace VectorLab.Research
             var owned=new System.Collections.Generic.List<(Renderer Drawn,SpatialCityScenery.Piece Piece)>();
             System.Collections.Generic.List<SpatialCityScenery.Piece> meshes=null;int done=0;
             // The same town again, as after a reset, stands already: only its owner is new.
-            if(townPieces!=null&&townPlan==SpatialCity.Current)meshes=townPieces;
+            if(townPieces!=null&&townPlan==SpatialCity.Current){meshes=townPieces;townPreload=null;}
             else
             {
                 ForgetTown();
-                var making=Beside(staged,()=>meshes=SpatialCityScenery.CreateMeshes());while(!making.IsCompleted)yield return new Loading("Scenery",.4f,true);making.GetAwaiter().GetResult();
+                StreetThings.Preload();
+                var making=townPreload??Beside(staged,()=>meshes=SpatialCityScenery.CreateMeshes());
+                townPreload=null;
+                while(!making.IsCompleted)yield return new Loading("Scenery",.4f,true);
+                if(making is System.Threading.Tasks.Task<System.Collections.Generic.List<SpatialCityScenery.Piece>> typed)meshes=typed.GetAwaiter().GetResult();
+                else making.GetAwaiter().GetResult();
             }
             foreach(var p in meshes)
             {
-                yield return new Loading("Scenery",.55f+.2f*done++/meshes.Count);
+                if((done++%48)==0)yield return new Loading("Scenery",.55f+.2f*done/meshes.Count);
                 if(p.Part==SpatialCityScenery.Part.ShopGlass&&panes==null||p.Part==SpatialCityScenery.Part.Wear&&!RenderMaterials.IsHdrp)continue;
                 keepingTown=true;var drawn=piece("Town "+p.Part,p.Mesh,p.Part==SpatialCityScenery.Part.Road?roadMaterial:look[p.Part],null);keepingTown=false;
                 owned.Add((drawn,p));
