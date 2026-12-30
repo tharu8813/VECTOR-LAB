@@ -12,7 +12,7 @@ namespace VectorLab.Research
     {
         public SpatialCityVenues.Site Site;public MetroTrack Track;
         // The number of the station, the storey, which edge of it, and which stop of its track it is.
-        public int Station,Level,Index,Id;public bool Back;
+        public int Station,Level,Index,Id,Way;public bool Back;
         public float W=>Site.PlatformWide;public float D=>Site.HallDeep;public float Edge=>D-MetroLine.Edge;
         public Vector3 Right=>Back?Site.Right*-1:Site.Right;public Vector3 Into=>Back?Site.Into*-1:Site.Into;
         public float Y=>Site.LevelY(Level);
@@ -24,7 +24,7 @@ namespace VectorLab.Research
         public int Next=>Track.Calls[(Index+1)%Track.Calls.Length].Station;
         public double Since(double time)=>Track.Since(Index,time);
         // The board with the stops before and after, and the one that says where it goes.
-        public int Slot=>MetroLine.Slot(Track.Line,Track.Way,Station);
+        public int Slot=>MetroLine.Slot(Track.Line,Way,Station);
     }
     // One direction of one line of the underground: a ring of track from stop to stop with bends and dips, and the times at which
     // its trains run on it. Everything follows from the time alone, so whoever looks sees the same train in the same place.
@@ -79,10 +79,11 @@ namespace VectorLab.Research
         private static MetroTrack[] Make(SpatialCityVenues.Site[] sites)
         {
             var stops=new Dictionary<int,SpatialCityVenues.Site>();foreach(var s in sites)if(s.Sort==SpatialCityVenues.Sort.Metro)stops[s.Number]=s;if(stops.Count<MetroLine.Here)return Array.Empty<MetroTrack>();
-            var lines=MetroLine.Routes;var legs=new List<Leg>();var first=new int[lines.Length];
+            var lines=MetroLine.Routes;var legs=new List<Leg>();var first=new int[lines.Length];var counts=new int[lines.Length];
             for(int l=0;l<lines.Length;l++)
             {
-                first[l]=legs.Count;var line=lines[l];for(int i=0;i<line.Length;i++)
+                first[l]=legs.Count;var line=lines[l];bool linear=MetroLine.Linear(l);int count=linear?line.Length-1:line.Length;counts[l]=count;
+                for(int i=0;i<count;i++)
                 {
                     var a=line[i];var b=line[(i+1)%line.Length];var s=stops[a.Stop];var e=stops[b.Stop];var w=a.Turned?s.Right*-1:s.Right;var v=b.Turned?e.Right*-1:e.Right;
                     var leg=new Leg{From=Heart(s)+w*Straight,To=Heart(e)-v*Straight,H0=Math.Atan2(w.z,w.x),H1=Math.Atan2(v.z,v.x),A=a.Stop,B=b.Stop};
@@ -91,7 +92,13 @@ namespace VectorLab.Research
                 }
             }
             Settle(legs,stops);
-            var list=new List<MetroTrack>();int trains=0,calls=0;for(int l=0;l<lines.Length;l++)for(int way=0;way<2;way++){var t=new MetroTrack(l,way,lines[l],stops,legs.GetRange(first[l],lines[l].Length)){First=trains};trains+=t.Trains;foreach(var c in t.Calls)c.Id=calls++;list.Add(t);}
+            var list=new List<MetroTrack>();int trains=0,calls=0;
+            for(int l=0;l<lines.Length;l++)
+            {
+                var own=legs.GetRange(first[l],counts[l]);
+                if(MetroLine.Linear(l)){var t=new MetroTrack(l,0,lines[l],stops,own,true){First=trains};trains+=t.Trains;foreach(var c in t.Calls)c.Id=calls++;list.Add(t);}
+                else for(int way=0;way<2;way++){var t=new MetroTrack(l,way,lines[l],stops,own,false){First=trains};trains+=t.Trains;foreach(var c in t.Calls)c.Id=calls++;list.Add(t);}
+            }
             return list.ToArray();
         }
         // How deep a track lies on its way: level near the stations, then down below the cellars and up again; on a long way it is down as soon as on a short one.
@@ -160,16 +167,46 @@ namespace VectorLab.Research
             if(!Try(0)){string text="";for(int i=0;i<n;i++)text+=" "+legs[i].A+"-"+legs[i].B+":"+wishes[i].Count;for(int i=0;i<n;i++)for(int j=0;j<i;j++){int can=0;foreach(var a in wishes[j])foreach(var b in wishes[i])if(Fits(j,a,i,b))can++;if(can*4<wishes[i].Count*wishes[j].Count)text+=" | "+legs[j].A+"-"+legs[j].B+" with "+legs[i].A+"-"+legs[i].B+" "+can;}throw new InvalidOperationException("The tunnels of the underground have no room beside each other after "+tries+" tries:"+text);}
             for(int i=0;i<n;i++){legs[i].Pick=wishes[i][chosen[i]].Way;legs[i].Dip=wishes[i][chosen[i]].Dip;}
         }
-        private MetroTrack(int number,int way,(int Stop,bool Turned)[] line,Dictionary<int,SpatialCityVenues.Site> stops,List<Leg> legs)
+        // Compact teardrop turnaround loop behind a linear terminus: from anchor + Left(w)*off heading +w to anchor - Left(w)*off heading -w.
+        private static void AddTurnaround(Action<Vector3> add,Vector3 anchor,Vector3 w,double off,float y,float dip=0)
         {
-            Line=number;Way=way;Fast=MetroLine.Fast(number);int n=line.Length;Calls=new MetroCall[n];Stops=new SpatialCityVenues.Site[n];
-            // The other way round the stops come in the opposite order, beginning with the same one.
-            for(int i=0;i<n;i++){var s=line[way==0?i:(n-i)%n];bool back=s.Turned!=(way==1);Calls[i]=new MetroCall{Site=stops[s.Stop],Track=this,Station=s.Stop,Index=i,Back=back,Level=MetroLine.LevelOf(s.Stop,number,back)};Stops[i]=stops[s.Stop];}
-            var marks=new double[n];var raw=new List<Vector3>();double far=0;void Add(Vector3 p){if(raw.Count>0){double d=(p-raw[raw.Count-1]).magnitude;if(d<1e-4)return;far+=d;}raw.Add(p);}
-            for(int i=0;i<n;i++)
+            double r=Tight+1,h=Math.Atan2(w.z,w.x),cosA=(r+off)/(2*r),a=Math.Acos(cosA),d=Math.Sqrt(4*r*r-(r+off)*(r+off));
+            double lx=-Math.Sin(h),lz=Math.Cos(h),wx=Math.Cos(h),wz=Math.Sin(h);
+            double l1=a*r,l2=(Math.PI+2*a)*r,total=l1*2+l2;
+            float YAt(double s){if(dip==0)return y;double u=Math.Min(1,Math.Min(s,total-s)/(total*.38));return y-dip*(float)(u*u*(3-2*u));}
+            void Arc(double cx,double cz,double t0,double t1,double s0){int steps=Math.Max(8,(int)Math.Ceiling(Math.Abs(t1-t0)*r/1.5));double len=Math.Abs(t1-t0)*r;for(int k=0;k<=steps;k++){double f=k/(double)steps,t=t0+(t1-t0)*f;add(new Vector3((float)(cx+Math.Cos(t)*r),YAt(s0+len*f),(float)(cz+Math.Sin(t)*r)));}}
+            Arc(anchor.x+lx*(off+r),anchor.z+lz*(off+r),h-Math.PI*.5,h-Math.PI*.5+a,0);
+            Arc(anchor.x+wx*d,anchor.z+wz*d,h+Math.PI*.5+a,h-Math.PI*.5-a,l1);
+            Arc(anchor.x-lx*(off+r),anchor.z-lz*(off+r),h+Math.PI*.5-a,h+Math.PI*.5,l1+l2);
+        }
+        private MetroTrack(int number,int way,(int Stop,bool Turned)[] line,Dictionary<int,SpatialCityVenues.Site> stops,List<Leg> legs,bool linear)
+        {
+            Line=number;Way=way;Fast=MetroLine.Fast(number);int m=line.Length,n=linear?m*2-2:m;Calls=new MetroCall[n];Stops=new SpatialCityVenues.Site[n];
+            if(linear)
             {
-                var c=Calls[i];var m=c.Middle;var w=c.Right;Add(m-w*Straight);Add(m);marks[i]=far;Add(m+w*Straight);var g=legs[way==0?i:(n-1-i)%n];var ps=g.Ways[g.Pick];double off=c.D*.5,l=g.Long[g.Pick];
-                for(int k=0;k<ps.Count;k++){int q=way==0?k:ps.Count-1-k;var p=Beside(ps[q],way==0?off:-off);p.y=Deep(g,way,l*q/(ps.Count-1),l,g.Dip);Add(p);}
+                for(int i=0;i<m;i++){var s=line[i];bool back=s.Turned;Calls[i]=new MetroCall{Site=stops[s.Stop],Track=this,Station=s.Stop,Index=i,Way=i==m-1?1:0,Back=back,Level=MetroLine.LevelOf(s.Stop,number,back)};Stops[i]=stops[s.Stop];}
+                for(int i=m;i<n;i++){int k=n-i;var s=line[k];bool back=!s.Turned;Calls[i]=new MetroCall{Site=stops[s.Stop],Track=this,Station=s.Stop,Index=i,Way=1,Back=back,Level=MetroLine.LevelOf(s.Stop,number,back)};Stops[i]=stops[s.Stop];}
+            }
+            else
+            {
+                // The other way round the stops come in the opposite order, beginning with the same one.
+                for(int i=0;i<n;i++){var s=line[way==0?i:(n-i)%n];bool back=s.Turned!=(way==1);Calls[i]=new MetroCall{Site=stops[s.Stop],Track=this,Station=s.Stop,Index=i,Way=way,Back=back,Level=MetroLine.LevelOf(s.Stop,number,back)};Stops[i]=stops[s.Stop];}
+            }
+            var marks=new double[n];var raw=new List<Vector3>();double far=0;void Add(Vector3 p){if(raw.Count>0){double d=(p-raw[raw.Count-1]).magnitude;if(d<1e-4)return;far+=d;}raw.Add(p);}
+            void AddLeg(Leg g,int dir,double off){var ps=g.Ways[g.Pick];double l=g.Long[g.Pick];for(int k=0;k<ps.Count;k++){int q=dir==0?k:ps.Count-1-k;var p=Beside(ps[q],dir==0?off:-off);p.y=Deep(g,dir,l*q/(ps.Count-1),l,g.Dip);Add(p);}}
+            if(linear)
+            {
+                for(int i=0;i<m-1;i++){var c=Calls[i];var mid=c.Middle;var w=c.Right;Add(mid-w*Straight);Add(mid);marks[i]=far;Add(mid+w*Straight);AddLeg(legs[i],0,c.D*.5);}
+                // End terminus stop, teardrop turnaround behind it, then return bypass straight into the last leg reversed.
+                {var c=Calls[m-1];var mid=c.Middle;var w=c.Right;var s=c.Site;var heart=Heart(s);double off=c.D*.5;float dip=number==1?5.5f:number==2?6.5f:0f;Add(mid-w*Straight);Add(mid);marks[m-1]=far;Add(mid+w*Straight);AddTurnaround(Add,heart+w*Straight,w,off,mid.y,dip);var backMid=new Vector3(heart.x,mid.y,heart.z)-c.Into*(float)off;Add(backMid+w*Straight);Add(backMid-w*Straight);AddLeg(legs[m-2],1,off);}
+                // Return intermediate stops.
+                for(int i=m;i<n;i++){int k=n-i;var c=Calls[i];var mid=c.Middle;var w=c.Right;Add(mid-w*Straight);Add(mid);marks[i]=far;Add(mid+w*Straight);AddLeg(legs[k-1],1,c.D*.5);}
+                // Start terminus return bypass and teardrop turnaround behind it back to Calls[0].
+                {var c=Calls[0];var mid=c.Middle;var w=c.Right;var s=c.Site;var heart=Heart(s);double off=c.D*.5;var backMid=new Vector3(heart.x,mid.y,heart.z)-c.Into*(float)off;Add(backMid+w*Straight);Add(backMid-w*Straight);AddTurnaround(Add,heart-w*Straight,w*-1,off,mid.y);}
+            }
+            else
+            {
+                for(int i=0;i<n;i++){var c=Calls[i];var mid=c.Middle;var w=c.Right;Add(mid-w*Straight);Add(mid);marks[i]=far;Add(mid+w*Straight);AddLeg(legs[way==0?i:(n-1-i)%n],way,c.D*.5);}
             }
             Add(raw[0]);Length=far;Mark=marks;
             // Even steps along it.

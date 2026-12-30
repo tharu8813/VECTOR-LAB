@@ -42,35 +42,63 @@ namespace VectorLab.Research
 
         // ---- Lines ----
 
-        // The stops of each line in the order of its first direction, against the clock. A stop is turned where that direction runs
-        // against the right axis of its rooms. The first line goes on to the great station, where the second one begins its ring.
-        private static readonly (int Stop,bool Turned)[][] seoul={new[]{(0,false),(1,false),(2,false),(6,false),(3,false),(4,false),(5,false)},new[]{(6,false),(10,false),(9,false),(8,true),(7,false)},
-            // The railway to the airport: from the lowest storey of the great station under the sea, and back again.
-            new[]{(6,false),(11,false)}},town={new[]{(0,false),(1,false),(2,false),(3,false),(4,false),(5,false)}};
+        // The stops of each line in order. In Seoul all three lines are linear point-to-point routes (with Airport Railroad
+        // stopping at west/central transfer hubs); the small town keeps its single circular loop.
+        private static readonly (int Stop,bool Turned)[][] seoul={
+            // Line 1 (Blue): West-East downtown trunk
+            new[]{(5,false),(0,false),(1,false),(2,false),(6,false),(10,false),(9,true)},
+            // Line 2 (Green): Northern & Palace-City Hall trunk
+            new[]{(5,false),(4,true),(3,false),(8,false),(7,true),(6,false)},
+            // Airport Railroad (Teal): Inman Airport <-> Hannuri Univ. <-> Hanbit Market <-> Seoyul Station
+            new[]{(11,false),(5,false),(2,false),(6,false)},
+        },town={new[]{(0,false),(1,false),(2,false),(3,false),(4,false),(5,false)}};
         public static (int Stop,bool Turned)[][] Routes=>SpatialCity.Seoul?seoul:town;
+        public static bool Linear(int line)=>SpatialCity.Seoul;
         public static readonly int[] Colours={27,22,24};
         // The trains to the airport run as high-speed express trains with frequent service.
-        public static double Fast(int line)=>line==2?58:19;public static double Often(int line)=>line==2?65:48;
+        public static double Fast(int line)=>line==2?42:19;public static double Often(int line)=>line==2?60:52;
         // An island between two tracks; two platforms above each other, one for each direction; islands above each other, one for each line.
         public enum Form { Island, Split, Double, Triple }
-        private static readonly Form[] forms={Form.Island,Form.Island,Form.Split,Form.Island,Form.Split,Form.Island,Form.Triple,Form.Split,Form.Island,Form.Split,Form.Island,Form.Island};
+        private static readonly Form[] forms={Form.Island,Form.Island,Form.Double,Form.Island,Form.Split,Form.Triple,Form.Triple,Form.Split,Form.Island,Form.Island,Form.Island,Form.Island};
         public static Form FormOf(int stop)=>forms[stop%Count];
         public static int Storeys(int stop)=>FormOf(stop)==Form.Island?1:FormOf(stop)==Form.Triple?3:2;
         // On which storey a track lies, and which edges of a storey have one.
-        public static int LevelOf(int stop,int line,bool back){var f=FormOf(stop);return f==Form.Island?1:f==Form.Split?back?2:1:SpatialCity.Seoul?line+1:1;}
-        public static bool Tracked(int stop,int level,bool back)=>FormOf(stop)!=Form.Split||(level==2)==back;
+        public static int LevelOf(int stop,int line,bool back)
+        {
+            var f=FormOf(stop);if(f==Form.Island)return 1;if(f==Form.Split)return back?2:1;if(!SpatialCity.Seoul)return 1;
+            int level=0;for(int l=0;l<=line;l++)foreach(var s in seoul[l])if(s.Stop==stop){level++;break;}
+            return Math.Max(1,level);
+        }
+        public static bool Tracked(int stop,int level,bool back)
+        {
+            if(FormOf(stop)==Form.Split)return (level==2)==back;
+            if(!SpatialCity.Seoul)return true;
+            for(int l=0;l<seoul.Length;l++)for(int i=0;i<seoul[l].Length;i++)if(seoul[l][i].Stop==stop&&LevelOf(stop,l,back)==level)
+                return i>0&&i<seoul[l].Length-1||back==seoul[l][i].Turned;
+            return true;
+        }
         // The line and the direction at an edge, for boards that hang there in any town.
         public static void Serves(int stop,int level,bool back,out int line,out int way)
         {
-            line=0;way=back?1:0;for(int l=0;l<seoul.Length;l++)foreach(var s in seoul[l])if(s.Stop==stop&&(!Changes(stop)||level==l+1)){line=l;way=s.Turned!=back?1:0;}
+            line=0;way=back?1:0;
+            for(int l=0;l<seoul.Length;l++)for(int i=0;i<seoul[l].Length;i++)
+            {
+                var s=seoul[l][i];if(s.Stop!=stop||Changes(stop)&&LevelOf(stop,l,back)!=level)continue;
+                line=l;way=i==0?0:i==seoul[l].Length-1?1:s.Turned!=back?1:0;return;
+            }
         }
         public static bool Changes(int stop)=>FormOf(stop)>=Form.Double;
         // Boards that name what comes before and after a stop are numbered by line, direction and place on the line.
         public const int Slots=28;
-        public static int Slot(int line,int way,int stop){int at=Array.FindIndex(seoul[line],s=>s.Stop==stop);int first=0;for(int l=0;l<line;l++)first+=seoul[l].Length*2;return first+way*seoul[line].Length+at;}
-        public static string Way(int way,bool ko)=>ko?way==0?"상행":"하행":way==0?"inner loop":"outer loop";
-        // The trains to the airport go there and back both ways, so their platforms are told apart by number.
-        public static string Way(int line,int way,bool ko)=>line==2?ko?(way+1)+"번 승강장":"platform "+(way+1):Way(way,ko);
+        public static int Slot(int line,int way,int stop)
+        {
+            int at=Array.FindIndex(seoul[line],s=>s.Stop==stop);if(at<0)return 0;
+            int first=0;for(int l=0;l<line;l++)first+=(seoul[l].Length-1)*2;
+            int m=seoul[line].Length;return way==0?first+Math.Min(at,m-2):first+(m-1)+Math.Max(0,m-1-at);
+        }
+        public static string Way(int way,bool ko)=>ko?way==0?"상행":"하행":SpatialCity.Seoul?(way==0?"eastbound":"westbound"):(way==0?"inner loop":"outer loop");
+        // The trains to the airport run between Inman Airport and Seoyul Station.
+        public static string Way(int line,int way,bool ko)=>line==2?ko?(way==0?"서율역 방면":"인만공항 방면"):(way==0?"for Seoyul":"for Airport"):Way(way,ko);
         public static string Title(int line,bool ko)=>line==2?ko?"공항철도":"Airport Railroad":ko?(line+1)+"호선":"Line "+(line+1);
         // The other lines one can change to.
         public static string Others(int stop,int line,bool ko){string all="";for(int l=0;l<seoul.Length;l++)if(l!=line)foreach(var s in seoul[l])if(s.Stop==stop)all+=(all==""?"":" · ")+Title(l,ko);return all;}

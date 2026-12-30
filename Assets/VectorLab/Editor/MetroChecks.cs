@@ -236,7 +236,7 @@ namespace VectorLab
         // Both directions of every line: whole, not steep, not too tight, clear of each other and of the stations.
         private static void Track()
         {
-            var all=MetroTrack.All;Require(all.Length==(SpatialCity.Seoul?6:2),F($"{all.Length} tracks in {SpatialCity.Current}"));var paths=new Vector3[all.Length][];string log="";
+            var all=MetroTrack.All;Require(all.Length==(SpatialCity.Seoul?3:2),F($"{all.Length} tracks in {SpatialCity.Current}"));var paths=new Vector3[all.Length][];string log="";
             for(int l=0;l<all.Length;l++)
             {
                 var t=all[l];int n=(int)(t.Length*2);var p=paths[l]=new Vector3[n];for(int i=0;i<n;i++)p[i]=t.At(i*t.Length/n);double steep=0,bend=0,low=0;
@@ -248,7 +248,7 @@ namespace VectorLab
                 log+=F($"\n  line {t.Line+1} {MetroLine.Way(t.Way,false)}: {t.Length:F0} m, {t.Trains} trains every {t.Round:F1} s, {steep*100:F1} % steep, bends of {1/bend:F0} m, {-low:F1} m deep");
                 foreach(var c in t.Calls)log+=F($" | {MetroLine.Name(c.Station,false)} {c.Middle.x:F0} {c.Middle.z:F0} {(t.Mark[(c.Index+1)%t.Calls.Length]-t.Mark[c.Index]+t.Length)%t.Length:F0} m in {t.Run[c.Index]:F0} s");Require(steep<.085&&1/bend>40,"Trains can go there: "+log);
                 // No tunnel runs through a station that is not its own.
-                foreach(var way in SpatialCityEntrances.Ways){var s=way.Station;int stop=t.Stop(s);for(int i=0;i<n;i++){var d=p[i]-s.Corner;float x=d.x*s.Right.x+d.z*s.Right.z,z=d.x*s.Into.x+d.z*s.Into.z;if(x<-2.5f||x>s.PlatformWide+2.5f||z<-MetroLine.Edge-2.5f||z>s.HallDeep+2.5f)continue;double along=stop<0?999:Math.Abs(Math.IEEERemainder(i*t.Length/n-t.Mark[stop],t.Length));if(along<MetroTrack.Straight)continue;float floor=s.At(0,0,s.LevelY(s.Halls.Length-1)).y;Require(p[i].y+MetroTrack.Roof<floor-MetroLine.Track,F($"Line {t.Line+1} cuts through {MetroLine.Name(s.Number,false)} at {p[i]}, {along:F0} m along"));}}
+                foreach(var way in SpatialCityEntrances.Ways){var s=way.Station;bool own=t.Stop(s)>=0;for(int i=0;i<n;i++){var d=p[i]-s.Corner;float x=d.x*s.Right.x+d.z*s.Right.z,z=d.x*s.Into.x+d.z*s.Into.z;if(x<-2.5f||x>s.PlatformWide+2.5f||z<-MetroLine.Edge-2.5f||z>s.HallDeep+2.5f)continue;bool atOwn=false;if(own)foreach(var c in t.Calls)if(c.Site==s&&(Math.Abs(Math.IEEERemainder(i*t.Length/n-t.Mark[c.Index],t.Length))<MetroTrack.Straight||Math.Abs(p[i].y-c.Y)<.5f)){atOwn=true;break;}if(atOwn)continue;float floor=s.At(0,0,s.LevelY(s.Halls.Length-1)).y;Require(p[i].y+MetroTrack.Roof<floor-MetroLine.Track,F($"Line {t.Line+1} cuts through {MetroLine.Name(s.Number,false)} at {p[i]}"));}}
             }
             // Where two of them meet, or one meets itself, one tunnel passes below the other.
             double near=99;string where="";for(int l=0;l<all.Length;l++)
@@ -258,7 +258,7 @@ namespace VectorLab
             }
             Debug.Log(F($"METRO {SpatialCity.Current}: {near:F1} m over each other at the least ({where}){log}"));Require(near>MetroTrack.Roof+MetroLine.Track,F($"Two tunnels in one place: {near:F1} m, {where}{log}"));
             // Both ways at every station, and all that belongs to a line is told apart.
-            var forms=new HashSet<MetroLine.Form>();for(int s=0;s<MetroLine.Here;s++){var ways=new HashSet<(int,int)>();foreach(var t in all)foreach(var c in t.Calls)if(c.Station==s)ways.Add((t.Line,t.Way));forms.Add(MetroLine.FormOf(s));Require(ways.Count==(SpatialCity.Seoul?MetroLine.FormOf(s)==MetroLine.Form.Triple?6:MetroLine.Changes(s)?4:2:2),F($"{MetroLine.Name(s,false)} has {ways.Count} edges"));foreach(var (line,way) in ways)Require(ways.Contains((line,1-way)),MetroLine.Name(s,false)+" has one direction only");}Require(forms.Count>=(SpatialCity.Seoul?3:2),"Stations of one form only");
+            var forms=new HashSet<MetroLine.Form>();var routes=MetroLine.Routes;for(int s=0;s<MetroLine.Here;s++){var ways=new HashSet<(int,int)>();foreach(var t in all)foreach(var c in t.Calls)if(c.Station==s)ways.Add((t.Line,c.Way));forms.Add(MetroLine.FormOf(s));int want=0;for(int l=0;l<routes.Length;l++){int idx=Array.FindIndex(routes[l],q=>q.Stop==s);if(idx>=0)want+=MetroLine.Linear(l)&&(idx==0||idx==routes[l].Length-1)?1:2;}Require(ways.Count==want,F($"{MetroLine.Name(s,false)} has {ways.Count} edges (expected {want})"));foreach(var (line,way) in ways){int idx=Array.FindIndex(routes[line],q=>q.Stop==s);if(!MetroLine.Linear(line)||idx>0&&idx<routes[line].Length-1)Require(ways.Contains((line,1-way)),MetroLine.Name(s,false)+" has one direction only");}}Require(forms.Count>=(SpatialCity.Seoul?3:2),"Stations of one form only");
         }
         // How the stations look: no two alike.
         public static void Designs()

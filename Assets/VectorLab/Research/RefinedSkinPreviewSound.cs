@@ -98,6 +98,16 @@ namespace VectorLab.Research
                 Warn(dt);var state=new DrivingSynth.State{Rpm=powertrain.EngineRpm,Load=powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),Speed=DrivingForwardSpeed,Slide=heard.Slide,Contact=heard.Contact,
                     Surface=heard.Surface,Scrape=scraping,Rain=RainHeard,Wet=InTunnelNow?0:weather.Film,Horn=(controls.Horn||chimes.AlarmHorn)&&(electrics==null||electrics.HornSounds)?1:0,Fire=heard.Fire,Away=RefinedDrivingAudio.Away(CarDistance),Inside=InDriverSeat?1:0,Radio=radio.Speaking||tv.Speaking?RadioVolume:0};if(tv.Speaking)drivingAudio.Station=tv.Read;else drivingAudio.Station=radio.Read;
                 if(spatialSession!=null){state.Wheels=true;for(int i=0;i<4;i++){state.SlideAt[i]=soundEvents.Slide[i];state.ContactAt[i]=soundEvents.Contact[i];}}
+                if(CityActive&&!InTunnelNow&&!Below&&!Riding)
+                {
+                    var p=DrawnPlace;double h=hour;
+                    double night=h<5.5||h>20.5?1:h<7?(7-h)/1.5:h>18.5?(h-18.5)/2:0;
+                    double coast=p.X<-1200?Math.Min(1,(-1200-p.X)/600):0;
+                    double rural=p.X>2500?Math.Min(1,(p.X-2500)/500):0;
+                    bool park=SpatialCityHill.Here&&SpatialCityHill.Rise(p.X,p.Z)>8;
+                    state.Night=night;state.Coast=coast;state.Nature=Math.Max(rural,park?.75:0);
+                    state.City=Math.Max(0,1-Math.Max(coast,rural))*(park?.35:1);
+                }
                 OpenWindows(ref state);PlaceEars(ref state,dt);
                 for(int i=0;i<4;i++)if(pendingKerb[i]>0)drivingAudio.Kerb(i,pendingKerb[i]);
                 drivingAudio.Impact(pendingImpact,pendingFrom);

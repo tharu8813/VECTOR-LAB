@@ -31,9 +31,10 @@ namespace VectorLab.Research
             private double toGl,toGr,toHl,toHr,toDl,toDr;private bool set;
             public void Aim(double side,double behind,double gain,double delay)
             {
-                double dim=1-.28*behind;
-                toGl=gain*(1-.20*side);toGr=gain*(1+.20*side);
-                toHl=gain*dim*(side>0?1-.68*side:1-.28*side);toHr=gain*dim*(side<0?1+.68*side:1+.28*side);
+                double dim=1-.32*behind;
+                double panL=Math.Sqrt(Math.Max(.04,.5*(1-side*.86)))*1.41421356,panR=Math.Sqrt(Math.Max(.04,.5*(1+side*.86)))*1.41421356;
+                toGl=gain*(.22+.78*panL);toGr=gain*(.22+.78*panR);
+                toHl=gain*dim*(side>0?panL*.78:panL);toHr=gain*dim*(side<0?panR*.78:panR);
                 toDl=side>0?delay*side:0;toDr=side<0?-delay*side:0;
                 if(!set){set=true;gl=toGl;gr=toGr;hl=toHl;hr=toHr;dl=toDl;dr=toDr;}
             }

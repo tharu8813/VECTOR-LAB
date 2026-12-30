@@ -99,7 +99,7 @@ namespace VectorLab.Research
             Put(W-.01f,3.2f,3);LightBox(0,1.52f,1.35f,1);Put(W-.01f,edge*.5f,3);Mural(-1.9f,1.9f,.62f,2.32f);Put(W-.01f,edge-2.9f,3);Plate(0,1.62f,.03f,1.3f,HowTo);Put(.01f,10.6f,2);LightBox(0,1.52f,1.35f,2);
             Hung(4.6f,8.6f,0,2.95f,1.9f,WayLeft,WayRight);Hung(.78f,1.62f,0,3.15f,1.3f,WayRight);
             // Down to the other platform.
-            if(StairDown){MetroLine.Serves(sign,level+1,true,out int line,out int way);if(MetroLine.Changes(sign))Hung(2.9f,edge-2.5f,0,2.95f,2.2f,level==1?ToSecond:ToRail);else Hung(2.9f,edge-2.5f,0,2.95f,2.2f,Tracks+MetroLine.Slot(line,way,sign));}
+            if(StairDown){bool downBack=!MetroLine.Tracked(sign,level+1,false);MetroLine.Serves(sign,level+1,downBack,out int line,out int way);if(MetroLine.Changes(sign))Hung(2.9f,edge-2.5f,0,2.95f,2.2f,line==1?ToSecond:ToRail);else Hung(2.9f,edge-2.5f,0,2.95f,2.2f,Tracks+MetroLine.Slot(line,way,sign));}
             if(MetroLine.Changes(sign))foreach(float x in new[]{16.5f,W-12})Hung(x,edge*.5f,3,2.98f,2.4f,ToChange,ToChange);
             for(int i=0;i<2;i++){Round_(3.4f,back?edge*.5f:.45f,i);}
             PlatformOwn(edge,front&&back);

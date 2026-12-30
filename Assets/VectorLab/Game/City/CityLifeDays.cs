@@ -369,10 +369,22 @@ namespace VectorLab.Research
         // Somebody who came out of the station in front of the player goes on in the street.
         public void ComeUp(TrafficVector at,double heading,int look)
         {
-            foreach(var p in People)
+            Person pick=null;
+            foreach(var p in People)if(p.Act==Act.Away&&p.Ride==null&&!p.Upstairs){pick=p;break;}
+            if(pick==null)
             {
-                if(p.Act!=Act.Away||p.Ride!=null||p.Upstairs)continue;p.Act=Act.None;Quit(p);p.Look=look;p.Position=p.Before=at;p.Heading=p.HeadingBefore=heading;p.Velocity=TrafficVector.FromAngle(heading)*p.Pace;p.NextAim=World.Time+days.Range(20,60);Settle(p);return;
+                double farthest=140*140;
+                foreach(var p in People)
+                {
+                    if(p.Ride!=null||p.Hub||p.Tours||p.With!=null||p.Friend!=null||p.Mate!=null||p.Trip!=null||p.Cab!=null||p.Seat>0)continue;
+                    if(p.Upstairs){pick=p;break;}
+                    double dFoot=footOut?(p.Position-footAt).SquareLength:double.PositiveInfinity,dCar=(p.Position-Player.Position).SquareLength;
+                    double near=Math.Min(dFoot,dCar);if(near>farthest){farthest=near;pick=p;}
+                }
             }
+            if(pick==null)return;
+            pick.Act=Act.None;pick.Within=false;pick.Depth=pick.DepthBefore=0;Quit(pick);
+            pick.Look=look;pick.Position=pick.Before=at;pick.Heading=pick.HeadingBefore=heading;pick.Velocity=TrafficVector.FromAngle(heading)*pick.Pace;pick.NextAim=World.Time+days.Range(20,60);Settle(pick);
         }
         // How far down the stairs they are.
         private static void Sink(Person p)=>p.Depth=Below(p,p.Position.X,p.Position.Z);

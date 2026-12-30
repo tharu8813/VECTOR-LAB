@@ -37,8 +37,17 @@ namespace VectorLab.Research
             var exits=Ways(p.Stop).Exits;var exit=exits[dice.Next(exits.Count)];if(Seen(p.Stop,exit)){p.Rest=1.5;return;}
             Choose(p);Gather(p,exit);Enter(p,exit);Outward(p);
         }
-        // Never out of nothing before the eyes of the player.
-        private bool Seen(int stop,SpatialCityEntrances.Entrance exit){if(!PlayerIn||PlayerAboard||PlayerStop!=stop||PlayerLevel!=0)return false;var top=Ways(stop).WayIn(exit,.62f)[0];double x=top.x-PlayerX,z=top.z-PlayerZ;return x*x+z*z<13*13;}
+        // Never out of nothing before the eyes of the player — neither inside the station nor from the street above.
+        private bool Seen(int stop,SpatialCityEntrances.Entrance exit)
+        {
+            if(PlayerOnStreet)
+            {
+                double dx=exit.X-PlayerWorldX,dz=exit.Z-PlayerWorldZ;
+                if(dx*dx+dz*dz<48*48)return true;
+            }
+            if(!PlayerIn||PlayerAboard||PlayerStop!=stop||PlayerLevel!=0)return false;
+            var top=Ways(stop).WayIn(exit,.62f)[0];double x=top.x-PlayerX,z=top.z-PlayerZ;return x*x+z*z<13*13;
+        }
         // Some come with somebody, a few are three.
         private void Gather(Rider p,SpatialCityEntrances.Entrance exit)
         {
@@ -59,10 +68,11 @@ namespace VectorLab.Research
         // Somebody from the street has come to the foot of the first stairs of a stop.
         public void Arrive(int stop,int look)
         {
-            foreach(var p in People)
-            {
-                if(p.Now!=State.Gone||p.Goal<0||p.Lead!=null||p.Friends.Count>0)continue;p.Look=look;p.Stop=stop;Choose(p);p.Tasks.Clear();Enter(p,Ways(stop).Exits[0],4);Outward(p);return;
-            }
+            Rider pick=null;
+            foreach(var p in People){if(p.Now==State.Gone&&p.Goal>=0&&p.Lead==null&&p.Friends.Count==0){pick=p;break;}}
+            if(pick==null)foreach(var p in People){if(!p.Aboard&&p.Goal>=0&&p.Lead==null&&p.Friends.Count==0&&p.Stop!=stop&&(!PlayerIn||p.Stop!=PlayerStop)){Leave(p);pick=p;break;}}
+            if(pick==null)return;
+            pick.Look=look;pick.Stop=stop;Choose(pick);pick.Tasks.Clear();Enter(pick,Ways(stop).Exits[0],4);Outward(pick);
         }
         // As if all had gone on for a while already: people at their errands, on the benches and on the way.
         private void Fill(double time)

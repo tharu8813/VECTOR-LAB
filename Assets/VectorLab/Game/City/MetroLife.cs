@@ -49,7 +49,7 @@ namespace VectorLab.Research
         // The stations by their number, and the edges of each.
         public readonly SpatialCityVenues.Site[] Stations;public readonly List<MetroCall>[] Calls;public readonly List<Rider> People=new List<Rider>();
         // The player, for whom they make room, and the seat they have taken.
-        public bool PlayerIn,PlayerAboard;public int PlayerStop,PlayerLevel,PlayerTrain,PlayerCar,PlayerPlace=-1;public double PlayerX,PlayerZ;
+        public bool PlayerIn,PlayerAboard,PlayerOnStreet;public int PlayerStop,PlayerLevel,PlayerTrain,PlayerCar,PlayerPlace=-1;public double PlayerX,PlayerZ,PlayerWorldX,PlayerWorldZ;
         // Somebody has gone up and out into the street: the stop, where in its numbers, which way they look, and who.
         public Action<int,double,double,double,int> Up;
         // Is that a woman? They go to toilets of their own.
@@ -80,7 +80,12 @@ namespace VectorLab.Research
         private Rider Make(int look){var p=new Rider{Look=look,Pace=1.08+dice.NextDouble()*.40,Lean=(dice.NextDouble()-.5)*.7};People.Add(p);return p;}
         // A train to take from the station they are at, and where to.
         private void Choose(Rider p){var calls=Calls[p.Stop];p.Call=calls[dice.Next(calls.Count)];p.Goal=Other(p.Call);}
-        private int Other(MetroCall c)=>(c.Index+1+dice.Next(c.Track.Calls.Length-1))%c.Track.Calls.Length;
+        private int Other(MetroCall c)
+        {
+            int n=c.Track.Calls.Length;
+            for(int t=0;t<12;t++){int g=(c.Index+1+dice.Next(n-1))%n;if(c.Track.Calls[g].Station!=c.Station)return g;}
+            return (c.Index+1)%n;
+        }
         // Storeys a station has at the most, and how many sit in a car at the beginning.
         public const int Storeys=4,Aboard=6;
         private static MetroTrack On(int train)=>MetroTrack.OfTrain(train);

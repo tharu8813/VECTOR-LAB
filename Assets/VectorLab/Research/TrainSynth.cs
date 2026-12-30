@@ -7,12 +7,12 @@ namespace VectorLab.Research
     // Set from the game, asked by the sound card.
     public sealed class TrainSynth
     {
-        // m/s; m/s2, above zero when the motors pull; 1 in the car and 0 beside the track; metres to the nearest car of it; 1/m; -1 left to 1 right.
-        public volatile float Speed,Pull,Inside,Away=200,Bend,Side,Loud;
+        // m/s; m/s2, above zero when the motors pull; 1 in the car and 0 beside the track; metres to the nearest car of it; 1/m; -1 left to 1 right; 0 front to 1 behind.
+        public volatile float Speed,Pull,Inside,Away=200,Bend,Side,Behind,Loud;
         // The air of the station itself.
         public volatile float Hall;
         private readonly double rate;private uint state=4177;
-        private double speed,pull,inside,away=200,bend,side,loud,hall,place,wave,carrier,gear,gearTwo,hum,squeal,squealTwo,press;
+        private double speed,pull,inside,away=200,bend,side,behind,loud,hall,place,wave,carrier,gear,gearTwo,hum,squeal,squealTwo,press;
         private double red,roar1l,roar1b,roar2l,roar2b,air,hissL,hissB,motorL,motorB,motorTwoL,motorTwoB,motorLow,singer,cry,wind,fanL,farL,farTwo,squealL,squealB;
         private readonly double[] axles;private readonly float[] near;private readonly double[] before;
         // The compressor under the car, the wind a train pushes ahead of it, worn rails that howl, air at the windows, and people who talk.
@@ -40,7 +40,7 @@ namespace VectorLab.Research
             int frames=data.Length/Math.Max(1,channels);double follow=1-Math.Exp(-1/(rate*.05)),slow=1-Math.Exp(-1/(rate*.18));
             for(int i=0;i<frames;i++)
             {
-                speed+=(Speed-speed)*follow;pull+=(Pull-pull)*slow;inside+=(Inside-inside)*slow;away+=(Away-away)*follow;bend+=(Bend-bend)*slow;side+=(Side-side)*slow;loud+=(Loud-loud)*slow;hall+=(Hall-hall)*slow;
+                speed+=(Speed-speed)*follow;pull+=(Pull-pull)*slow;inside+=(Inside-inside)*slow;away+=(Away-away)*follow;bend+=(Bend-bend)*slow;side+=(Side-side)*follow;behind+=(Behind-behind)*follow;loud+=(Loud-loud)*slow;hall+=(Hall-hall)*slow;
                 double v=Math.Max(0,speed),share=Math.Min(1,v/19),fastShare=Math.Min(1.55,v/19);if(loud<1e-4&&hall<1e-4&&Loud<=0&&Hall<=0){for(int c=0;c<channels;c++)data[i*channels+c]=0;continue;}
                 double n=R();red+=(n-red)*.020;air+=(n-air)*.30;
                 // ---- Motors ----
@@ -76,10 +76,14 @@ namespace VectorLab.Research
                 double car=motor*.44+whine*.042+roll*.74+knock*.38+brake*.48+flange*.55+fans*.58+worn*.85+windows*1.35+air_*.45;
                 double open=motor*.62+whine*.045+roll*.95+knock*.42+brake*.95+flange*.9+fans*.30+worn*1.5+air_;double gone=Math.Max(0,away);double cut=1-Math.Exp(-2*Math.PI*Math.Min(9000,7600/(1+gone/16)+90)/rate);farL+=(open-farL)*cut;farTwo+=(farL-farTwo)*cut;
                 // Its rumble runs ahead of it through the tunnel.
-                double ahead=red*2.2*share*.40/(1+Math.Pow(gone/120,2)),there=farTwo/(1+Math.Pow(gone/13,1.35))+ahead;double sound=loud*(car*inside+there*(1-inside)+blow)+hall*(fanL*.060+red*.055+Math.Sin(4*Math.PI*hum)*.002+chat);
+                double ahead=red*2.2*share*.40/(1+Math.Pow(gone/120,2)),there=farTwo/(1+Math.Pow(gone/13,1.35))+ahead;
+                double trainPart=loud*(car*inside+there*(1-inside)+blow),hallPart=hall*(fanL*.060+red*.055+Math.Sin(4*Math.PI*hum)*.002+chat),sound=trainPart+hallPart;
                 // ---- Walls ----
-                double echo=.12+.32*(1-inside),keep=.78+.09*(1-inside),l=0,r=0;int p=i;for(int k=0;k<4;k++){var a=left[k];var b=right[k];int m=at[k]%a.Length,o=at[k+4]%b.Length;double x=a[m],y=b[o];softL[k]+=(x-softL[k])*.36;softR[k]+=(y-softR[k])*.36;a[m]=(float)(sound+softL[k]*keep+1e-20);b[o]=(float)(sound+softR[k]*keep+1e-20);at[k]=m+1;at[k+4]=o+1;l+=x;r+=y;}
-                double pan=side*(1-inside)*.55,dl=sound*(1-Math.Max(0,pan))+l*.25*echo,dr=sound*(1+Math.Min(0,pan))+r*.25*echo;dl=Math.Tanh(dl*1.5)*.72;dr=Math.Tanh(dr*1.5)*.72;
+                double echo=.12+.32*(1-inside),keep=.78+.09*(1-inside),l=0,r=0;for(int k=0;k<4;k++){var a=left[k];var b=right[k];int m=at[k]%a.Length,o=at[k+4]%b.Length;double x=a[m],y=b[o];softL[k]+=(x-softL[k])*.36;softR[k]+=(y-softR[k])*.36;a[m]=(float)(sound+softL[k]*keep+1e-20);b[o]=(float)(sound+softR[k]*keep+1e-20);at[k]=m+1;at[k+4]=o+1;l+=x;r+=y;}
+                // Equal-power 3D stereo panning for exterior train sound so it clearly comes from the track's direction.
+                double pan=Math.Max(-1,Math.Min(1,side))*(1-inside),rearDim=1-.28*Math.Max(0,Math.Min(1,behind))*(1-inside);
+                double pL=Math.Sqrt(Math.Max(.03,.5*(1-pan*.90)))*1.41421356*rearDim,pR=Math.Sqrt(Math.Max(.03,.5*(1+pan*.90)))*1.41421356*rearDim;
+                double dl=trainPart*pL+hallPart+l*.25*echo*(.65+.35*pL),dr=trainPart*pR+hallPart+r*.25*echo*(.65+.35*pR);dl=Math.Tanh(dl*1.5)*.72;dr=Math.Tanh(dr*1.5)*.72;
                 if(channels==1)data[i]=(float)((dl+dr)*.5);else{data[i*channels]=(float)dl;data[i*channels+1]=(float)dr;for(int c=2;c<channels;c++)data[i*channels+c]=0;}
             }
         }

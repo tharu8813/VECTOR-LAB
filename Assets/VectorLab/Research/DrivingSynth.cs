@@ -31,6 +31,8 @@ namespace VectorLab.Research
             public Four SlideAt,ContactAt;
             // Metres to a house or wall on either side, 0 for none; share of a roof and two walls all around.
             public double WallLeft,WallRight,Tunnel;
+            // Exterior environment ambience: urban hum, nature/parks, coastal wind, and night-time quiet (0..1).
+            public double City,Nature,Coast,Night;
             // Other cars close by.
             public Passer NearA,NearB,NearC;
             // The radio of the car, 0 to 1.
@@ -105,6 +107,45 @@ namespace VectorLab.Research
         private double Noise(){unchecked{seed=1664525u*seed+1013904223u;}return (seed>>8)/8388607.5-1;}
         private double Tune(double hertz)=>2*Math.Sin(Math.PI*Math.Min(hertz,rate/6.5)/rate);
         // Called from the audio thread.
+        private double ambCity,ambNature,ambCoast,ambNight,ambLowL,ambLowR,ambMidL,ambMidR,ambAirL,ambAirR,birdTime,birdPhase,birdPitch,birdPan;
+        private void Ambience(in State to,double white,double other,double easy,ref double left,ref double right)
+        {
+            ambCity+=(Unit(to.City)-ambCity)*easy*.4;ambNature+=(Unit(to.Nature)-ambNature)*easy*.4;
+            ambCoast+=(Unit(to.Coast)-ambCoast)*easy*.4;ambNight+=(Unit(to.Night)-ambNight)*easy*.4;
+            double any=ambCity+ambNature+ambCoast;if(any<1e-4)return;
+            // Distant urban traffic rumble (warm low-mid stereo bed, quieter at night).
+            ambLowL+=(white-ambLowL)*.012;ambLowR+=(other-ambLowR)*.012;
+            ambMidL+=(white-ambMidL)*.048;ambMidR+=(other-ambMidR)*.048;
+            ambAirL+=(white-ambAirL)*.16;ambAirR+=(other-ambAirR)*.16;
+            double day=1-.45*ambNight,swell=.85+.18*gust;
+            if(ambCity>1e-4)
+            {
+                double u=ambCity*day*swell;
+                left+=(ambLowL*.24+(ambMidL-ambLowL)*.11)*u;
+                right+=(ambLowR*.24+(ambMidR-ambLowR)*.11)*u;
+            }
+            // Open-air wind / coastal breeze (gentle stereo wash).
+            double breeze=(ambCity*.28+ambNature*.62+ambCoast*1.05)*(.72+.35*gust);
+            if(breeze>1e-4)
+            {
+                double bL=(ambMidL-ambLowL)*.055+(ambAirL-ambMidL)*.018,bR=(ambMidR-ambLowR)*.055+(ambAirR-ambMidR)*.018;
+                left+=bL*breeze;right+=bR*breeze;
+            }
+            // Subtle daytime birds in parks, hills, and countryside.
+            double birds=ambNature*(1-ambNight)*Math.Max(0,1-rain*2.5);
+            if(birds>.15)
+            {
+                birdTime-=1/rate;
+                if(birdTime<=0){birdTime=2.2+Math.Abs(Noise())*4.8;birdPhase=0;birdPitch=2400+Math.Abs(Noise())*1500;birdPan=Noise()*.75;}
+                if(birdPhase<.28)
+                {
+                    birdPhase+=1/rate;double t=birdPhase/.28,env=Math.Sin(Math.PI*t)*Math.Sin(Math.PI*(t*3%1));
+                    double f=birdPitch*(1+.18*Math.Sin(2*Math.PI*t*3));
+                    double chirp=Math.Sin(2*Math.PI*f*birdPhase)*env*.014*birds;
+                    left+=chirp*(.5-.45*birdPan);right+=chirp*(.5+.45*birdPan);
+                }
+            }
+        }
         public void Fill(float[] data,int channels)
         {
             State to;lock(gate){to=target;TakeHits();}
@@ -208,6 +249,7 @@ namespace VectorLab.Research
                 // Wind grows with the square of the speed.
                 double air=Math.Min(2.2,speed*speed/2600)*(1+.35*gust);
                 windL.Step(white,windCut,.9);windR.Step(other,windCut,.9);left+=(windL.Low*.75+windL.Band*.45)*air*.95*near;right+=(windR.Low*.75+windR.Band*.45)*air*.95*near;
+                Ambience(to,white,other,easy,ref left,ref right);
                 if(to.Wet>0||water>1e-4)
                 {
                     rain+=(to.Rain-rain)*easy*.3;double a1=Noise(),a2=Noise();
