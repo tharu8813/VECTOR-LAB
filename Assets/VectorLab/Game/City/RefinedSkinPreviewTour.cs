@@ -33,6 +33,8 @@ namespace VectorLab.Research
             public bool Round;
             // The eye turns in its place: see RefinedSkinPreviewTurns. Only when asked for by name.
             public bool Turns;
+            // Tunnel camera preset index (>= 0) resolved dynamically from SpatialCityScenery.TunnelCamera.
+            public int Tunnel=-1;
         }
         private static readonly Stop[] Stops=
         {
@@ -200,6 +202,9 @@ namespace VectorLab.Research
             new Stop{Name="29-street-night",Car=true,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(-5.5f,2.4f,-5),Aim=new Vector3(-.8f,0,.3f)},
             new Stop{Name="29-street-plain",Car=true,Plain=true,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(-5.5f,2.4f,-5),Aim=new Vector3(-.8f,0,.3f)},
             new Stop{Name="22-rolled-below",Map=SpatialMap.Runway,Car=true,Eye=new Vector3(-3.6f,1.0f,1.6f),Aim=new Vector3(0,.35f,0)},
+            new Stop{Name="T1-mountain-tunnel",Map=SpatialMap.Seoul,Tunnel=0},
+            new Stop{Name="T2-urban-tunnel",Map=SpatialMap.Seoul,Tunnel=1},
+            new Stop{Name="T3-urban-tunnel-road",Map=SpatialMap.Seoul,Tunnel=2},
         };
         private static readonly string[] Counted={"Draw Calls Count","Batches Count","SetPass Calls Count","Triangles Count","Shadow Casters Count","Used Textures Bytes","Render Textures Bytes","Video Memory Bytes","GC Allocated In Frame"};
         private System.Collections.IEnumerator Tour(string folder,string only)
@@ -219,7 +224,7 @@ namespace VectorLab.Research
                 weather.Settle(stop.Rain>0?Weather.Rain:Weather.Clear);if(stop.Rain>0)weather.Set(SpatialWeather.FrontFor(stop.Rain),1,stop.Rain);
                 hour=stop.Hour;WeatherJumped();SetHeadlights(WantsLamps);
                 cameraMode=stop.Seat?RefinedDrivingHandling.CameraMode.Driver:RefinedDrivingHandling.CameraMode.Chase;cityFixed=!stop.Seat;
-                cityEye=stop.Eye;cityAim=stop.Aim;tourPerson=stop.Person;if(stop.Car&&stop.Person!=null)tourPerson=DrivingCenter+Vector3.Cross(Vector3.up,DrivingHeading)*-1.6f;
+                cityEye=stop.Eye;cityAim=stop.Aim;if(stop.Tunnel>=0&&SpatialCityScenery.TunnelCamera(stop.Tunnel,out var tEye,out var tAim)){cityEye=tEye;cityAim=tAim;}tourPerson=stop.Person;if(stop.Car&&stop.Person!=null)tourPerson=DrivingCenter+Vector3.Cross(Vector3.up,DrivingHeading)*-1.6f;
                 if(stop.Car){var turn=Quaternion.LookRotation(new Vector3(DrivingHeading.x,0,DrivingHeading.z));cityEye=DrivingCenter+turn*stop.Eye;cityAim=DrivingCenter+turn*stop.Aim;if(MeadowActive)MeadowSpot();}
                 if(stop.Park){var site=Array.Find(SpatialCityParking.Sites,s=>s.Tall);cityEye=site.At(stop.Eye.x,stop.Eye.z,SpatialCityParking.Height(0)+stop.Eye.y);cityAim=site.At(stop.Aim.x,stop.Aim.z,SpatialCityParking.Height(0)+stop.Aim.y);}
                 steering=stop.Turned;if(stop.Cabin&&carView!=null){carView.Cabin(out var at,out var turned);cityEye=at+turned*stop.Eye;cityAim=at+turned*stop.Aim;}
