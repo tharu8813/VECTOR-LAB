@@ -677,16 +677,43 @@ namespace VectorLab.Research
                     Line(s*(edge-.32),from,to,.1,white);if(bay<=0)continue;
                     BaySpan(l,out double first,out int bays);for(int b=0;b<=bays;b++)Line(s*(edge+half-.25)*.5,first+b*BayLength-.05,first+b*BayLength+.05,half-edge+.2,white);
                 }
-                // The middle line goes on past a street from where nobody turns left.
-                if(lanes>2&&l.B.Divided)foreach(double a in new[]{-.12,.12})Line(a,to,to+2*l.B.Stop,.12,yellow);
                 double lane=lanes*wide;int right=l.AlongZ?1:-1;
+                bool MajorOverMinor(SpatialCity.Crossing c,int onwards)
+                {
+                    if(c.Signalled||!c.Arm[onwards])return false;
+                    var cross=l.AlongZ?c.AlongX:c.AlongZ;
+                    return lanes>SpatialCity.Lanes(cross)||l.Kind!=SpatialCity.Road.Lane&&cross==SpatialCity.Road.Lane;
+                }
+                // Continue centerlines, lane dividers, and non-alley edge lines across unsignalized side-street / alley junctions.
+                int onwardB=l.AlongZ?1:0;
+                double spanEnd=to+2*l.B.Stop;
+                if(lanes>2&&l.B.Divided)foreach(double a in new[]{-.12,.12})Line(a,to,spanEnd,.12,yellow);
+                if(MajorOverMinor(l.B,onwardB))
+                {
+                    // Centerline across the alley mouth: solid double yellow when divided, dashed yellow when left turns into the alley are allowed.
+                    if(!(lanes>2&&l.B.Divided))
+                    {
+                        for(double a=to+1.5;a+2.5<spanEnd;a+=5.5)
+                        {
+                            if(lanes>1){Line(-.12,a,a+2.5,.12,yellow);Line(.12,a,a+2.5,.12,yellow);}
+                            else Line(0,a,a+2.5,.13,yellow);
+                        }
+                    }
+                    // Continue white dashed lane-divider lines cleanly through the unsignalized alley junction.
+                    foreach(int s in new[]{-1,1})
+                    {
+                        for(int n=1;n<lanes;n++)
+                            for(double a=to+1.5;a+3<spanEnd;a+=8)Line(s*wide*n,a,a+3,.12,white);
+                        // On a T-junction side with no entering alley, keep the road edge line unbroken.
+                        int sideArm=l.AlongZ?(s>0?0:2):(s>0?1:3);
+                        if(!l.B.Arm[sideArm])Line(s*(edge-.32),to,spanEnd,.1,white);
+                    }
+                }
                 // Nobody stops where the street just bends, runs past one that ends there, or is a major road passing an unsignalized side street / alley.
                 bool Halts(SpatialCity.Crossing c,int onwards)
                 {
                     if(c.Signalled)return true;
-                    var cross=l.AlongZ?c.AlongX:c.AlongZ;
-                    bool majorOverMinor=c.Arm[onwards]&&(lanes>SpatialCity.Lanes(cross)||l.Kind!=SpatialCity.Road.Lane&&cross==SpatialCity.Road.Lane);
-                    if(majorOverMinor)return false;
+                    if(MajorOverMinor(c,onwards))return false;
                     return c.Zebra((onwards+2)%4)||c.Arms==4||c.Arms==3&&!c.Arm[onwards];
                 }
                 if(Halts(l.B,l.AlongZ?1:0))Stop(l.AlongZ,l.At,to-.1,right,lane);if(Halts(l.A,l.AlongZ?3:2))Stop(l.AlongZ,l.At,from+.1,-right,lane);
