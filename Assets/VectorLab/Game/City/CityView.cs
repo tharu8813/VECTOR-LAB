@@ -485,7 +485,7 @@ namespace VectorLab.Research
             var car=d.Car;if(car.Hidden){if(d.Root.activeSelf)d.Root.SetActive(false);return;}lit&=!car.Empty;if(DrawBody(d,share,eye,lit))return;Rest(d);
             CityLife.Pose(car,alpha,out var p,out double heading,out var v);
             if(car.Loose){p-=v*((1-share)/120.0);heading-=car.Spin*(1-share)/120.0;}
-            var place=new Vector3((float)p.X,(float)SpatialCityHill.Rise(p.X,p.Z,out double sx,out double sz),(float)p.Z);float away=(place-eye).magnitude;bool seen=away<Far(car.Parked?FarParked:FarCar);
+            var place=new Vector3((float)p.X,(float)(SpatialCityScenery.UnderpassHeight(p.X,-5,p.Z,out double uy,out double sx,out double sz)?uy:SpatialCityHill.Rise(p.X,p.Z,out sx,out sz)),(float)p.Z);float away=(place-eye).magnitude;bool seen=away<Far(car.Parked?FarParked:FarCar);
             if(d.Root.activeSelf!=seen)d.Root.SetActive(seen);if(!seen)return;Cast(d.Renderer,away<CastCar);
             if(!car.Parked||!d.Placed)
             {

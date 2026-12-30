@@ -243,15 +243,89 @@ namespace VectorLab.Research
             }
         }
 
-        // ---- Urban twin-bore box underpass tunnels (Seoul Main avenues) ----
+        // ---- Real sunken twin-bore urban underground tunnels (진짜 지하차도) ----
 
         private readonly struct CityTunnel
         {
             public readonly SpatialCity.Link Link;
-            public readonly double From, To;
-            public CityTunnel(SpatialCity.Link link, double from, double to) { Link = link; From = from; To = to; }
+            public readonly double RampFrom, BoreFrom, BoreTo, RampTo, Half, Depth;
+            public CityTunnel(SpatialCity.Link link, double rampFrom, double boreFrom, double boreTo, double rampTo, double half, double depth)
+            { Link = link; RampFrom = rampFrom; BoreFrom = boreFrom; BoreTo = boreTo; RampTo = rampTo; Half = half; Depth = depth; }
         }
         private static readonly List<CityTunnel> cityTunnels = new List<CityTunnel>();
+
+        public static bool UnderpassHeight(double x, double yIn, double z, out double y, out double dx, out double dz)
+        {
+            y = dx = dz = 0;
+            for (int i = 0; i < cityTunnels.Count; i++)
+            {
+                var ct = cityTunnels[i];
+                var l = ct.Link;
+                double ac = l.AlongZ ? x - l.At : z - l.At;
+                if (Math.Abs(ac) > ct.Half + .15) continue;
+                double s = l.AlongZ ? z : x;
+                if (s < ct.RampFrom || s > ct.RampTo) continue;
+                double slope = 0;
+                if (s < ct.BoreFrom)
+                {
+                    double len = ct.BoreFrom - ct.RampFrom, u = (s - ct.RampFrom) / len;
+                    y = -ct.Depth * u * u * (3 - 2 * u);
+                    slope = -ct.Depth * 6 * u * (1 - u) / len;
+                }
+                else if (s <= ct.BoreTo)
+                {
+                    // Underground bore at -Depth when below the roof, or flush street-level park roof when above.
+                    y = yIn < -1.0 ? -ct.Depth : Base + .07;
+                }
+                else
+                {
+                    double len = ct.RampTo - ct.BoreTo, u = (ct.RampTo - s) / len;
+                    y = -ct.Depth * u * u * (3 - 2 * u);
+                    slope = ct.Depth * 6 * u * (1 - u) / len;
+                }
+                dx = l.AlongZ ? 0 : slope;
+                dz = l.AlongZ ? slope : 0;
+                return true;
+            }
+            return false;
+        }
+
+        public static bool NearUnderpass(double x, double z, double reach)
+        {
+            for (int i = 0; i < cityTunnels.Count; i++)
+            {
+                var ct = cityTunnels[i];
+                var l = ct.Link;
+                double ac = l.AlongZ ? x - l.At : z - l.At;
+                double s = l.AlongZ ? z : x;
+                if (Math.Abs(ac) <= ct.Half + reach + 1 && s >= ct.RampFrom - reach && s <= ct.RampTo + reach) return true;
+            }
+            return false;
+        }
+
+        public static bool InUnderpass(double x, double z)
+        {
+            for (int i = 0; i < cityTunnels.Count; i++)
+            {
+                var ct = cityTunnels[i];
+                var l = ct.Link;
+                double ac = l.AlongZ ? x - l.At : z - l.At;
+                double s = l.AlongZ ? z : x;
+                if (Math.Abs(ac) <= ct.Half + .2 && s >= ct.RampFrom - .5 && s <= ct.RampTo + .5) return true;
+            }
+            return false;
+        }
+
+        internal static void AddUnderpassWells(List<(float X0, float X1, float Z0, float Z1)> list)
+        {
+            foreach (var ct in cityTunnels)
+            {
+                var l = ct.Link;
+                float h = (float)ct.Half;
+                if (l.AlongZ) list.Add(((float)l.At - h, (float)l.At + h, (float)ct.RampFrom, (float)ct.RampTo));
+                else list.Add(((float)ct.RampFrom, (float)ct.RampTo, (float)l.At - h, (float)l.At + h));
+            }
+        }
 
         private static void CityTunnelThings()
         {
@@ -261,12 +335,11 @@ namespace VectorLab.Research
             double bestZ = 0, bestX = 0;
             foreach (var l in SpatialCity.Links)
             {
-                if (l.Kind != SpatialCity.Road.Main) continue;
+                if (l.Kind != SpatialCity.Road.Main && l.Kind != SpatialCity.Road.Boulevard) continue;
                 double len = l.End - l.Begin;
-                if (len < 78) continue;
+                if (len < 96) continue;
                 double mid = (l.Begin + l.End) * .5;
                 double cx = l.AlongZ ? l.At : mid, cz = l.AlongZ ? mid : l.At;
-                // Keep clear of spawn (0, 0) and landmark blocks.
                 if (cx * cx + cz * cz < 180 * 180) continue;
                 bool nearLandmark = false;
                 foreach (var s in SpatialCitySights.All)
@@ -278,36 +351,40 @@ namespace VectorLab.Research
             void Register(SpatialCity.Link l)
             {
                 if (l == null) return;
+                double margin = 10;
+                double usable = Math.Min(152, l.End - l.Begin - margin * 2);
                 double mid = (l.Begin + l.End) * .5;
-                double halfLen = Math.Min(32, (l.End - l.Begin) * .35);
-                double t0 = mid - halfLen, t1 = mid + halfLen;
-                cityTunnels.Add(new CityTunnel(l, t0, t1));
+                double r0 = mid - usable * .5, r1 = mid + usable * .5;
+                double ramp = Math.Min(42, usable * .33);
+                double b0 = r0 + ramp, b1 = r1 - ramp;
                 double half = SpatialCity.Half(l.Kind);
-                // Side retaining walls outside the road kerb so all traffic lanes remain 100% unobstructed.
+                const double depth = 5.2;
+                cityTunnels.Add(new CityTunnel(l, r0, b0, b1, r1, half, depth));
+                // Sunken retaining parapet walls outside the road kerb so cars stay cleanly inside the underpass.
                 foreach (int side in new[] { -1, 1 })
                 {
-                    float a0 = (float)(l.At + side * (half + .35)), a1 = (float)(l.At + side * (half + 1.05));
+                    float a0 = (float)(l.At + side * (half + .08)), a1 = (float)(l.At + side * (half + .65));
                     if (a0 > a1) (a0, a1) = (a1, a0);
                     poles.Add(l.AlongZ
-                        ? new StaticBoxContact(new Vector3(a0, -.5f, (float)t0), new Vector3(a1, Base + 6.5f, (float)t1))
-                        : new StaticBoxContact(new Vector3((float)t0, -.5f, a0), new Vector3((float)t1, Base + 6.5f, a1)));
+                        ? new StaticBoxContact(new Vector3(a0, -(float)depth - .5f, (float)r0), new Vector3(a1, Base + .95f, (float)r1))
+                        : new StaticBoxContact(new Vector3((float)r0, -(float)depth - .5f, a0), new Vector3((float)r1, Base + .95f, a1)));
                 }
-                // Remove any sidewalk trees that would clip through the tunnel walls or roof.
+                // Remove any sidewalk trees that would clip into the sunken retaining parapet.
                 trees.RemoveAll(t =>
                 {
                     double ac = l.AlongZ ? Math.Abs(t.Foot.x - l.At) : Math.Abs(t.Foot.z - l.At);
                     double al = l.AlongZ ? t.Foot.z : t.Foot.x;
-                    return ac < half + 3.6 && al > t0 - 14 && al < t1 + 14;
+                    return ac < half + 3.2 && al > r0 - 4 && al < r1 + 4;
                 });
-                // Interior ceiling lights for both bores (feet on the outer tunnel wall outside the kerb, reaching inward).
-                for (double s = t0 + 10; s <= t1 - 10; s += 20)
+                // Interior ceiling lights inside the sunken underground bores.
+                for (double s = b0 + 8; s <= b1 - 8; s += 16)
                 {
                     foreach (int side in new[] { -1, 1 })
                     {
-                        double footAc = side * (half + .75);
+                        double footAc = side * (half + .55);
                         float x = (float)(l.AlongZ ? l.At + footAc : s), z = (float)(l.AlongZ ? s : l.At + footAc);
                         var inward = l.AlongZ ? new Vector3(-side, 0, 0) : new Vector3(0, 0, -side);
-                        lanterns.Add(new Lantern(new Vector3(x, Base, z), inward, 5.3f, (float)(half * .55)));
+                        lanterns.Add(new Lantern(new Vector3(x, -(float)depth, z), inward, (float)depth - .6f, (float)(half * .5)));
                     }
                 }
             }
@@ -320,86 +397,120 @@ namespace VectorLab.Research
             foreach (var ct in cityTunnels)
             {
                 var l = ct.Link;
-                double half = SpatialCity.Half(l.Kind);
-                float clearH = 5.6f, roofTop = 6.5f;
-                float t0 = (float)ct.From, t1 = (float)ct.To;
-                float mx = (float)(l.AlongZ ? l.At : (t0 + t1) * .5f), mz = (float)(l.AlongZ ? (t0 + t1) * .5f : l.At);
+                double half = ct.Half, wide = SpatialCity.Width(l.Kind);
+                int lanes = SpatialCity.Lanes(l.Kind);
+                float r0 = (float)ct.RampFrom, b0 = (float)ct.BoreFrom, b1 = (float)ct.BoreTo, r1 = (float)ct.RampTo;
+                float floorY = -(float)ct.Depth;
+                float ceilY = -0.35f;
+                float mx = (float)(l.AlongZ ? l.At : (r0 + r1) * .5f), mz = (float)(l.AlongZ ? (r0 + r1) * .5f : l.At);
 
+                float RoadY(double s)
+                {
+                    if (s <= ct.RampFrom || s >= ct.RampTo) return 0;
+                    if (s < ct.BoreFrom) { double u = (s - ct.RampFrom) / (ct.BoreFrom - ct.RampFrom); return -(float)(ct.Depth * u * u * (3 - 2 * u)); }
+                    if (s <= ct.BoreTo) return floorY;
+                    { double u = (ct.RampTo - s) / (ct.RampTo - ct.BoreTo); return -(float)(ct.Depth * u * u * (3 - 2 * u)); }
+                }
+
+                Vector3 Pt(double ac, double al, float y) => l.AlongZ ? new Vector3((float)(l.At + ac), y, (float)al) : new Vector3((float)al, y, (float)(l.At + ac));
                 void BoxT(Part part, double ac0, double ac1, float y0, float y1, double al0, double al1, bool cap = false)
                 {
                     if (ac0 > ac1) (ac0, ac1) = (ac1, ac0);
                     if (al0 > al1) (al0, al1) = (al1, al0);
-                    if (l.AlongZ) on(part, mx, mz).Box((float)(l.At + ac0), (float)(l.At + ac1), Base + y0, Base + y1, (float)al0, (float)al1, cap);
-                    else on(part, mx, mz).Box((float)al0, (float)al1, Base + y0, Base + y1, (float)(l.At + ac0), (float)(l.At + ac1), cap);
+                    if (l.AlongZ) on(part, mx, mz).Box((float)(l.At + ac0), (float)(l.At + ac1), y0, y1, (float)al0, (float)al1, cap);
+                    else on(part, mx, mz).Box((float)al0, (float)al1, y0, y1, (float)(l.At + ac0), (float)(l.At + ac1), cap);
                 }
 
-                // Outer tiled white walls & concrete exterior walls on both sides.
-                foreach (int side in new[] { -1, 1 })
+                // 1. Sunken sloped & flat underground asphalt road surface + sloped lane markings.
+                const double step = 3.0;
+                var road = on(Part.Road, mx, mz);
+                var yLine = on(Part.LineYellow, mx, mz);
+                var wLine = on(Part.LineWhite, mx, mz);
+                for (double s = r0; s < r1 - .01; s += step)
                 {
-                    BoxT(Part.White, side * (half + .28), side * (half + .42), 0, clearH, t0, t1, true);
-                    BoxT(Part.Curb, side * (half + .42), side * (half + 1.05), -.2f, roofTop + .45f, t0, t1, true);
-                    // Smooth sloped concrete approach wing walls tapering down over 12 m at both ends.
-                    foreach (int end in new[] { -1, 1 })
+                    double e = Math.Min(r1, s + step);
+                    float y0 = RoadY(s), y1 = RoadY(e);
+                    var p00 = Pt(-half, s, y0); var p01 = Pt(half, s, y0);
+                    var p10 = Pt(-half, e, y1); var p11 = Pt(half, e, y1);
+                    var n = Vector3.Cross(p10 - p00, p01 - p00).normalized;
+                    if (n.y < 0) n = -n;
+                    road.Quad(p00, p10, p11, p01, n);
+
+                    // Double yellow centerline right on the sunken asphalt.
+                    foreach (double c in new[] { -.12, .12 })
+                        yLine.Quad(Pt(c - .06, s, y0 + .022f), Pt(c - .06, e, y1 + .022f), Pt(c + .06, e, y1 + .022f), Pt(c + .06, s, y0 + .022f), n);
+                    // White edge lines & dashed lane dividers.
+                    bool dash = ((int)Math.Floor((s - r0) / 3.0)) % 2 == 0;
+                    foreach (int side in new[] { -1, 1 })
                     {
-                        float e0 = end < 0 ? t0 : t1, e1 = e0 + end * 12f;
-                        float acIn = (float)(l.At + side * (half + .28)), acOut = (float)(l.At + side * (half + .95));
-                        Vector3 Pt(float ac, float al, float y) => l.AlongZ ? new Vector3(ac, Base + y, al) : new Vector3(al, Base + y, ac);
-                        var wall = on(Part.White, mx, mz);
+                        double edge = side * (half - .32);
+                        wLine.Quad(Pt(edge - .05, s, y0 + .022f), Pt(edge - .05, e, y1 + .022f), Pt(edge + .05, e, y1 + .022f), Pt(edge + .05, s, y0 + .022f), n);
+                        if (!dash) continue;
+                        for (int k = 1; k < lanes; k++)
+                        {
+                            double lc = side * wide * k;
+                            wLine.Quad(Pt(lc - .06, s, y0 + .022f), Pt(lc - .06, e, y1 + .022f), Pt(lc + .06, e, y1 + .022f), Pt(lc + .06, s, y0 + .022f), n);
+                        }
+                    }
+
+                    // Sunken white tiled retaining walls rising from sunken asphalt up to street parapet level!
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        double wIn = side * (half + .02), wOut = side * (half + .58);
+                        float topWall = Base + .82f;
                         var nIn = l.AlongZ ? new Vector3(-side, 0, 0) : new Vector3(0, 0, -side);
-                        var nOut = -nIn;
-                        // Inner sloped face, outer sloped face, and sloped top cap.
-                        wall.Quad(Pt(acIn, e0, 0), Pt(acIn, e1, 0), Pt(acIn, e1, .75f), Pt(acIn, e0, clearH), nIn);
-                        wall.Quad(Pt(acOut, e0, 0), Pt(acOut, e0, clearH), Pt(acOut, e1, .75f), Pt(acOut, e1, 0), nOut);
-                        wall.Quad(Pt(acIn, e0, clearH), Pt(acIn, e1, .75f), Pt(acOut, e1, .75f), Pt(acOut, e0, clearH), Vector3.up);
-                        var nEnd = l.AlongZ ? new Vector3(0, 0, end) : new Vector3(end, 0, 0);
-                        wall.Quad(Pt(acIn, e1, 0), Pt(acOut, e1, 0), Pt(acOut, e1, .75f), Pt(acIn, e1, .75f), nEnd);
+                        var wall = on(Part.White, mx, mz);
+                        if ((side > 0) == l.AlongZ) wall.Quad(Pt(wIn, s, y0 - .2f), Pt(wIn, e, y1 - .2f), Pt(wIn, e, topWall), Pt(wIn, s, topWall), nIn);
+                        else wall.Quad(Pt(wIn, s, y0 - .2f), Pt(wIn, s, topWall), Pt(wIn, e, topWall), Pt(wIn, e, y1 - .2f), nIn);
+                        // Concrete parapet cap along street edge.
+                        BoxT(Part.Curb, wIn, wOut, Base, topWall, s, e, true);
                     }
                 }
 
-                // Central concrete divider column wall along the double-yellow median (twin-bore look).
-                BoxT(Part.Curb, -.18, .18, 0, .85f, t0, t1, true);
-                for (double s = t0 + 1.5; s <= t1 - 1.5; s += 7.5)
-                    BoxT(Part.White, -.18, .18, .85f, clearH, s - .45, s + .45, true);
-                BoxT(Part.Curb, -.20, .20, clearH - .45f, clearH, t0, t1, true);
+                // 2. Twin-bore underground central divider wall & columns (strictly on the median at y = floorY .. ceilY).
+                BoxT(Part.Curb, -.18, .18, floorY, floorY + .85f, b0 - 4, b1 + 4, true);
+                for (double s = b0 + 1.5; s <= b1 - 1.5; s += 7.0)
+                    BoxT(Part.White, -.18, .18, floorY + .85f, ceilY, s - .45, s + .45, true);
+                BoxT(Part.Curb, -.20, .20, ceilY - .38f, ceilY, b0, b1, true);
 
-                // Dark ceiling slab, concrete roof deck, and planted green park garden on top of the tunnel!
-                BoxT(Part.Dark, -(half + .4), half + .4, clearH, clearH + .16f, t0, t1, true);
-                BoxT(Part.Curb, -(half + 1.05), half + 1.05, clearH + .16f, roofTop, t0, t1, true);
-                BoxT(Part.Grass, -(half + .4), half + .4, roofTop, roofTop + .18f, t0 + .6, t1 - .6, true);
-                // Green bushes/planters along the landscaped roof deck (like a real urban eco-overpass tunnel).
-                for (double s = t0 + 4; s <= t1 - 4; s += 7.5)
+                // 3. Flush ground-level underground tunnel roof deck (y = ceilY .. Base) + street-level planted park island!
+                BoxT(Part.Dark, -(half + .05), half + .05, ceilY - .06f, ceilY + .06f, b0, b1, true);
+                BoxT(Part.Curb, -(half + .58), half + .58, ceilY + .06f, Base + .06f, b0, b1, true);
+                BoxT(Part.Grass, -(half - .4), half - .4, Base + .06f, Base + .08f, b0 + .8, b1 - .8, true);
+                // Street-level green shrubs/planters on the flush park deck above the underground tunnel.
+                for (double s = b0 + 4; s <= b1 - 4; s += 6.5)
                 {
                     foreach (int side in new[] { -1, 1 })
                     {
-                        double ac = side * (half * .52);
+                        double ac = side * (half * .45);
                         float x = (float)(l.AlongZ ? l.At + ac : s), z = (float)(l.AlongZ ? s : l.At + ac);
-                        on(Part.Leaves, x, z).Box(x - 1.3f, x + 1.3f, Base + roofTop + .15f, Base + roofTop + 1.55f, z - 1.3f, z + 1.3f, true);
+                        on(Part.Leaves, x, z).Box(x - 1.35f, x + 1.35f, Base + .18f, Base + 1.45f, z - 1.35f, z + 1.35f, true);
                     }
                 }
 
-                // Dual rows of glowing ceiling strip lights in both bores.
+                // 4. Dual rows of glowing ceiling strip lights in both underground bores.
                 foreach (int side in new[] { -1, 1 })
                 {
                     double c = side * (half * .5);
-                    BoxT(Part.Lamp, c - 1.2, c - .95, clearH - .05f, clearH, t0 + 1.5, t1 - 1.5, true);
-                    BoxT(Part.Lamp, c + .95, c + 1.2, clearH - .05f, clearH, t0 + 1.5, t1 - 1.5, true);
+                    BoxT(Part.Lamp, c - 1.2, c - .95, ceilY - .12f, ceilY - .05f, b0 + 1.2, b1 - 1.2, true);
+                    BoxT(Part.Lamp, c + .95, c + 1.2, ceilY - .12f, ceilY - .05f, b0 + 1.2, b1 - 1.2, true);
                 }
 
-                // Yellow/black portal hazard stripes across both entrance lintels.
-                foreach (float e in new[] { t0, t1 })
+                // 5. Yellow/black portal hazard stripes across both underground entrance lintels (at street level!).
+                foreach (float e in new[] { b0, b1 })
                 {
                     int stripes = (int)(half * 2 / 1.4);
                     for (int k = 0; k < stripes; k++)
                     {
                         double a0 = -half + k * 1.4, a1 = Math.Min(half, a0 + 1.4);
                         Part stripe = k % 2 == 0 ? Part.LineYellow : Part.Dark;
-                        BoxT(stripe, a0, a1, clearH + .05f, clearH + .42f, e - .12, e + .12, true);
+                        BoxT(stripe, a0, a1, ceilY - .06f, Base + .32f, e - .14, e + .14, true);
                     }
                 }
             }
         }
 
-        // Camera viewpoints for inspecting the mountain arched tunnel and urban twin-bore underpass tunnel.
+        // Camera viewpoints for inspecting the mountain arched tunnel and real sunken urban underpass tunnel.
         public static bool TunnelCamera(int which, out Vector3 eye, out Vector3 aim)
         {
             Lay();
@@ -416,18 +527,19 @@ namespace VectorLab.Research
             var ct = cityTunnels[0];
             var l = ct.Link;
             bool high = which == 1;
-            double eDist = high ? 34 : 26;
-            double eY = Base + (high ? 11.5 : 2.3);
-            double aY = Base + (high ? 3.2 : 2.6);
+            double eAl = high ? ct.RampFrom - 12 : ct.RampFrom + 14;
+            double eY = high ? 10.5 : -0.6;
+            double aAl = ct.BoreFrom + 10;
+            double aY = high ? -2.2 : -3.4;
             if (l.AlongZ)
             {
-                eye = new Vector3((float)(l.At + (high ? 5 : 4.2)), (float)eY, (float)(ct.From - eDist));
-                aim = new Vector3((float)l.At, (float)aY, (float)(ct.From + 12));
+                eye = new Vector3((float)(l.At + (high ? 3.5 : 4.2)), (float)eY, (float)eAl);
+                aim = new Vector3((float)l.At, (float)aY, (float)aAl);
             }
             else
             {
-                eye = new Vector3((float)(ct.From - eDist), (float)eY, (float)(l.At - (high ? 5 : 4.2)));
-                aim = new Vector3((float)(ct.From + 12), (float)aY, (float)l.At);
+                eye = new Vector3((float)eAl, (float)eY, (float)(l.At - (high ? 3.5 : 4.2)));
+                aim = new Vector3((float)aAl, (float)aY, (float)l.At);
             }
             return true;
         }

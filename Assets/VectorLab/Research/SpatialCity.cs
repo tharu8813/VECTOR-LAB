@@ -351,6 +351,7 @@ namespace VectorLab.Research
         public static double Height(double x,double z,out double dx,out double dz)
         {
             if(OuterLand.Beyond(x,z))return OuterLand.Height(x,z,out dx,out dz);
+            if(SpatialCityScenery.UnderpassHeight(x,10,z,out double uy,out dx,out dz))return uy;
             if(SpatialCityHill.Around(x,z)){double y=SpatialCityHill.Rise(x,z,out double hx,out double hz);if(y!=0||hx!=0||hz!=0){y+=Kerbs(x,z,out dx,out dz);dx+=hx;dz+=hz;return y;}}
             return Kerbs(x,z,out dx,out dz);
         }
@@ -370,6 +371,7 @@ namespace VectorLab.Research
         // What carries somebody at that height: inside the car park that is one of its storeys.
         public static double Height(double x,double y,double z,out double dx,out double dz)
         {
+            if(SpatialCityScenery.UnderpassHeight(x,y,z,out double uy,out dx,out dz))return uy;
             if(SpatialCityParking.Inside(x,z))return SpatialCityParking.Floor(x,y,z,out dx,out dz);
             if(SpatialCityTower.Near(x,z)){double floor=SpatialCityTower.Floor(x,y,z,out dx,out dz);if(!double.IsNaN(floor))return floor;}return Height(x,z,out dx,out dz);
         }
@@ -377,7 +379,7 @@ namespace VectorLab.Research
         {
             if(OuterLand.Beyond(x,z))return OuterLand.Level(x,z,reach,out y);
             double d=Curb(x,z,out _,out _);y=d>0?0:CurbHeight;if(SpatialCityHill.Around(x,z))return false;
-            if(SpatialCityStation.Beside(x,z,reach)||SpatialCityParking.Inside(x,z,reach))return false;
+            if(SpatialCityStation.Beside(x,z,reach)||SpatialCityParking.Inside(x,z,reach)||SpatialCityScenery.NearUnderpass(x,z,reach))return false;
             return Math.Abs(d)>reach+CurbWidth*.5;
         }
     }

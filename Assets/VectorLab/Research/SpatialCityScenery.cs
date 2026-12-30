@@ -385,7 +385,7 @@ namespace VectorLab.Research
         // One mesh per material and tile, so that the camera skips what it cannot see.
         public static List<Piece> CreateMeshes()
         {
-            Lay();Groves();wells=SpatialCityVenues.Wells();guests.Clear();rooms.Clear();Mechanics();var made=new Dictionary<int,MapBuilder[]>();var owned=new Dictionary<MapBuilder,List<Share>>();
+            Lay();Groves();var wellList=new List<(float,float,float,float)>(SpatialCityVenues.Wells());AddUnderpassWells(wellList);wells=wellList.ToArray();guests.Clear();rooms.Clear();Mechanics();var made=new Dictionary<int,MapBuilder[]>();var owned=new Dictionary<MapBuilder,List<Share>>();
             // Things that only tell from near lie in tiles of half the size, which come and go sooner.
             MapBuilder Near_(Part part,float x,float z)
             {
@@ -653,9 +653,13 @@ namespace VectorLab.Research
         public static List<RefinedDrivingTrack.Mark> CreateMarks()
         {
             var list=new List<RefinedDrivingTrack.Mark>();const RefinedDrivingTrack.MarkKind white=RefinedDrivingTrack.MarkKind.White,yellow=RefinedDrivingTrack.MarkKind.Yellow;
-            void Paint(bool alongZ,double middle,double across,double a,double b,double width,RefinedDrivingTrack.MarkKind kind)=>
-                list.Add(alongZ?new RefinedDrivingTrack.Mark((float)(middle+across),(float)((a+b)*.5),(float)width,(float)(b-a),kind):
-                    new RefinedDrivingTrack.Mark((float)((a+b)*.5),(float)(middle+across),(float)(b-a),(float)width,kind));
+            void Paint(bool alongZ,double middle,double across,double a,double b,double width,RefinedDrivingTrack.MarkKind kind)
+            {
+                double mx=alongZ?middle+across:(a+b)*.5,mz=alongZ?(a+b)*.5:middle+across;
+                if(InUnderpass(mx,mz))return;
+                list.Add(alongZ?new RefinedDrivingTrack.Mark((float)mx,(float)mz,(float)width,(float)(b-a),kind):
+                    new RefinedDrivingTrack.Mark((float)mx,(float)mz,(float)(b-a),(float)width,kind));
+            }
             // Cars keep right: towards +z on the +x side, towards +x on the -z side.
             void Stop(bool alongZ,double middle,double at,int side,double lane)
             {double a=side*.15,b=side*(lane-.1);Paint(alongZ,middle,(a+b)*.5,at-.2,at+.2,Math.Abs(b-a),white);}
