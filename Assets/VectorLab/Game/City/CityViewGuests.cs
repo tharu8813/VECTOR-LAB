@@ -120,14 +120,15 @@ namespace VectorLab.Research
                 if(there&&!d.Renderer.isVisible&&!errands.ContainsKey(i))continue;
                 bool sent=errands.TryGetValue(i,out var errand);if(sent)Stand(d,errand.At,errand.Heading);
                 Vector3 pelvis;bool near=away<9;var does=Telephone(d,sent?errand.Kind:g.Kind,!there);
+                double seatPose=sent&&errand.Seated?1:g.Kind==TownPeople.Kind.Sit?1:sent?0:-1;
                 if(near)
                 {
                     // Whoever works in a shop walks on a level floor.
                     if(d.Motion==null){d.Motion=new WalkerMotion(figures,d.Look,g.Look);d.Ground=(a,b)=>0;}if(!d.Moving)d.Motion.Reset();var at=(sent?errand.At:g.Position)/d.Scale;
-                    d.Motion.Pose(at.x,at.z,sent?errand.Heading:g.Heading,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,false,does,sent?0:-1,0,false,step,d.Ground,turns,out pelvis);
-                    if(sent)Stand(d,errand.At,d.Motion.Facing);
+                    d.Motion.Pose(at.x,at.z,sent?errand.Heading:g.Heading,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,false,does,seatPose,0,false,step,d.Ground,turns,out pelvis);
+                    if(sent&&!errand.Seated)Stand(d,errand.At,d.Motion.Facing);
                 }
-                else figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out pelvis,does,false,sent?0:-1);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);
+                else figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out pelvis,does,false,seatPose);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);
                 if(sent&&errand.Reach>.001f){if(!lidPoses.TryGetValue(-1-i,out var arm))lidPoses.Add(-1-i,arm=new FootPose(figures,d.Look));arm.Hand(turns,pelvis,Quaternion.Inverse(d.Root.transform.localRotation)*(errand.Hand-d.Root.transform.localPosition)/d.Scale,errand.Reach);}
                 d.Moving=near;ShowPhone(d,pelvis);Closes(d,0,d.Person.Eats?.62f:d.Calls>.35f?.34f:0);if(d.Person.Eats){if(away<16)Carry(d,d.Person,pelvis,false,false);else Show(d,0);}
                 d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}

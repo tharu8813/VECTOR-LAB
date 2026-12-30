@@ -51,10 +51,11 @@ namespace VectorLab.Research
         // ---- Clerks on their way ----
 
         // Hand: where the right hand goes to, by the share of Reach.
-        public struct Errand{public Vector3 At;public double Heading,Stride,Speed;public TownPeople.Kind Kind;public Vector3 Hand;public float Reach;}
+        public struct Errand{public Vector3 At;public double Heading,Stride,Speed;public TownPeople.Kind Kind;public Vector3 Hand;public float Reach;public bool Seated;}
         private readonly Dictionary<int,Errand> errands=new Dictionary<int,Errand>();
-        public void SendGuest(int guest,Errand at)=>errands[guest]=at;
-        public void FreeGuest(int guest){if(!errands.Remove(guest)||!guests.TryGetValue(guest,out var d))return;var g=SpatialCityScenery.Guests[guest];Stand(d,g.Position,g.Heading);}
+        private readonly HashSet<int> scriptErrands=new HashSet<int>();
+        public void SendGuest(int guest,Errand at){scriptErrands.Add(guest);errands[guest]=at;}
+        public void FreeGuest(int guest){scriptErrands.Remove(guest);if(!errands.Remove(guest)||!guests.TryGetValue(guest,out var d))return;var g=SpatialCityScenery.Guests[guest];Stand(d,g.Position,g.Heading);}
         // The palm of the right hand of somebody who is drawn.
         public bool GuestPalm(int guest,out Vector3 palm)
         {
