@@ -172,8 +172,11 @@ namespace VectorLab.Research
             var near=new List<(double D,SpatialCityVenues.Site Site,List<MetroCall> Calls)>();foreach(var track in MetroTrack.All)foreach(var c in track.Calls)if(!near.Exists(n=>n.Site==c.Site)){var d=c.Site.Door;near.Add(((new TrafficVector(d.x,d.z)-me).Length,c.Site,MetroTrack.At(c.Site)));}near.Sort((a,b)=>a.D.CompareTo(b.D));
             foreach(var (d,site,calls) in near)
             {
-                var to=new TrafficVector(site.Door.x,site.Door.z);string name=MetroLine.Name(calls[0].Station,PlayerKorean);PHead(name+"  ·  "+Far(d));calls.Sort((a,b)=>a.Track.Line!=b.Track.Line?a.Track.Line-b.Track.Line:a.Track.Way-b.Track.Way);
-                foreach(var c in calls){double since=c.Since(MetroNow),due=since<MetroLine.Stands?-1:c.Track.Round-since;var row=PRow(MetroLine.Title(c.Track.Line,PlayerKorean)+" "+MetroLine.Way(c.Track.Line,c.Track.Way,PlayerKorean),()=>{if(GuideTo(to))PhoneSay(PhoneApp.Maps,name,Say("역까지 안내합니다","The way to the station"));},PhoneDue(due),PlayerKorean?MetroLine.Name(c.Next,true)+" 방면":"towards "+MetroLine.Name(c.Next,false));if(due>=0&&due<50)row.Tint=PhoneRed;}
+                var to=new TrafficVector(site.Door.x,site.Door.z);int stop=calls[0].Station;string name=MetroLine.Name(stop,PlayerKorean);
+                calls.Sort((a,b)=>a.Track.Line!=b.Track.Line?a.Track.Line-b.Track.Line:a.Way-b.Way);
+                string badges="";if(MetroLine.Changes(stop)){var seen=new List<string>();foreach(var c in calls){string m=MetroLine.Mark(c.Track.Line);if(!seen.Contains(m))seen.Add(m);}badges=" ["+string.Join("·",seen)+"]";}
+                PHead(name+badges+"  ·  "+Far(d));
+                foreach(var c in calls){double since=c.Since(MetroNow),due=since<MetroLine.Stands?-1:c.Track.Round-since;var row=PRow(MetroLine.Title(c.Track.Line,PlayerKorean)+" "+MetroLine.Way(c.Track.Line,c.Way,PlayerKorean),()=>{if(GuideTo(to))PhoneSay(PhoneApp.Maps,name,Say("역까지 안내합니다","The way to the station"));},PhoneDue(due),PlayerKorean?MetroLine.Name(c.Next,true)+" 방면":"towards "+MetroLine.Name(c.Next,false));if(due>=0&&due<50)row.Tint=PhoneRed;}
             }
         }
         private string PhoneDue(double due)=>due<0?Say("지금 정차 중","here now"):due>1e8?Say("운행 정보 없음","no service"):due<50?Say("곧 도착","soon"):Math.Ceiling(due/60)+Say("분 뒤"," min");

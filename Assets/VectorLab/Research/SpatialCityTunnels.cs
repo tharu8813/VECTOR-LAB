@@ -303,6 +303,44 @@ namespace VectorLab.Research
                         var l11 = BasePt(ps + dir * .22, lx + .22, hCrown - .38); var l10 = BasePt(ps + dir * .22, lx - .22, hCrown - .38);
                         if (dir > 0) sig.Quad(l00, l01, l11, l10, faceN); else sig.Quad(l00, l10, l11, l01, faceN);
                     }
+                    // Pre-tunnel approach gantry 28 m before each portal: Korean blue tunnel notice board, amber caution beacons & speed/headlight signs.
+                    double gs = ps + dir * 28.0;
+                    if (gs > 12 && gs < w.Length - 12)
+                    {
+                        OuterLand.At(w, gs, 0, out double gx, out double gz, out _, out _, out _);
+                        double postOff = w.Half + 2.2;
+                        var metal = on.On(Part.Metal, See.Middle, (float)gx, (float)gz);
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            metal.Rod(BasePt(gs, side * postOff, -.4), BasePt(gs, side * postOff, 6.8), .22f, .18f, 8);
+                            // Roadside speed limit & headlight-on circular/rectangular warning sign on each approach shoulder.
+                            var post = BasePt(gs + dir * 10, side * (w.Half + 1.5), 0);
+                            metal.Rod(post - Vector3.up * .3f, post + Vector3.up * 3.1f, .06f, .06f, 6);
+                            var redRing = on.On(Part.Red, See.Middle, (float)gx, (float)gz);
+                            var r0 = BasePt(gs + dir * 10.05, side * (w.Half + 1.5) - .38, 2.35);
+                            var r1 = BasePt(gs + dir * 10.05, side * (w.Half + 1.5) + .38, 2.35);
+                            var r2 = BasePt(gs + dir * 10.05, side * (w.Half + 1.5) + .38, 3.10);
+                            var r3 = BasePt(gs + dir * 10.05, side * (w.Half + 1.5) - .38, 3.10);
+                            if (dir > 0) redRing.Quad(r0, r1, r2, r3, faceN); else redRing.Quad(r0, r3, r2, r1, faceN);
+                        }
+                        metal.Rod(BasePt(gs, -postOff, 6.4), BasePt(gs, postOff, 6.4), .16f, .16f, 8);
+                        // Blue highway sign board + amber caution beacon lamps on gantry.
+                        var gb = on.On(Part.Blue, See.Wide, (float)gx, (float)gz);
+                        var gw = on.On(Part.White, See.Wide, (float)gx, (float)gz);
+                        var ga = on.On(Part.LineYellow, See.Middle, (float)gx, (float)gz);
+                        var f0 = BasePt(gs + dir * .22, -3.4, 5.45); var f1 = BasePt(gs + dir * .22, 3.4, 5.45);
+                        var f2 = BasePt(gs + dir * .22, 3.4, 7.15); var f3 = BasePt(gs + dir * .22, -3.4, 7.15);
+                        if (dir > 0) gb.Quad(f0, f1, f2, f3, faceN); else gb.Quad(f0, f3, f2, f1, faceN);
+                        var m0 = BasePt(gs + dir * .26, -2.6, 6.25); var m1 = BasePt(gs + dir * .26, 2.6, 6.25);
+                        var m2 = BasePt(gs + dir * .26, 2.6, 6.52); var m3 = BasePt(gs + dir * .26, -2.6, 6.52);
+                        if (dir > 0) gw.Quad(m0, m1, m2, m3, faceN); else gw.Quad(m0, m3, m2, m1, faceN);
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            var c0 = BasePt(gs + dir * .24, side * 4.2 - .25, 6.15); var c1 = BasePt(gs + dir * .24, side * 4.2 + .25, 6.15);
+                            var c2 = BasePt(gs + dir * .24, side * 4.2 + .25, 6.65); var c3 = BasePt(gs + dir * .24, side * 4.2 - .25, 6.65);
+                            if (dir > 0) ga.Quad(c0, c1, c2, c3, faceN); else ga.Quad(c0, c3, c2, c1, faceN);
+                        }
+                    }
                     // Blue Korean highway tunnel name sign with white border, stylized white Korean-sign text bars, and twin steel struts.
                     double signS = ps + dir * .35;
                     var signBack = on.On(Part.White, See.Wide, (float)px, (float)pz);
@@ -694,6 +732,18 @@ namespace VectorLab.Research
                         BoxT(Part.Curb, wIn, wOut, Base, Base + .42f, rs, rs + end * 1.4, true);
                         BoxT(Part.LineYellow, side * (half + .12), side * (half + .48), Base + .42f, Base + .88f, rs + end * .2, rs + end * .48, true);
                     }
+                    // Korean yellow-and-black striped height-limit (4.5 m) gantry bar before each urban underpass ramp.
+                    double gs = rs + end * 3.8;
+                    foreach (int side in new[] { -1, 1 })
+                        BoxT(Part.Metal, side * (half + .26), side * (half + .52), Base, Base + 5.15f, gs - .14, gs + .14, true);
+                    BoxT(Part.Dark, -(half + .48), half + .48, Base + 4.78f, Base + 5.16f, gs - .12, gs + .12, true);
+                    for (int k = 0; k < 8; k++)
+                    {
+                        double x0 = -half + k * (half * 2.0 / 8.0), x1 = x0 + half / 8.0;
+                        BoxT(Part.LineYellow, x0, x1, Base + 4.76f, Base + 5.18f, gs - .15, gs + .15, true);
+                    }
+                    BoxT(Part.Blue, -2.4, 2.4, Base + 5.20f, Base + 6.05f, gs - .12, gs + .12, true);
+                    BoxT(Part.White, -1.7, 1.7, Base + 5.55f, Base + 5.75f, gs - .15, gs + .15, true);
                 }
             }
         }
