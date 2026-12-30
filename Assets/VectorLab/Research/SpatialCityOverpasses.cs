@@ -132,9 +132,13 @@ namespace VectorLab.Research
                 foreach (int e in new[] { -1, 1 })
                 {
                     double edge = mid + e * (halfW + .10);
-                    // Blue Korean overpass sign plaque mounted cleanly at mid-span.
+                    // Blue Korean overpass sign plaque with crisp white lettering bars mounted cleanly at mid-span.
                     BoxO(Part.White, -2.6, 2.6, deckY - deckThick - .06f, deckY + .24f, edge - .03, edge + .03, true);
                     BoxO(Part.Blue, -2.45, 2.45, deckY - deckThick + .02f, deckY + .16f, edge - .05, edge + .05, true);
+                    BoxO(Part.White, -1.65, -.55, deckY - deckThick + .16f, deckY - deckThick + .28f, edge - .065, edge + .065, true);
+                    BoxO(Part.White, -.30, .75, deckY - deckThick + .16f, deckY - deckThick + .28f, edge - .065, edge + .065, true);
+                    BoxO(Part.White, 1.0, 1.75, deckY - deckThick + .16f, deckY - deckThick + .28f, edge - .065, edge + .065, true);
+                    BoxO(Part.White, -1.1, 1.1, deckY - deckThick + .06f, deckY - deckThick + .12f, edge - .065, edge + .065, true);
                     // Hanging bridge-railing flower/greenery planter boxes (서울시 육교 화분 걸이) along the span.
                     for (double ac = -half + 2.5; ac <= half - 2.5; ac += 5.5)
                     {
@@ -167,8 +171,12 @@ namespace VectorLab.Research
                     if (elAc0 > elAc1) (elAc0, elAc1) = (elAc1, elAc0);
                     BoxO(Part.Metal, elAc0, elAc1, Base, Base + .15f, elAl0, elAl1, true);
                     BoxO(Part.White, elAc0, elAc1, deckY + 2.4f, deckY + 2.75f, elAl0 - .08, elAl1 + .08, true);
-                    BoxO(Part.ShopGlass, elAc0 + .08, elAc1 - .08, Base + .15f, deckY + 2.4f, elAl0 + .08, elAl1 - .08, false);
-                    BoxO(Part.Lamp, elAc0 + .35, elAc1 - .35, deckY + 2.25f, deckY + 2.38f, elAl0 + .35, elAl1 - .35, true);
+                    BoxO(Part.Blue, elAc0 - .02, elAc1 + .02, deckY + 2.18f, deckY + 2.42f, elAl0 - .06, elAl1 + .06, true);
+                    BoxO(Part.ShopGlass, elAc0 + .08, elAc1 - .08, Base + .15f, deckY + 2.18f, elAl0 + .08, elAl1 - .08, false);
+                    // Stainless-steel elevator door frames at street level and bridge deck level.
+                    BoxO(Part.Metal, elAc0 + .28, elAc1 - .28, Base + .15f, Base + 2.35f, elAl0 - .04, elAl0 + .12, true);
+                    BoxO(Part.Metal, elAc0 + .28, elAc1 - .28, deckY, deckY + 2.15f, elAl1 - .12, elAl1 + .04, true);
+                    BoxO(Part.Lamp, elAc0 + .35, elAc1 - .35, deckY + 2.08f, deckY + 2.18f, elAl0 + .35, elAl1 - .35, true);
                     // 4 vertical white corner mullions of the glass elevator tower.
                     foreach (double ea in new[] { elAc0, elAc1 })
                         foreach (double eb in new[] { elAl0, elAl1 })

@@ -207,15 +207,16 @@ namespace VectorLab.Research
                         double ax = Math.Abs(x);
                         double groundY = OuterLand.Ground(gx, gz);
                         double riseY = OuterLand.Rise(gx, gz);
-                        // Blend from the real mountain terrain outside back across the arch crown (never dipping into the tunnel bore!).
-                        double bridgeH = Math.Max(groundY, roadY + 12 + 54 * t * t);
-                        double h = ax > 42 ? riseY : (ax > rOut + 1.5f ? riseY + (bridgeH - riseY) * OuterLand.Smooth(1 - (ax - rOut - 1.5) / 28.0) : bridgeH);
+                        // Blend from the real mountain terrain outside back across the arch crown (never dipping into the tunnel bore, and zero sticking-out wing ears at the portals!).
+                        double bridgeH = Math.Max(groundY, roadY + 11 + 54 * t * t);
+                        double edgeBlend = OuterLand.Smooth(1 - (ax - rOut - .8) / 24.0) * OuterLand.Smooth(t / .18);
+                        double h = ax > 38 ? riseY : (ax > rOut + .8f ? riseY + (bridgeH - riseY) * edgeBlend : bridgeH);
                         if (ax < rOut + .9f)
                         {
                             double u = Math.Min(1.0, ax / (rOut + .95));
                             double archTop = roadY + hWall + (hCrown - hWall) * Math.Sqrt(Math.Max(0, 1 - u * u)) + .85;
-                            double portalCap = archTop + .55 + 48 * t * (1 - u * u * .35);
-                            h = Math.Max(archTop + .45, Math.Min(h, portalCap));
+                            double portalCap = archTop + .45 + 48 * t * (1 - u * u * .35);
+                            h = Math.Max(archTop + .40, Math.Min(h, portalCap));
                         }
                         return new Vector3((float)gx, (float)h - .15f, (float)gz);
                     }
@@ -258,15 +259,18 @@ namespace VectorLab.Research
                         if ((dir > 0) == (side > 0)) portal.Quad(a0, a1, b1, b0, faceN);
                         else portal.Quad(a0, b0, b1, a1, faceN);
                     }
-                    // Stone masonry wing walls (Part.Ashlar) anchoring the concrete arch portal into the mountainside.
+                    // Stone masonry wing walls (Part.Ashlar) with concrete coping anchoring the arch portal cleanly into the mountainside.
                     var stone = on.On(Part.Ashlar, See.Wide, (float)px, (float)pz);
+                    var cope = on.On(Part.Curb, See.Middle, (float)px, (float)pz);
                     foreach (int side in new[] { -1, 1 })
                     {
-                        double aIn = side * (rOut + .35), aOut = side * (rOut + 7.5);
-                        var p0 = BasePt(ps, aIn, -.5); var p1 = BasePt(ps + dir * 2.5, aOut, -.5);
-                        var p2 = BasePt(ps + dir * 2.5, aOut, 3.2); var p3 = BasePt(ps, aIn, 5.2);
+                        double aIn = side * (rOut + .25), aOut = side * (rOut + 8.5);
+                        var p0 = BasePt(ps, aIn, -.6); var p1 = BasePt(ps + dir * 2.8, aOut, -.6);
+                        var p2 = BasePt(ps + dir * 2.8, aOut, 2.6); var p3 = BasePt(ps, aIn, 6.0);
                         if ((dir > 0) == (side > 0)) stone.Quad(p0, p1, p2, p3, faceN);
                         else stone.Quad(p0, p3, p2, p1, faceN);
+                        // Top coping cap on the stone wing wall.
+                        cope.Quad(p3, p2, BasePt(ps + dir * 2.4, aOut, 2.6), BasePt(ps - dir * .5, aIn, 6.0), Vector3.up);
                     }
                     // Overhead lane-control signal heads (LCS) mounted at the portal arch lintel.
                     foreach (int side in new[] { -1, 1 })
@@ -281,7 +285,7 @@ namespace VectorLab.Research
                         var l11 = BasePt(ps + dir * .22, lx + .22, hCrown - .38); var l10 = BasePt(ps + dir * .22, lx - .22, hCrown - .38);
                         if (dir > 0) sig.Quad(l00, l01, l11, l10, faceN); else sig.Quad(l00, l10, l11, l01, faceN);
                     }
-                    // Blue Korean highway tunnel name sign with white border and twin steel support struts above the portal crown.
+                    // Blue Korean highway tunnel name sign with white border, stylized white Korean-sign text bars, and twin steel struts.
                     double signS = ps + dir * .35;
                     var signBack = on.On(Part.White, See.Wide, (float)px, (float)pz);
                     var signBlue = on.On(Part.Blue, See.Wide, (float)px, (float)pz);
@@ -290,8 +294,33 @@ namespace VectorLab.Research
                     var s11 = BasePt(signS, sw, sh1); var s10 = BasePt(signS, -sw, sh1);
                     if (dir > 0) { signBlue.Quad(s00, s01, s11, s10, faceN); signBack.Quad(BasePt(signS - dir * .08, -sw - .16, sh0 - .16), BasePt(signS - dir * .08, sw + .16, sh0 - .16), BasePt(signS - dir * .08, sw + .16, sh1 + .16), BasePt(signS - dir * .08, -sw - .16, sh1 + .16), faceN); }
                     else { signBlue.Quad(s00, s10, s11, s01, faceN); signBack.Quad(BasePt(signS - dir * .08, -sw - .16, sh0 - .16), BasePt(signS - dir * .08, -sw - .16, sh1 + .16), BasePt(signS - dir * .08, sw + .16, sh1 + .16), BasePt(signS - dir * .08, sw + .16, sh0 - .16), faceN); }
+                    // Crisp white lettering bars on the blue tunnel sign face.
+                    double txtS = signS + dir * .03;
+                    void SignBar(double a0, double a1, float y0, float y1)
+                    {
+                        var q0 = BasePt(txtS, a0, y0); var q1 = BasePt(txtS, a1, y0); var q2 = BasePt(txtS, a1, y1); var q3 = BasePt(txtS, a0, y1);
+                        if (dir > 0) signBack.Quad(q0, q1, q2, q3, faceN); else signBack.Quad(q0, q3, q2, q1, faceN);
+                    }
+                    SignBar(-2.2, -1.2, sh0 + .72f, sh0 + .96f); SignBar(-.9, .1, sh0 + .72f, sh0 + .96f);
+                    SignBar(.4, 1.4, sh0 + .72f, sh0 + .96f); SignBar(1.6, 2.3, sh0 + .72f, sh0 + .96f);
+                    SignBar(-1.6, 1.6, sh0 + .30f, sh0 + .46f);
                     foreach (float sx in new[] { -1.8f, 1.8f })
                         on.On(Part.Metal, See.Middle, (float)px, (float)pz).Rod(BasePt(signS - dir * .12, sx, hCrown + .1f), BasePt(signS - dir * .12, sx, sh0), .09f, .09f, 6);
+
+                    // Prominent vertical yellow/black chevron portal marker posts right beside the road edge (strictly clear of lanes).
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        double mx0 = side * (w.Half + .45), mx1 = side * (w.Half + .95);
+                        if (mx0 > mx1) (mx0, mx1) = (mx1, mx0);
+                        for (int b = 0; b < 5; b++)
+                        {
+                            var col = on.On(b % 2 == 0 ? Part.LineYellow : Part.Dark, See.Middle, (float)px, (float)pz);
+                            float y0 = .25f + b * .36f, y1 = y0 + .36f;
+                            var q0 = BasePt(ps + dir * .45, mx0, y0); var q1 = BasePt(ps + dir * .45, mx1, y0);
+                            var q2 = BasePt(ps + dir * .45, mx1, y1); var q3 = BasePt(ps + dir * .45, mx0, y1);
+                            if (dir > 0) col.Quad(q0, q1, q2, q3, faceN); else col.Quad(q0, q3, q2, q1, faceN);
+                        }
+                    }
 
                     // Bold yellow-and-black diagonal warning chevron barriers & portal edge markers flanking both approach sides.
                     for (int seg = 0; seg < 8; seg++)
@@ -599,19 +628,31 @@ namespace VectorLab.Research
                     BoxT(Part.Lamp, c + .95, c + 1.2, ceilY - .12f, ceilY - .05f, b0 + 1.2, b1 - 1.2, true);
                 }
 
-                // 5. Yellow/black portal hazard stripes + steel height-limit clearance gantry across both underground entrance lintels!
+                // 5. Flush yellow/black portal hazard stripes + height-limit warning plate + sloped parapet end-tapers at ramp entries!
                 foreach (float e in new[] { b0, b1 })
                 {
-                    int stripes = (int)(half * 2 / 1.4);
+                    int stripes = Math.Max(4, (int)Math.Round(half * 2 / 1.4));
+                    double sw_ = half * 2 / stripes;
                     for (int k = 0; k < stripes; k++)
                     {
-                        double a0 = -half + k * 1.4, a1 = Math.Min(half, a0 + 1.4);
+                        double a0 = -half + k * sw_, a1 = a0 + sw_;
                         Part stripe = k % 2 == 0 ? Part.LineYellow : Part.Dark;
                         BoxT(stripe, a0, a1, ceilY - .06f, Base + .32f, e - .14, e + .14, true);
                     }
                     // Red circular height-limit warning plate mounted in the center of the portal lintel.
                     BoxT(Part.White, -.55, .55, ceilY - .02f, Base + .28f, e - .18, e + .18, true);
                     BoxT(Part.Red, -.40, .40, ceilY + .04f, Base + .22f, e - .20, e + .20, true);
+                }
+                // Sloped concrete parapet nose & reflective yellow end-marker at all 4 ramp entrances.
+                foreach (int end in new[] { -1, 1 })
+                {
+                    float rs = end < 0 ? r0 : r1;
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        double wIn = side * (half + .02), wOut = side * (half + .58);
+                        BoxT(Part.Curb, wIn, wOut, Base, Base + .42f, rs, rs + end * 1.4, true);
+                        BoxT(Part.LineYellow, side * (half + .12), side * (half + .48), Base + .42f, Base + .88f, rs + end * .2, rs + end * .48, true);
+                    }
                 }
             }
         }
