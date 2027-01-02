@@ -6,6 +6,7 @@ namespace VectorLab.Game.Menu
     public enum AntiAliasing { Off, Fast, Fine, Temporal }
     // NVIDIA's DLSS: draws fewer pixels and works out the rest from earlier frames. Auto goes by the size of the picture.
     public enum DlssMode { Off, Auto, Native, Quality, Balanced, Performance, UltraPerformance }
+    public enum AnisotropyLevel { Off, X2, X4, X8, X16 }
     public enum DetailLevel { Off, Low, Medium, High }
     // Pictures of clouds on the sky, or clouds with a body that the sun shines through.
     public enum CloudStyle { Off, Painted, Solid }
@@ -20,6 +21,8 @@ namespace VectorLab.Game.Menu
         // Goes below Scale by itself while the graphics chip is too slow.
         public bool AutoScale;
         public AntiAliasing AntiAliasing=AntiAliasing.Temporal;
+        public AnisotropyLevel Anisotropy=AnisotropyLevel.X8;
+        public int AnisotropySamples=>Anisotropy==AnisotropyLevel.Off?0:1<<(int)Anisotropy;
         public DetailLevel Shadows=DetailLevel.High,Textures=DetailLevel.High,Grass=DetailLevel.High;
         public bool AmbientOcclusion=true,ContactShadows=true,Bloom=true;
         public CloudStyle Clouds=CloudStyle.Solid;
@@ -40,13 +43,13 @@ namespace VectorLab.Game.Menu
         {
             switch(preset)
             {
-                case GraphicsPreset.Lowest:return new GraphicsOptions{Distance=.65f,Scale=.6f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Off,Textures=DetailLevel.Low,
+                case GraphicsPreset.Lowest:return new GraphicsOptions{Anisotropy=AnisotropyLevel.Off,Distance=.65f,Scale=.6f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Off,Textures=DetailLevel.Low,
                     Grass=DetailLevel.Off,AmbientOcclusion=false,ContactShadows=false,Clouds=CloudStyle.Off,Bloom=false,Mirrors=false,MotionBlur=false,Mist=DetailLevel.Off,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
-                case GraphicsPreset.Low:return new GraphicsOptions{Distance=.8f,Clouds=CloudStyle.Painted,Scale=.8f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Medium,
+                case GraphicsPreset.Low:return new GraphicsOptions{Anisotropy=AnisotropyLevel.X2,Distance=.8f,Clouds=CloudStyle.Painted,Scale=.8f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Medium,
                     Grass=DetailLevel.Low,AmbientOcclusion=false,ContactShadows=false,Bloom=false,MotionBlur=false,Mist=DetailLevel.Off,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
-                case GraphicsPreset.Medium:return new GraphicsOptions{Distance=.95f,Clouds=CloudStyle.Painted,Shadows=DetailLevel.Medium,Grass=DetailLevel.Medium,AntiAliasing=AntiAliasing.Fine,MotionBlur=false,Mist=DetailLevel.Off,ContactShadows=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Low};
-                case GraphicsPreset.Ultra:return new GraphicsOptions{Distance=1.3f,Mist=DetailLevel.High,Clouds=CloudStyle.Solid,BounceLight=DetailLevel.Medium,Surroundings=DetailLevel.High};
-                case GraphicsPreset.Cinematic:return new GraphicsOptions{Distance=1.6f,Mist=DetailLevel.High,Clouds=CloudStyle.Solid,BounceLight=DetailLevel.High,Surroundings=DetailLevel.High,RayTracing=true};
+                case GraphicsPreset.Medium:return new GraphicsOptions{Anisotropy=AnisotropyLevel.X4,Distance=.95f,Clouds=CloudStyle.Painted,Shadows=DetailLevel.Medium,Grass=DetailLevel.Medium,AntiAliasing=AntiAliasing.Fine,MotionBlur=false,Mist=DetailLevel.Off,ContactShadows=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Low};
+                case GraphicsPreset.Ultra:return new GraphicsOptions{Anisotropy=AnisotropyLevel.X16,Distance=1.3f,Mist=DetailLevel.High,Clouds=CloudStyle.Solid,BounceLight=DetailLevel.Medium,Surroundings=DetailLevel.High};
+                case GraphicsPreset.Cinematic:return new GraphicsOptions{Anisotropy=AnisotropyLevel.X16,Distance=1.6f,Mist=DetailLevel.High,Clouds=CloudStyle.Solid,BounceLight=DetailLevel.High,Surroundings=DetailLevel.High,RayTracing=true};
                 default:return new GraphicsOptions();
             }
         }

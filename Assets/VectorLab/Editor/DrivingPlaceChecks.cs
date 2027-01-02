@@ -70,6 +70,12 @@ namespace VectorLab
         }
         private static string Passing()
         {
+            foreach(double angle in new[]{0.0,Math.PI})
+            {
+                var src=Still;src.Look=angle;src.NearA=new DrivingSynth.Passer{Id=1,Right=5,Speed=14};
+                var (leftEar,rightEar)=Play(src,2,2);
+                Require(Db(Loud(rightEar)/Loud(leftEar))*(angle==0?1:-1)>2,"Traffic follows camera rotation");
+            }
             // Twice as far is 6 dB less, for a small source in the open.
             double At(double metres){var s=Still;s.NearA=new DrivingSynth.Passer{Id=1,Right=0,Ahead=metres,Speed=14};var (l,_)=Play(s,2,2);return Loud(l);}
             double a=At(10),b=At(20),c=At(40),first=Db(a/b),second=Db(b/c);Require(Math.Abs(first-6.02)<1&&Math.Abs(second-6.02)<1.6,F($"Twice the distance: {first:F1} and {second:F1} dB"));

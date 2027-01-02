@@ -196,7 +196,7 @@ namespace VectorLab.Research
 
         private float soakedFilm,soakedPuddles,soakedGutters;
         // Surfaces with a picture of where the water stands: their dry and wet materials and the shine without water.
-        private sealed class WetRoad{public Material Material;public string Dry,Wet;public float Shine;public Color Soaked;public bool Gutter;public Texture Mask;}
+        private sealed class WetRoad{public Material Material;public string Dry,Wet;public float Shine;public Color Soaked;public bool Gutter,IsWet;public Texture Mask;}
         private readonly List<WetRoad> wetRoads=new List<WetRoad>();
         private bool mirrored;
         private float mirroredShare=-1;
@@ -221,19 +221,21 @@ namespace VectorLab.Research
             if(cityLife!=null){cityLife.Wetness=weather.Wetness;cityLife.Hour=hour;}
             float film=Mathf.Round(weather.Film*200)/200,puddles=Mathf.Round(weather.Puddles*200)/200,gutters=Mathf.Round(weather.Gutters*200)/200;
             if(film==soakedFilm&&puddles==soakedPuddles&&gutters==soakedGutters)return;
-            bool filmed=film!=soakedFilm,was=soakedFilm>0||soakedPuddles>0||soakedGutters>0,wet=film>0||puddles>0||gutters>0;soakedFilm=film;soakedPuddles=puddles;soakedGutters=gutters;
-            foreach(var road in wetRoads)SoakRoad(road,was,wet);
+            bool filmed=film!=soakedFilm;soakedFilm=film;soakedPuddles=puddles;soakedGutters=gutters;
+            foreach(var road in wetRoads)SoakRoad(road);
             if(!filmed)return;
             carView?.Soak(film);if(wetRoads.Count==0)Soak(roadMaterial);
             Soak(spatialLowGripMaterial);foreach(var m in mapMaterials)if(!wetRoads.Exists(r=>r.Material==m))Soak(m);if(trackMarkMaterials!=null)foreach(var m in trackMarkMaterials)Soak(m);
         }
-        private void SoakRoad(WetRoad road,bool was,bool wet)
+        private void SoakRoad(WetRoad road)
         {
             var roadMaterial=road.Material;if(roadMaterial==null)return;
-            if(was!=wet)
+            bool wet=soakedFilm>0||(road.Gutter?soakedGutters:soakedPuddles)>0;
+            if(road.IsWet!=wet)
             {
                 var look=Resources.Load<Material>("Surfaces/"+(wet?road.Wet:road.Dry));if(look==null)return;
                 roadMaterial.CopyPropertiesFromMaterial(look);if(wet)road.Mask=look.GetTexture("_MaskMap");
+                road.IsWet=wet;
             }
             if(!wet)return;
             var mask=DaytimeRenderer?.WetMask(road.Mask,soakedFilm,road.Gutter?soakedGutters:soakedPuddles,road.Shine);if(mask!=null)roadMaterial.SetTexture("_MaskMap",mask);

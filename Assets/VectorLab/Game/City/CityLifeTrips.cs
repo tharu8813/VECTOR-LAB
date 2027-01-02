@@ -101,7 +101,7 @@ namespace VectorLab.Research
         public int Brought{get;private set;}
         private bool Brings(Car car)
         {
-            var at=car.Body.Position;if(calls==null||!housed||homes.Count==0||car.Body.Length>5||World.Network.Lanes[car.Body.Lane].IsConnector||!Unseen(at,120)||!OutOfSight(at))return false;int n=0,free=0;Person who=null;
+            var at=car.Body.Position;if(calls==null||!housed||homes.Count==0||car.Body.Length>5||car.Body.Lane<0||World.Network.Lanes[car.Body.Lane].IsConnector||!Unseen(at,120)||!OutOfSight(at))return false;int n=0,free=0;Person who=null;
             foreach(var c in Cars)if(c.Fare!=null&&c.Kind!=Kind.Taxi)n++;if(n>=(Cars.Count-outerCars.Count)/8)return false;foreach(var p in People)if(Spare(p)){free++;who=p;}if(free<MostOut/3)return false;
             int to=Somewhere(at,200,800,car.Body.Lane);if(to<0)return false;who.Look=plans.Index(4000);car.Fare=new Ride_{Who=who,Now=Ride_.Part.Rides,To=to,Since=World.Time};who.Cab=car;who.Boarding=who.BoardingBefore=0;car.Bound=-1;return true;
         }

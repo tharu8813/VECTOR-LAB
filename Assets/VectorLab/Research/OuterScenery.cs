@@ -89,18 +89,55 @@ namespace VectorLab.Research
                 foreach(int side in new[]{-1,1})bar(At(s,side*(w.Half+(bridge?.35:1.1))),At(e,side*(w.Half+(bridge?.35:1.1))),bridge?Part.Wall:Part.Metal);
             }
         }
+        private static void DrawRiverBridge(OuterBuild on)
+        {
+            foreach(var way in OuterLand.Ways)
+            {
+                if(way.Name!="East"||way.A.Gate<0)continue;
+                double centre=0,nearest=double.PositiveInfinity;
+                for(double s=0;s<way.Length;s+=4)
+                {
+                    OuterLand.At(way,s,0,out double x,out double z,out _,out _,out _);double d=Math.Abs(x-OuterLand.RiverX(z));
+                    if(d<nearest){nearest=d;centre=s;}
+                }
+                if(nearest>way.Half+2)continue;
+                double start=Math.Max(0,centre-56),end=Math.Min(way.Length,centre+56);
+                foreach(int side in new[]{-1,1})
+                {
+                    Vector3 At(double s,float up)
+                    {
+                        OuterLand.At(way,s,side*(way.Half+.45),out double x,out double z,out double y,out _,out _);
+                        return new Vector3((float)x,(float)y+up,(float)z);
+                    }
+                    var rail=on.On(Part.Metal,See.Middle,(float)OuterLand.RiverX(0),0);
+                    for(double s=start;s<end;s+=10)
+                    {
+                        double next=Math.Min(end,s+10);var foot=At(s,.08f);var tip=At(s,1.05f);
+                        rail.Rod(foot,tip,.065f,.055f,6,false);
+                        rail.Rod(tip,At(next,1.05f),.055f,.045f,6,false);
+                    }
+                    foreach(double s in new[]{start,end})
+                    {
+                        var p=At(s,0);on.On(Part.Ashlar,See.Middle,p.x,p.z).Rod(p-Vector3.up*1.6f,p+Vector3.up*.25f,.42f,.34f,8);
+                    }
+                }
+            }
+        }
 
         // ---- all of it as meshes ----
 
         private static List<Piece> CreateOuter()
         {
-            var list=new List<Piece>();if(!OuterLand.Here)return list;var all=new OuterBuild();Roads(all);Bridge(all);Airfield(all);Proving(all);OuterDraw(all);
+            var list=new List<Piece>();if(!OuterLand.Here)return list;
+            var sw=System.Diagnostics.Stopwatch.StartNew();double Mark(){double ms=sw.Elapsed.TotalMilliseconds;sw.Restart();return ms;}
+            var all=new OuterBuild();Roads(all);Bridge(all);Airfield(all);Proving(all);OuterDraw(all);double propsMs=Mark();
             // The land in strips side by side.
-            int i0=(int)Math.Floor(OuterLand.West/LandTile),i1=(int)Math.Ceiling(OuterLand.East/LandTile);var strips=new OuterBuild[i1-i0];Parallel.For(0,strips.Length,k=>{var b=strips[k]=new OuterBuild();Land(b,i0+k);});
-            readyOuter.Clear();Course(readyOuter);
+            int i0=(int)Math.Floor(OuterLand.West/LandTile),i1=(int)Math.Ceiling(OuterLand.East/LandTile);var strips=new OuterBuild[i1-i0];Parallel.For(0,strips.Length,k=>{var b=strips[k]=new OuterBuild();Land(b,i0+k);});double landMs=Mark();
+            readyOuter.Clear();Course(readyOuter);double courseMs=Mark();
             // Faces of all materials that lie in one plane, as in the city.
             if(Layered){var every=new List<MapBuilder>();foreach(var b in all.Made.Values)if(b.Corners>0)every.Add(b);foreach(var s in strips)foreach(var b in s.Made.Values)if(b.Corners>0)every.Add(b);MapBuilder.Settle(every);
                 var sets=new List<FaceLayers.Set>();foreach(var p in readyOuter)sets.Add(new FaceLayers.Set(new List<Vector3>(p.Mesh.Vertices),new List<Vector3>(p.Mesh.Normals),new List<int>(p.Mesh.High)));FaceLayers.Settle(sets);for(int i=0;i<sets.Count;i++)sets[i].Points.CopyTo(readyOuter[i].Mesh.Vertices);}
+            double settleMs=Mark();
             void Take(OuterBuild from,float tile)
             {
                 foreach(var pair in from.Made)
@@ -109,7 +146,11 @@ namespace VectorLab.Research
                     list.Add(new Piece{Part=part,Mesh=mesh,Far=land||part==Part.Road,Center=new Vector3((u+.5f)*tile,0,(v+.5f)*tile),Reach=Sees(see),Outer=true});
                 }
             }
-            Take(all,OuterTile);foreach(var s in strips)Take(s,LandTile);list.AddRange(readyOuter);SeaPlane(list);return list;
+            Take(all,OuterTile);foreach(var s in strips)Take(s,LandTile);list.AddRange(readyOuter);SeaPlane(list);double takeMs=Mark();
+            #if UNITY_5_3_OR_NEWER
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB OUTER PROFILE | total={propsMs+landMs+courseMs+settleMs+takeMs:F0}ms props={propsMs:F0} land={landMs:F0} course={courseMs:F0} settle={settleMs:F0} take={takeMs:F0} pieces={list.Count}"));
+            #endif
+            return list;
         }
         private static void SeaPlane(List<Piece> list)
         {
@@ -127,6 +168,25 @@ namespace VectorLab.Research
             var pond=new MapBuilder();float px=(float)OuterLand.PondX,pz=(float)OuterLand.PondZ,r=(float)OuterLand.PondR+4,py=(float)OuterLand.PondLevel;
             for(int k=0;k<36;k++){double a=k*Math.PI/18,c=(k+1)*Math.PI/18;pond.Quad(new Vector3(px,py,pz),new Vector3(px+r*(float)Math.Cos(a),py,pz+r*(float)Math.Sin(a)),new Vector3(px+r*(float)Math.Cos((a+c)*.5),py,pz+r*(float)Math.Sin((a+c)*.5)),new Vector3(px+r*(float)Math.Cos(c),py,pz+r*(float)Math.Sin(c)),Vector3.up);}
             list.Add(new Piece{Part=Part.Sea,Mesh=pond.ToPlainMesh(),Far=true,Center=new Vector3(px,0,pz),Reach=Sees(See.Wide),Outer=true});
+            for(double chunk=OuterLand.South;chunk<OuterLand.North;chunk+=360)
+            {
+                var river=new MapBuilder();double limit=Math.Min(OuterLand.North,chunk+360);
+                for(double z=chunk;z<limit;z+=18)
+                {
+                    double end=Math.Min(limit,z+18);
+                    double x0=OuterLand.RiverX(z),x1=OuterLand.RiverX(end);
+                    double mx=(x0+x1)*.5-OuterLand.PondX,mz=(z+end)*.5-OuterLand.PondZ;
+                    if(mx*mx+mz*mz<(OuterLand.PondR-8)*(OuterLand.PondR-8))continue;
+                    double slope=(OuterLand.RiverX(z+1)-OuterLand.RiverX(z-1))*.5,norm=Math.Sqrt(1+slope*slope);
+                    double sx=OuterLand.RiverHalfWidth/norm,sz=-slope*sx;
+                    var a=new Vector3((float)(x0+sx),(float)OuterLand.RiverLevel,(float)(z+sz));
+                    var b=new Vector3((float)(x0-sx),(float)OuterLand.RiverLevel,(float)(z-sz));
+                    var c=new Vector3((float)(x1-sx),(float)OuterLand.RiverLevel,(float)(end-sz));
+                    var d=new Vector3((float)(x1+sx),(float)OuterLand.RiverLevel,(float)(end+sz));
+                    river.Quad(a,b,c,d,Vector3.up);
+                }
+                list.Add(new Piece{Part=Part.Sea,Mesh=river.ToPlainMesh(),Far=true,Center=new Vector3((float)OuterLand.RiverX((chunk+limit)*.5),0,(float)((chunk+limit)*.5)),Reach=Sees(See.Wide),Outer=true});
+            }
         }
 
         // ---- the ground ----
@@ -134,7 +194,11 @@ namespace VectorLab.Research
         // The hills of the city end here; its squares near the two roads out are ours.
         private static void HillGrid(out float ox,out float oz,out int nx,out int nz)
         {const float beyond=620;nx=(int)((SpatialCity.EdgeMaxX-SpatialCity.EdgeMinX+2*beyond)/LandCell)+1;nz=(int)((SpatialCity.EdgeMaxZ-SpatialCity.EdgeMinZ+2*beyond)/LandCell)+1;ox=(float)SpatialCity.EdgeMinX-beyond;oz=(float)SpatialCity.EdgeMinZ-beyond;}
-        internal static bool OuterOwns(double x,double z)=>OuterLand.Here&&(x>OuterLand.RingEast+OuterLand.Rim-18||x<OuterLand.RingWest-OuterLand.Rim+18)&&Math.Abs(z-OuterLand.GateZ)<74;
+        // Both terrain builders use this same 36 m grid. Keep the whole ridge
+        // on the outer height field, including the slopes beyond the road strip.
+        internal static bool OuterOwns(double x,double z)=>OuterLand.Here&&
+            (x>2540&&Math.Abs(z)<1650||
+            (x>OuterLand.RingEast+OuterLand.Rim-18||x<OuterLand.RingWest-OuterLand.Rim+18)&&Math.Abs(z-OuterLand.GateZ)<74);
         private static double SoilAt(double x,double z)
         {
             bool bridge=OuterLand.Find(x,z,out var w,out double s,out _)&&w.OnBridge(s);double y=bridge?OuterLand.Ground(x,z):OuterLand.Rise(x,z);if(bridge)return y;
@@ -156,10 +220,15 @@ namespace VectorLab.Research
             if(size>4.6&&!bridge)
             {
                 if(kind>0&&Math.Abs(d-6)<size*.72)return true;double h=size*.5;if(size>9.1||x<-1100){var one=Cover(x-h,z-h,d,kind);if(Cover(x+h,z-h,d,kind)!=one||Cover(x-h,z+h,d,kind)!=one||Cover(x+h,z+h,d,kind)!=one)return true;}
-                if(Math.Abs(Math.Sqrt((x-OuterLand.PondX)*(x-OuterLand.PondX)+(z-OuterLand.PondZ)*(z-OuterLand.PondZ))-OuterLand.PondR-2)<size*.72)return true;
+                if(Math.Abs(Math.Sqrt((x-OuterLand.PondX)*(x-OuterLand.PondX)+(z-OuterLand.PondZ)*(z-OuterLand.PondZ))-OuterLand.PondR-2)<size*.72||Math.Abs(OuterLand.RiverDistance(x,z)-OuterLand.RiverHalfWidth)<size*.72)return true;
             }
             // Where the hills bend.
-            if(size>9.1&&(x>2400||x<-760&&x>-1300)&&!bridge)            {
+            bool ridge=x>2540&&x<3340&&Math.Abs(z)<1640;
+            // The mesh is two triangles, not a bilinear patch. A saddle can
+            // agree at the centre yet leave a visible straight cut along its diagonal.
+            if(ridge&&size>9.1)return true;
+            double minCell=ridge?(Math.Abs(z-OuterLand.GateZ)<240?2.3:4.6):9.1;
+            if(size>minCell&&(x>2400||x<-760&&x>-1300)&&!bridge)            {
                 double h=size*.5,a=OuterLand.Rise(x-h,z-h),b=OuterLand.Rise(x+h,z-h),c=OuterLand.Rise(x-h,z+h),e=OuterLand.Rise(x+h,z+h);
                 for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){double u=.5+i*.28,v=.5+j*.28;if(Math.Abs(OuterLand.Rise(x+(2*u-1)*h,z+(2*v-1)*h)-(a*(1-u)+b*u)*(1-v)-(c*(1-u)+e*u)*v)>.5)return true;}
             }
@@ -211,7 +280,7 @@ namespace VectorLab.Research
         private static int FieldAt(int i,int j,double x,double z)
         {
             if(x<3130||x>5380||Math.Abs(z)>1330||OuterLand.OnCircuit(x,z)||Math.Abs(x-OuterLand.CircuitX)<OuterLand.CircuitHalfX+50&&z>OuterLand.CircuitZ-OuterLand.CircuitSouth-40||Math.Abs(x-OuterLand.ProvingX)<350&&z<-360)return 0;
-            double pond=Math.Sqrt((x-OuterLand.PondX)*(x-OuterLand.PondX)+(z-OuterLand.PondZ)*(z-OuterLand.PondZ));if(pond<OuterLand.PondR+45||HomeNear(x,z,46))return 0;double y=OuterLand.Ground(x,z);if(y>10||Math.Abs(OuterLand.Ground(x+18,z)-OuterLand.Ground(x-18,z))>1.9||Math.Abs(OuterLand.Ground(x,z+18)-OuterLand.Ground(x,z-18))>1.9)return 0;
+            double pond=Math.Sqrt((x-OuterLand.PondX)*(x-OuterLand.PondX)+(z-OuterLand.PondZ)*(z-OuterLand.PondZ));if(pond<OuterLand.PondR+45||OuterLand.RiverDistance(x,z)<120||HomeNear(x,z,46))return 0;double y=OuterLand.Ground(x,z);if(y>10||Math.Abs(OuterLand.Ground(x+18,z)-OuterLand.Ground(x-18,z))>1.9||Math.Abs(OuterLand.Ground(x,z+18)-OuterLand.Ground(x,z-18))>1.9)return 0;
             // Fields of a kind lie together, with a wood here and there between them.
             double wild=Math.Sin(x/173+1)*Math.Sin(z/151+2)+.5*Math.Sin((x-z)/97);if(wild<-.55)return 0;int q=Math.Abs((i/2)*7919^(j/3)*104729)%20;return q<11?1:q<15?2:q<18?3:4;
         }
@@ -293,18 +362,109 @@ namespace VectorLab.Research
                     if(!w.OnBridge(s))foreach(int q in new[]{-1,1})on.On(Part.Curb,See.Near,m.x,m.z).Quad(OuterAt(w,s,q*h,Asphalt),OuterAt(w,s,q*(h+.12),-.12f),OuterAt(w,e,q*(h+.12),-.12f),OuterAt(w,e,q*h,Asphalt),Vector3.up);
                 }
                 bool many(OuterLand.Node n){int c=0;foreach(var o in OuterLand.Ways)c+=(o.A==n?1:0)+(o.B==n?1:0);return c>2;}
-                double from=w.A.Gate>=0?34:many(w.A)?20:4,to=w.Length-(many(w.B)?20:4);
+                double ClearAt(OuterLand.Node n)
+                {
+                    if(n.Gate>=0)return 34;
+                    if(!many(n))return 4;
+                    double otherHalf=0;
+                    foreach(var o in OuterLand.Ways)if(o!=w&&(o.A==n||o.B==n))otherHalf=Math.Max(otherHalf,o.Half);
+                    return Math.Max(8.0,otherHalf+4.0);
+                }
+                double from=ClearAt(w.A),to=w.Length-ClearAt(w.B);
                 void Line(Part part,double left,double wide,double a,double b,See see=See.Middle)
                 {
+                    if(b<=a+.05)return;
+                    // The tunnel overlay paints its own lines. Clip at the actual
+                    // portals, including dashes which straddle a portal.
+                    foreach(var tube in outerTunnelSpecs)
+                    {
+                        if(b<=tube.From||a>=tube.To||w!=FindOuterTunnelWay(tube))continue;
+                        if(a<tube.From)Line(part,left,wide,a,tube.From,see);
+                        if(b>tube.To)Line(part,left,wide,tube.To,b,see);
+                        return;
+                    }
                     var c=Cuts_(w,a,b);for(int k=0;k+1<c.Count;k++){var m=OuterAt(w,(c[k]+c[k+1])*.5,left,0);on.On(part,see,m.x,m.z).Quad(OuterAt(w,c[k],left-wide*.5,.03f),OuterAt(w,c[k],left+wide*.5,.03f),OuterAt(w,c[k+1],left+wide*.5,.03f),OuterAt(w,c[k+1],left-wide*.5,.03f),Vector3.up);}
+                }
+                void OuterArrow(double sAt,double laneLeft,double dir,bool goes,bool leftTurn,bool rightTurn)
+                {
+                    if(sAt<from+2||sAt>to-2)return;
+                    OuterLand.At(w,sAt,laneLeft,out double cx,out double cz,out double cy,out double tx,out double tz);
+                    double fx=tx*dir,fz=tz*dir,rx=fz,rz=-fx;
+                    var m=on.On(Part.LineWhite,See.Middle,(float)cx,(float)cz);
+                    float y=(float)cy+.034f;
+                    void Bar(double localRight,double localFwd,double bw,double bl,double deg)
+                    {
+                        double rad=deg*Math.PI/180,cs=Math.Cos(rad),sn=Math.Sin(rad);
+                        double bx=fx*cs+rx*sn,bz=fz*cs+rz*sn;
+                        double px=rx*cs-fx*sn,pz=rz*cs-fz*sn;
+                        double ox=cx+rx*localRight+fx*localFwd,oz=cz+rz*localRight+fz*localFwd;
+                        double hw=bw*.5,hl=bl*.5;
+                        Vector3 P(double du,double dv)=>new Vector3((float)(ox+px*du+bx*dv),y,(float)(oz+pz*du+bz*dv));
+                        m.Quad(P(-hw,-hl),P(-hw,hl),P(hw,hl),P(hw,-hl),Vector3.up);
+                    }
+                    Bar(0,-1.1,.18,goes?3.4:1.6,0);
+                    if(goes)foreach(int e in new[]{-1,1})Bar(e*.22,.45,.16,.88,-e*32);
+                    foreach(int e in new[]{-1,1})
+                    {
+                        if(!(e<0?leftTurn:rightTurn))continue;
+                        Bar(e*.44,-.35,.18,1.0,e*90);
+                        foreach(int q in new[]{-1,1})Bar(e*.75,-.35+q*.22,.16,.72,e*(90+q*36));
+                    }
+                }
+                void ApproachMarks(OuterLand.Node n,double stopS,double dir)
+                {
+                    if(!many(n)||n.Gate>=0)return;
+                    OuterLand.At(w,stopS,0,out _,out _,out _,out double tx,out double tz);
+                    double fx=tx*dir,fz=tz*dir;
+                    bool straight=false,leftTurn=false,rightTurn=false;
+                    foreach(var o in OuterLand.Ways)
+                    {
+                        if(o==w)continue;
+                        double ox,oz;
+                        if(o.A==n){ox=o.Points[0].Dx;oz=o.Points[0].Dz;}
+                        else if(o.B==n){var p=o.Points[o.Points.Length-1];ox=-p.Dx;oz=-p.Dz;}
+                        else continue;
+                        double dot=fx*ox+fz*oz,cross=fx*oz-fz*ox;
+                        if(dot>.55)straight=true;
+                        else if(cross>.4)leftTurn=true;
+                        else if(cross<-.4)rightTurn=true;
+                    }
+                    if(!straight&&!leftTurn&&!rightTurn)return;
+                    // Right-hand traffic: dir > 0 (towards B) uses left < 0; dir < 0 (towards A) uses left > 0.
+                    int side=dir>0?-1:1;
+                    double roadSpan=w.Lanes*w.Lane;
+                    // White stop line across the approaching half of the road.
+                    double s0=Math.Min(stopS-.22,stopS+.22),s1=Math.Max(stopS-.22,stopS+.22);
+                    var sm=OuterAt(w,stopS,side*roadSpan*.5,0);
+                    on.On(Part.LineWhite,See.Middle,sm.x,sm.z).Quad(
+                        OuterAt(w,s0,side*.20,.033f),OuterAt(w,s0,side*(roadSpan-.12),.033f),
+                        OuterAt(w,s1,side*(roadSpan-.12),.033f),OuterAt(w,s1,side*.20,.033f),Vector3.up);
+                    // Directional lane arrows at 7m and 19m before the stop line.
+                    var backs=to-from>=48?new[]{7.0,19.0}:new[]{7.0};
+                    foreach(double back in backs)
+                        for(int l=0;l<w.Lanes;l++)
+                        {
+                            bool goes=straight,toLeft=leftTurn&&l==0,toRight=rightTurn&&l==w.Lanes-1;
+                            OuterArrow(stopS-dir*back,side*(l+.5)*w.Lane,dir,goes,toLeft,toRight);
+                        }
                 }
                 foreach(int q in new[]{-1,1})
                 {
                     if(w.Kind!=OuterLand.Kind.Drive)Line(Part.LineYellow,q*(w.Lanes>1?.36:.1),w.Lanes>1?.14:.1,from,to);
                     if(w.Kind!=OuterLand.Kind.Village||w.Name=="Airport")Line(Part.LineWhite,q*(w.Lanes*w.Lane-.05),.14,from,to);
-                    for(int l=1;l<w.Lanes;l++)for(double a=from+3;a+5<to;a+=13)Line(Part.LineWhite,q*l*w.Lane,.13,a,a+5);
+                    for(int l=1;l<w.Lanes;l++)
+                    {
+                        bool solidA=many(w.A)&&w.A.Gate<0&&q>0&&to-from>44;
+                        bool solidB=many(w.B)&&w.B.Gate<0&&q<0&&to-from>44;
+                        double d0=solidA?from+18:from+3,d1=solidB?to-18:to;
+                        if(solidA)Line(Part.LineWhite,q*l*w.Lane,.13,from,d0);
+                        for(double a=d0;a+5<d1;a+=13)Line(Part.LineWhite,q*l*w.Lane,.13,a,a+5);
+                        if(solidB)Line(Part.LineWhite,q*l*w.Lane,.13,d1,to);
+                    }
                 }
                 if(w.Kind==OuterLand.Kind.Drive)for(double a=from+3;a+3<to;a+=8)Line(Part.LineWhite,0,.11,a,a+3);
+                ApproachMarks(w.B,to,1);
+                ApproachMarks(w.A,from,-1);
                 Fences(w,(a,b,part)=>
                 {
                     var m=(a+b)*.5f;if(part==Part.Wall)

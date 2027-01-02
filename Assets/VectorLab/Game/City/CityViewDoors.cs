@@ -45,18 +45,29 @@ namespace VectorLab.Research
             return Math.Cos(heading)*into.x+Math.Sin(heading)*into.z>.25;
         }
         public float DoorOpen(int place)=>doors.TryGetValue(place,out var d)?d.Open:0;
+        private readonly List<SpatialCityPlaces.Place> doorCandidates=new List<SpatialCityPlaces.Place>();
+        private Vector3 doorEye;
+        private int placeCount=-1;
         private void ShowDoors(Vector3 eye,float seconds,bool jump)
         {
             foreach(var d in doors.Values){d.Pushed=0;float dx=d.Place.At.x-eye.x,dz=d.Place.At.z-eye.z;if(dx*dx+dz*dz>(FarDoor+8)*(FarDoor+8))goneDoors.Add(d.Place.Id);}
             foreach(int id in goneDoors){UnityEngine.Object.Destroy(doors[id].Root.gameObject);doors.Remove(id);}goneDoors.Clear();
-            int room=jump?200:2;
-            foreach(var p in SpatialCityPlaces.All)
+            int room=jump?8:2;
+            var places=SpatialCityPlaces.All;
+            const float margin=16,range=FarDoor+margin+1;
+            if(jump || placeCount!=places.Count || (eye-doorEye).sqrMagnitude>=margin*margin)
             {
-                if(p.Kind!=SpatialCityPlaces.Kind.Shop)continue;float dx=p.At.x-eye.x,dz=p.At.z-eye.z;if(dx*dx+dz*dz>FarDoor*FarDoor||doors.ContainsKey(p.Id))continue;
+                doorEye=eye;placeCount=places.Count;doorCandidates.Clear();
+                foreach(var p in places)
+                    if(p.Kind==SpatialCityPlaces.Kind.Shop&&Flat(p.At,eye)<=range*range)doorCandidates.Add(p);
+            }
+            foreach(var p in doorCandidates)
+            {
+                float dx=p.At.x-eye.x,dz=p.At.z-eye.z;if(dx*dx+dz*dz>FarDoor*FarDoor||doors.ContainsKey(p.Id))continue;
                 if(room--<=0)break;doors.Add(p.Id,Hang(p));
             }
             // Citizens push shop doors open by hand as they walk through, rather than triggering an automatic opener.
-            foreach(var person in life.People)
+            if(doors.Count!=0)foreach(var person in life.People)
             {
                 int at=person.Taken>=0?person.Taken:life.ShopOf(person);if(at<0||!doors.TryGetValue(at,out var d))continue;
                 double x=person.Position.X-d.Place.Door.x,z=person.Position.Z-d.Place.Door.z;if(x*x+z*z>=1.35*1.35)continue;
@@ -79,7 +90,7 @@ namespace VectorLab.Research
             {
                 // One metre wide from the hinge to +x, the street on +z.
                 const float top=2.38f;
-                var g=new MapBuilder();g.Quad(new Vector3(.045f,.15f,0),new Vector3(.045f,top-.07f,0),new Vector3(.955f,top-.07f,0),new Vector3(.955f,.15f,0),Vector3.forward);doorGlass=Build(g.ToMesh());
+                var g=new MapBuilder();g.Quad(new Vector3(.045f,.15f,0),new Vector3(.045f,top-.07f,0),new Vector3(.955f,top-.07f,0),new Vector3(.955f,.15f,0),Vector3.forward);g.Quad(new Vector3(.955f,.15f,0),new Vector3(.955f,top-.07f,0),new Vector3(.045f,top-.07f,0),new Vector3(.045f,.15f,0),Vector3.back);doorGlass=Build(g.ToMesh());
                 var h=new MapBuilder();foreach(float s in new[]{-1f,1f}){h.Rod(new Vector3(.90f,.83f,s*.065f),new Vector3(.90f,1.33f,s*.065f),.012f,.012f,8);foreach(float y in new[]{.9f,1.26f})h.Rod(new Vector3(.90f,y,0),new Vector3(.90f,y,s*.065f),.008f,.008f,6,false);}doorHandle=Build(h.ToMesh());
             }
             var root_=new GameObject("Shop door").transform;root_.SetParent(root.transform,false);root_.localPosition=p.Hinge;
@@ -98,7 +109,7 @@ namespace VectorLab.Research
         private const float HallLight=1700,HallByDay=190000;
         private void ShowHalls(Vector3 eye,float lamps)
         {
-            int best=-1;float far=70*70;for(int k=0;k<SpatialCityStation.Sites.Length;k++){float d=(SpatialCityStation.Workshop(k)-eye).sqrMagnitude;if(d<far){far=d;best=k;}}
+            int best=-1;if(!Deep){float far=70*70;for(int k=0;k<SpatialCityStation.Sites.Length;k++){float d=(SpatialCityStation.Workshop(k)-eye).sqrMagnitude;if(d<far){far=d;best=k;}}}
             for(int i=0;i<hall.Length;i++)
             {if(hall[i].enabled!=best>=0)hall[i].enabled=best>=0;if(best<0)continue;var c=SpatialCityStation.Workshop(best);hall[i].transform.localPosition=new Vector3(c.x-.4f,SpatialCityScenery.HallHigh-.2f,c.z+(i==0?-2:2));hall[i].intensity=Mathf.Lerp(HallByDay,HallLight,lamps);}
         }

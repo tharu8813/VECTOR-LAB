@@ -35,15 +35,26 @@ namespace VectorLab.Research
             if(SpatialCityTower.Here&&SpatialCityTower.Near(eye.x,eye.z,40))
             {
                 // From the deck down everything lies under it, so the hall has the wider roof of its own.
-                var top=SpatialCityTower.Top;places.Add(new Place{Middle=top+Vector3.up*(SpatialCityTower.High+SpatialCityTower.DeckTall),Along=Vector3.right,Wide=SpatialCityTower.Wide+.1f,Deep=-1});
-                places.Add(new Place{Middle=top+Vector3.up*SpatialCityTower.Eaves,Along=Vector3.right,Wide=SpatialCityTower.EavesWide,Deep=-1});
+                var top=SpatialCityTower.Top;
+                if(places.Count<Most)places.Add(new Place{Middle=top+Vector3.up*(SpatialCityTower.High+SpatialCityTower.DeckTall),Along=Vector3.right,Wide=SpatialCityTower.Wide+.1f,Deep=-1});
+                if(places.Count<Most)places.Add(new Place{Middle=top+Vector3.up*SpatialCityTower.Eaves,Along=Vector3.right,Wide=SpatialCityTower.EavesWide,Deep=-1});
             }
             else if(SpatialCityParking.Inside(eye.x,eye.z,40)&&places.Count<Most)
             {
                 var s=SpatialCityParking.Tower(eye.x,eye.z,40);places.Add(new Place{Middle=new Vector3((s.X0+s.X1)*.5f,SpatialCityParking.Height(SpatialCityParking.Levels-1)-.1f,(float)s.Middle),Along=Vector3.right,Wide=(s.X1-s.X0)*.5f,Deep=s.Half});
             }
+            // Petrol station canopies shelter both vehicles and pedestrians underneath.
+            if(places.Count<Most&&SpatialCityStation.Sites!=null)
+            {
+                for(int i=0;i<SpatialCityStation.Sites.Length&&places.Count<Most;i++)
+                {
+                    var st=SpatialCityStation.Sites[i];var c=st.Move(270.7f,(float)SpatialCity.CurbHeight+5.35f,(float)SpatialCityStation.MiddleZ);
+                    if(Math.Abs(eye.x-c.x)<32f&&Math.Abs(eye.z-c.z)<32f)
+                        places.Add(new Place{Middle=c,Along=Vector3.right,Wide=9.7f,Deep=10.5f});
+                }
+            }
             // No rain falls inside mountain tunnels or underground urban underpasses.
-            if(SpatialCityScenery.InTunnel(eye.x,eye.z)&&places.Count<Most)
+            if(SpatialCityScenery.InTunnel(eye.x,eye.y,eye.z)&&places.Count<Most)
                 places.Add(new Place{Middle=new Vector3(eye.x,eye.y+12f,eye.z),Along=Vector3.right,Wide=140f,Deep=140f});
         }
     }

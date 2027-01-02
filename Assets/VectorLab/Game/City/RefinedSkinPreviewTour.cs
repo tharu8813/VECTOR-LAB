@@ -239,6 +239,11 @@ namespace VectorLab.Research
                     continue;
                 }
                 // The sky, the exposure and everything that looks back at earlier frames settle.
+                // Optional rear-light comparison with the same exposure and pose.
+                bool checkBrake=stop.Car&&Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-tour-brake")>=0;
+                float priorBrake=lastBrake;
+                bool flash=checkBrake&&!controls.Hazards;
+                if(checkBrake){lastBrake=1;if(flash)controls.ToggleHazards();}
                 for(int i=0;i<150;i++)yield return null;
                 double gpu=0,cpu=0;int told=0;float time=0;const int measured=60;
                 for(int i=0;i<measured;i++)
@@ -254,6 +259,7 @@ namespace VectorLab.Research
                 WhatIsAt(stop.Name);
                 yield return new WaitForEndOfFrame();
                 var look=RenderCapture.Screen(Path.Combine(folder,stop.Name+".png")).Look;string fault=look.Fault(stop.Hour==SpatialSkyClock.NightHour);shown++;if(fault!=null)bad++;
+                if(checkBrake){lastBrake=priorBrake;if(flash)controls.ToggleHazards();}
                 var counts=new System.Text.StringBuilder();for(int i=0;i<Counted.Length;i++)if(recorders[i].Valid&&recorders[i].LastValue>0)counts.Append(FormattableString.Invariant($" {Counted[i].Replace(" Count","").Replace(" Bytes"," MB")} {(Counted[i].EndsWith("Bytes",StringComparison.Ordinal)?recorders[i].LastValue/1048576.0:recorders[i].LastValue):F0},"));
                 Debug.Log(FormattableString.Invariant($"VECTOR LAB TOUR | {stop.Name} | {(fault==null?"good":"BAD: "+fault)} | {look} | frame ms {time*1000/measured:F2} gpu {gpu/Math.Max(1,told):F2} main {cpu/Math.Max(1,told):F2} |{counts}"));
             }

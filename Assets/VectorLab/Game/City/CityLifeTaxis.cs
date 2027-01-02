@@ -275,8 +275,18 @@ namespace VectorLab.Research
             {
                 if(car.Loose||e==null&&(f.Lane<0||f.Sent)||e?.Now==TrafficErrand.Phase.Out||p.Doing==Doing.Down||p.Doing==Doing.Rise||World.Time>f.Since+(f.Lane>=0?240:120)||!f.Sent&&f.Lane>=0&&f.Missed>40){Release(car);return false;}
                 if(!Stands(car))return false;var door=Rear(car);var to=door-p.Position;double d=to.Length;if(p.Tours?p.Spot==null||p.Zone!=0||p.Path.Count>1||d>2.6:d>3.4)return false;
+                var before=p.Velocity;
+                if(!p.Within&&Struck(p))
+                {
+                    if(p.Doing==Doing.Down){Release(car);Tumble(p,before,p.Blames.SquareLength>0?default:p.Velocity);}
+                    return true;
+                }
+                if(!p.Within&&Threat(p,out var away))
+                {
+                    p.Doing=Doing.Dodge;p.Since+=Dt;Around(Player,p,ref away);Walkers(p,away);Firm(p,default);Beside(Player,p);Register(p,true);return true;
+                }
                 if(p.Act!=Act.None)End(p);p.Path.Clear();p.Doing=Doing.Walk;p.Since+=Dt;Register(p,false);
-                if(d>.3){Walkers(p,to*(1.15/d));return true;}
+                if(d>.3){var wish=to*(1.15/d);Around(Player,p,ref wish);Walkers(p,wish);Beside(Player,p);return true;}
                 p.Velocity=default;p.Position+=d>Dt*.9?to*(Dt*.9/d):to;Turn(p,car.Body.Heading);if(d>.02||Math.Abs(Math.IEEERemainder(p.Heading-car.Body.Heading,2*Math.PI))>.03)return true;
                 Leaves(p);p.Doing=Doing.Aboard;p.Leaving=false;p.Boarding=p.BoardingBefore=CarBoarding.End;p.Position=p.Before=Away(120);p.On=null;f.Now=Ride_.Part.Boards;return true;
             }

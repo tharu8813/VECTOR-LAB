@@ -42,16 +42,21 @@ namespace VectorLab.Research
             ahead.y=0;ahead=ahead.sqrMagnitude>1e-6f?ahead.normalized:Vector3.forward;var right=new Vector3(ahead.z,0,-ahead.x);
             // One side a frame is enough: the synthesizer lets them glide.
             side=!side;var way=side?right:right*-1;double wall=city!=null?TownWall(ear,way):Wall(boxes,ear,way);if(side)wallRight=wall;else wallLeft=wall;
-            bool inTunnel=city!=null&&SpatialCityScenery.InTunnel(ear.x,ear.z);
-            state.Tunnel=inTunnel?1.0:0.0;
-            if(inTunnel){wallLeft=5.5;wallRight=5.5;}
+            state.Tunnel=0;
             state.WallLeft=wallLeft;state.WallRight=wallRight;
             if(city==null){Array.Clear(ids,0,3);return;}
+            state.Tunnel=SpatialCityScenery.TunnelSound(ear,right,out double half,out double offset);
+            if(state.Tunnel>0)
+            {
+                // Keep the ordinary wall probes intact for when the road opens up.
+                state.WallLeft=Math.Max(1,half+offset);
+                state.WallRight=Math.Max(1,half-offset);
+            }
             // Those heard already keep their place unless another one is clearly nearer.
             int a=0,b=0,c=0;double da=CarReach,db=CarReach,dc=CarReach;
             for(int i=0;i<city.Cars.Count;i++)
             {
-                var x=city.Cars[i];if(x.Parked)continue;var p=x.Body.Position;double dx=p.X-ear.x,dz=p.Z-ear.z;if(Math.Abs(dx)>CarReach||Math.Abs(dz)>CarReach)continue;
+                var x=city.Cars[i];if(x.Parked||x.Hidden||x.Empty)continue;var p=x.Body.Position;double dx=p.X-ear.x,dz=p.Z-ear.z;if(Math.Abs(dx)>CarReach||Math.Abs(dz)>CarReach)continue;
                 double d=Math.Sqrt(dx*dx+dz*dz);int id=i+1;if(ids[0]==id||ids[1]==id||ids[2]==id)d*=.8;
                 if(d<da){c=b;dc=db;b=a;db=da;a=id;da=d;}else if(d<db){c=b;dc=db;b=id;db=d;}else if(d<dc){c=id;dc=d;}
             }

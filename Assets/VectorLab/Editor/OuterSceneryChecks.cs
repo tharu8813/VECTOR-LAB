@@ -10,6 +10,47 @@ namespace VectorLab
     {
         private static string F(FormattableString s)=>FormattableString.Invariant(s);
         private static void Require(bool ok,string what){if(!ok)throw new InvalidOperationException("Outer scenery: "+what);}
+        private static void PortalChecks(IEnumerable<SpatialCityScenery.Piece> pieces)
+        {
+            OuterLand.Way way=null;
+            foreach(var route in OuterLand.Ways)if(route.Name=="East"&&route.Length>750){way=route;break;}
+            Require(way!=null,"Mountain route exists");
+            foreach(int direction in new[]{1,-1})
+            {
+                double last=0;
+                for(int d=-18;d<=24;d++)
+                {
+                    double s=direction>0?250+d:690-d;
+                    OuterLand.At(way,s,1.5,out double x,out double z,out double y,out double dx,out double dz);
+                    var right=new Vector3((float)dz,0,(float)-dx)*direction;
+                    double mix=SpatialCityScenery.TunnelSound(new Vector3((float)x,(float)y+1.4f,(float)z),right,out _,out double offset);
+                    Require(mix>=last-.001&&mix-last<.06,"Smooth acoustic transition at both mouths");
+                    if(d>1)Require(offset*direction<0,"Wall nearer the correct ear");
+                    last=mix;
+                }
+                Require(last>.99,"Full tunnel tail");
+            }
+            // Intersect a transverse line with the actual yellow triangles.
+            foreach(double at in new[]{256.75,470.75,681.75})
+            {
+                OuterLand.At(way,at,0,out double x,out double z,out double y,out double dx,out double dz);
+                double Along(Vector3 a)=>(a.x-x)*dx+(a.z-z)*dz;
+                int hits=0;
+                foreach(var part in pieces)
+                {
+                    if(!part.Outer||part.Part!=SpatialCityScenery.Part.LineYellow)continue;
+                    var mesh=part.Mesh;
+                    for(int i=0;i<mesh.High.Length;i+=3)
+                    {
+                        var a=mesh.Vertices[mesh.High[i]];var b=mesh.Vertices[mesh.High[i+1]];var c=mesh.Vertices[mesh.High[i+2]];
+                        if(Math.Abs(a.y-y)>.2||Math.Abs((a.z-z)*dx-(a.x-x)*dz)>1)continue;
+                        double u=Along(a),v=Along(b),w=Along(c);
+                        if(Math.Min(u,Math.Min(v,w))<0&&Math.Max(u,Math.Max(v,w))>0)hits++;
+                    }
+                }
+                Require(hits==4,"Two yellow ribbons, two triangles each at "+at+" m, found "+hits);
+            }
+        }
         public static void Run()
         {
             SpatialCity.Use(SpatialCity.Plan.Seoul);
@@ -18,6 +59,7 @@ namespace VectorLab
                 var clock=System.Diagnostics.Stopwatch.StartNew();var field=SpatialCityScenery.CreateField();double solids=clock.Elapsed.TotalSeconds;clock.Restart();var pieces=SpatialCityScenery.CreateMeshes();double drawn=clock.Elapsed.TotalSeconds;long corners=0,faces=0,all=0;int count=0;var by=new Dictionary<string,(int N,long T)>();
                 foreach(var p in pieces){all+=p.Mesh.High.Length/3;if(!p.Outer)continue;count++;corners+=p.Mesh.Vertices.Length;faces+=p.Mesh.High.Length/3;by.TryGetValue(p.Part.ToString(),out var b);by[p.Part.ToString()]=(b.N+1,b.T+p.Mesh.High.Length/3);foreach(var v in p.Mesh.Vertices)Require(!float.IsNaN(v.x+v.y+v.z),"A corner nowhere in "+p.Part);}
                 string text="";foreach(var b in by)text+=F($" {b.Key} {b.Value.N}/{b.Value.T/1000}k");
+                PortalChecks(pieces);
                 // Nothing solid on the lanes, but for the wall between both ways.
                 var near=new int[64];foreach(var w in OuterLand.Ways)for(double s=w.A.Gate>=0?20:0;s<w.Length;s+=3)for(int l=-w.Lanes;l<=w.Lanes;l++)
                 {

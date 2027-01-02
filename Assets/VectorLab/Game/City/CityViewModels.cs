@@ -26,44 +26,57 @@ namespace VectorLab.Research
         private Vector3 plotsFrom=new Vector3(1e9f,0,0);
 
         // The trees of a small place together: one by one near by, and as a single mesh further away.
-        private void BuildTrees()
+        private IEnumerator<float> BuildModelsStaged(bool staged,System.Diagnostics.Stopwatch swSlice)
         {
-            if(!RenderMaterials.IsHdrp)return;var bark=Resources.Load<Material>("Surfaces/Bark");var leaf=Resources.Load<Material>("Surfaces/Sprays");if(bark==null||leaf==null){Debug.LogError("Missing material for trees");return;}
-            var wood=new Material(bark){name="Tree bark",enableInstancing=true};var leaves=new Material(leaf){name="Tree leaves",enableInstancing=true};leaves.SetShaderPassEnabled("MotionVectors",true);materials.Add(wood);materials.Add(leaves);var both=new[]{wood,leaves};var one=new[]{leaves};
-            var all=new GameObject("Trees").transform;all.SetParent(root.transform,false);var shapes=new Mesh[TreeShape.Kinds*TreeShape.Shapes*2];
-            Mesh Shape(TreeShape.Kind kind,int shape,int level)
+            if(RenderMaterials.IsHdrp)
             {
-                int key=((int)kind*TreeShape.Shapes+shape)*2+level;if(shapes[key]!=null)return shapes[key];
-                var model=TreeShape.Of(kind,shape,level);var a=model.Wood.ToPlainMesh();var b=model.Leaves.ToPlainMesh();var points=new List<Vector3>(a.Vertices);var normals=new List<Vector3>(a.Normals);var pictures=new List<Vector3>(a.Uv);
-                points.AddRange(b.Vertices);normals.AddRange(b.Normals);pictures.AddRange(b.Uv);var second=new int[b.High.Length];for(int i=0;i<second.Length;i++)second[i]=b.High[i]+a.Vertices.Length;
-                var mesh=new Mesh{name="Tree "+kind+" "+shape+" "+level,indexFormat=points.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16};mesh.SetVertices(points);mesh.SetNormals(normals);mesh.SetUVs(0,pictures);mesh.subMeshCount=2;mesh.SetTriangles(a.High,0);mesh.SetTriangles(second,1);
-                mesh.RecalculateTangents();mesh.RecalculateBounds();mesh.UploadMeshData(true);meshes.Add(mesh);return shapes[key]=mesh;
-            }
-            foreach(var grove in SpatialCityScenery.Groves())
-            {
-                var place=new GameObject("Grove").transform;place.SetParent(all,false);place.localPosition=grove.Center;var near=new Renderer[grove.Trees.Count];var middle=new Renderer[near.Length];
-                for(int i=0;i<near.Length;i++)for(int level=0;level<2;level++)
+                var bark=Resources.Load<Material>("Surfaces/Bark");var leaf=Resources.Load<Material>("Surfaces/Sprays");
+                if(bark==null||leaf==null){Debug.LogError("Missing material for trees");}
+                else
                 {
-                    var t=grove.Trees[i];var item=Item(t.Kind+" "+level,place,Shape(t.Kind,t.Shape,level),both);item.motionVectorGenerationMode=MotionVectorGenerationMode.Object;item.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;
-                    item.transform.localPosition=t.Foot-grove.Center;item.transform.localRotation=Quaternion.Euler(0,t.Turn*Mathf.Rad2Deg,0);item.transform.localScale=new Vector3(t.Wide,t.High,t.Wide);(level==0?near:middle)[i]=item;
+                    var wood=new Material(bark){name="Tree bark",enableInstancing=true};var leaves=new Material(leaf){name="Tree leaves",enableInstancing=true};leaves.SetShaderPassEnabled("MotionVectors",true);materials.Add(wood);materials.Add(leaves);var both=new[]{wood,leaves};var one=new[]{leaves};
+                    var all=new GameObject("Trees").transform;all.SetParent(root.transform,false);var shapes=new Mesh[TreeShape.Kinds*TreeShape.Shapes*2];
+                    Mesh Shape(TreeShape.Kind kind,int shape,int level)
+                    {
+                        int key=((int)kind*TreeShape.Shapes+shape)*2+level;if(shapes[key]!=null)return shapes[key];
+                        var model=TreeShape.Of(kind,shape,level);var a=model.Wood.ToPlainMesh();var b=model.Leaves.ToPlainMesh();var points=new List<Vector3>(a.Vertices);var normals=new List<Vector3>(a.Normals);var pictures=new List<Vector3>(a.Uv);
+                        points.AddRange(b.Vertices);normals.AddRange(b.Normals);pictures.AddRange(b.Uv);var second=new int[b.High.Length];for(int i=0;i<second.Length;i++)second[i]=b.High[i]+a.Vertices.Length;
+                        var mesh=new Mesh{name="Tree "+kind+" "+shape+" "+level,indexFormat=points.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16};mesh.SetVertices(points);mesh.SetNormals(normals);mesh.SetUVs(0,pictures);mesh.subMeshCount=2;mesh.SetTriangles(a.High,0);mesh.SetTriangles(second,1);
+                        mesh.RecalculateTangents();mesh.RecalculateBounds();mesh.UploadMeshData(true);meshes.Add(mesh);return shapes[key]=mesh;
+                    }
+                    var groves=SpatialCityScenery.Groves();
+                    for(int gi=0;gi<groves.Count;gi++)
+                    {
+                        var grove=groves[gi];
+                        var place=new GameObject("Grove").transform;place.SetParent(all,false);place.localPosition=grove.Center;var near=new Renderer[grove.Trees.Count];var middle=new Renderer[near.Length];
+                        for(int i=0;i<near.Length;i++)for(int level=0;level<2;level++)
+                        {
+                            var t=grove.Trees[i];var item=Item(t.Kind+" "+level,place,Shape(t.Kind,t.Shape,level),both);item.motionVectorGenerationMode=MotionVectorGenerationMode.Object;item.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                            item.transform.localPosition=t.Foot-grove.Center;item.transform.localRotation=Quaternion.Euler(0,t.Turn*Mathf.Rad2Deg,0);item.transform.localScale=new Vector3(t.Wide,t.High,t.Wide);(level==0?near:middle)[i]=item;
+                        }
+                        var mesh=new Mesh{name="Far trees"};if(grove.Far.Vertices.Length>65535)mesh.indexFormat=IndexFormat.UInt32;MapMesh.Fill(mesh,grove.Far);mesh.UploadMeshData(true);meshes.Add(mesh);
+                        var far=Item("Far trees",place,mesh,one);far.transform.localPosition=-grove.Center;far.motionVectorGenerationMode=MotionVectorGenerationMode.Object;
+                        var group=place.gameObject.AddComponent<LODGroup>();group.fadeMode=LODFadeMode.CrossFade;group.animateCrossFading=true;var levels=new[]{new LOD(.9f,near),new LOD(.5f,middle),new LOD(.001f,new Renderer[]{far})};group.SetLODs(levels);group.RecalculateBounds();
+                        levels[0].screenRelativeTransitionHeight=Mathf.Min(.97f,group.size/(1.155f*(TreeNear+group.size*.5f)));levels[1].screenRelativeTransitionHeight=Mathf.Min(.9f,group.size/(1.155f*(TreeMiddle+group.size*.5f)));levels[2].screenRelativeTransitionHeight=.0012f;group.SetLODs(levels);
+                        Limit(far,grove.Center,float.PositiveInfinity,TreeShadow,horizon:245);
+                        if(staged&&swSlice.ElapsedMilliseconds>=12)yield return .8f*gi/Mathf.Max(1,groves.Count);
+                    }
                 }
-                var mesh=new Mesh{name="Far trees"};if(grove.Far.Vertices.Length>65535)mesh.indexFormat=IndexFormat.UInt32;MapMesh.Fill(mesh,grove.Far);mesh.UploadMeshData(true);meshes.Add(mesh);
-                var far=Item("Far trees",place,mesh,one);far.transform.localPosition=-grove.Center;far.motionVectorGenerationMode=MotionVectorGenerationMode.Object;
-                var group=place.gameObject.AddComponent<LODGroup>();group.fadeMode=LODFadeMode.CrossFade;group.animateCrossFading=true;var levels=new[]{new LOD(.9f,near),new LOD(.5f,middle),new LOD(.001f,new Renderer[]{far})};group.SetLODs(levels);group.RecalculateBounds();
-                levels[0].screenRelativeTransitionHeight=Mathf.Min(.97f,group.size/(1.155f*(TreeNear+group.size*.5f)));levels[1].screenRelativeTransitionHeight=Mathf.Min(.9f,group.size/(1.155f*(TreeMiddle+group.size*.5f)));levels[2].screenRelativeTransitionHeight=.0012f;group.SetLODs(levels);
-                Limit(far,grove.Center,float.PositiveInfinity,TreeShadow);
             }
-        }
-        private void BuildModels()
-        {
-            BuildTrees();
-            var places=SpatialCityScenery.Models;if(places.Count==0||!RenderMaterials.IsHdrp)return;
-            var file=Resources.Load<TextAsset>("Seoul/Models");if(file==null){Debug.LogError("Street models missing");return;}
-            shapesOfStreets=StreetModels.Parse(file.bytes);Resources.UnloadAsset(file);
+            var places=SpatialCityScenery.Models;if(places.Count==0||!RenderMaterials.IsHdrp)yield break;
+            var file=Resources.Load<TextAsset>("Seoul/Models");if(file==null){Debug.LogError("Street models missing");yield break;}
+            var rawBytes=file.bytes;Resources.UnloadAsset(file);
+            if(staged)
+            {
+                var parseTask=System.Threading.Tasks.Task.Run(()=>StreetModels.Parse(rawBytes));
+                while(!parseTask.IsCompleted)yield return .9f;
+                shapesOfStreets=parseTask.GetAwaiter().GetResult();
+            }
+            else shapesOfStreets=StreetModels.Parse(rawBytes);
             var looks=new Material[StreetModels.Looks.Length];
             for(int i=0;i<looks.Length;i++)
             {
-                var saved=Resources.Load<Material>("Surfaces/"+StreetModels.Looks[i]);if(saved==null){Debug.LogError("Missing material "+StreetModels.Looks[i]);return;}
+                var saved=Resources.Load<Material>("Surfaces/"+StreetModels.Looks[i]);if(saved==null){Debug.LogError("Missing material "+StreetModels.Looks[i]);yield break;}
                 looks[i]=new Material(saved){name=StreetModels.Looks[i],enableInstancing=true};materials.Add(looks[i]);
             }
             streetLooks=looks;streetRoot=new GameObject("Street models").transform;streetRoot.SetParent(root.transform,false);thingsReach=Mathf.Clamp(62*QualitySettings.lodBias,45,MostSeen);
@@ -127,7 +140,7 @@ namespace VectorLab.Research
                 }
                 building.Sort((a,b)=>b.Away.CompareTo(a.Away));
             }
-            for(int left=jump?int.MaxValue:PutUp;left>0&&building.Count>0;)
+            for(int left=PutUp;left>0&&building.Count>0;)
             {
                 var p=building[building.Count-1].Plot;
                 for(;left>0&&p.Up.Count<p.Things.Count;left--)

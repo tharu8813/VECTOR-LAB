@@ -7,7 +7,9 @@ Shader "Hidden/VectorLab/ShopGlass"
     #pragma only_renderers d3d11 vulkan
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
     #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+    CBUFFER_START(UnityPerMaterial)
     float _Tint;
+    CBUFFER_END
     struct Attributes{float3 position:POSITION;float3 normal:NORMAL;};
     struct Varyings{float4 position:SV_POSITION;float3 world:TEXCOORD0;float3 normal:TEXCOORD1;};
     Varyings Vert(Attributes i){Varyings o;o.world=TransformObjectToWorld(i.position);o.position=TransformWorldToHClip(o.world);o.normal=TransformObjectToWorldNormal(i.normal);return o;}

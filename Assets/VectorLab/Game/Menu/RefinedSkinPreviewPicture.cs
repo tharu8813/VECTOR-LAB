@@ -20,7 +20,7 @@ namespace VectorLab.Research
         // On foot nothing blurs because the view turns or walks along.
         bool Walks { set; }
         // What paint and glass mirror follows this place, in the world.
-        void Surround(Vector3 at,float dt);
+        void Surround(Vector3 at,float dt,float pressure);
         // Clears temporal history (TAA/DLSS/SSR/SSGI) on sharp camera cuts/turns such as looking backward.
         void ResetHistory(Camera camera);
         // Whether this computer can trace reflections.
@@ -42,7 +42,6 @@ namespace VectorLab.Research
         private int countedFrames,countedGpu;
         private bool pictureAsked,pictureApplied;
         private float ownLodBias=-1;
-        private AnisotropicFiltering ownFiltering;
         private string fpsText="";
 
         // -vector-graphics <preset> and -vector-graphics-set name=value,... for runs without the menu.
@@ -79,10 +78,12 @@ namespace VectorLab.Research
             bool low=!lowest&&picture.Shadows<=DetailLevel.Low&&!picture.AmbientOcclusion;
             bool medium=!lowest&&!low&&picture.Shadows==DetailLevel.Medium;
             // High and better keep what the project is set to.
-            if(ownLodBias<0){ownLodBias=QualitySettings.lodBias;ownFiltering=QualitySettings.anisotropicFiltering;}
+            if(ownLodBias<0)ownLodBias=QualitySettings.lodBias;
             QualitySettings.lodBias=(lowest?.55f:low?.75f:medium?ownLodBias*.7f:ownLodBias)*(lowest||low||medium?Mathf.Max(1,picture.Distance):picture.Distance);
             CityView.ViewScale=picture.Distance;
-            QualitySettings.anisotropicFiltering=lowest?AnisotropicFiltering.Disable:low?AnisotropicFiltering.Enable:ownFiltering;
+            int samples=picture.AnisotropySamples;
+            if(samples>0)Texture.SetGlobalAnisotropicFilteringLimits(samples,samples);
+            QualitySettings.anisotropicFiltering=samples==0?AnisotropicFiltering.Disable:AnisotropicFiltering.ForceEnable;
             CityView.DetailScale=lowest?.45f:low?.70f:medium?.90f:1f;
             CityView.ShopLightsEnabled=!lowest&&!low;
             if(drivingCamera!=null)
@@ -113,7 +114,7 @@ namespace VectorLab.Research
                 if(autoScale.Next(measured,dt,1000f/target,gameSettings.Picture.Scale))GraphicsRenderer?.SetScale(autoScale.Scale);
             }
             if(GraphicsRenderer!=null)GraphicsRenderer.Walks=OnFoot&&!RidingCar;
-            if(drivingCamera!=null)GraphicsRenderer?.Surround(SurroundedAt(),dt);
+            if(drivingCamera!=null)GraphicsRenderer?.Surround(SurroundedAt(),dt,cityView?.DetailPressure??0);
             countedTime+=dt;countedFrames++;if(gpuMs>0){shownGpu+=gpuMs;countedGpu++;}
             if(countedTime<.5f)return;
             shownFps=countedFrames/countedTime;

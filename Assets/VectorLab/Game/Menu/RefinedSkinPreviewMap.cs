@@ -17,9 +17,11 @@ namespace VectorLab.Research
         private TownGuide guide;
         private CityLife guideLife;
         private Texture2D townMap,mapArrow;
-        private Task<byte[]> townPaint;
+        private readonly TownMapRecovery townMapRecovery=new TownMapRecovery(TownMapRecovery.DefaultMaxRetries,1.5);
+        private bool townMapFailNotified;
         private RenderTexture mapPicture;
-        private bool CityMap=>CityActive&&townMap!=null&&cityLife!=null;
+        // Minimal route guidance remains usable even if the background map texture fails to paint.
+        private bool CityMap=>CityActive&&cityLife!=null&&(townMap!=null||townMapRecovery.State==TownMapRecovery.Status.Failed);
         private bool Guiding=>guide!=null&&guide.Active;
         private TrafficVector MapPlace{get{if(OnFoot)return FootMap;var c=DrivingCenter;return new TrafficVector(c.x,c.z);}}
         // Where they are in the picture that is just drawn, between two steps of the drive: only for drawing. The steps come 120 times
@@ -47,25 +49,51 @@ namespace VectorLab.Research
         // ---- Once a frame ----
 
         // Lays out the other town. What was known about the one before goes with it.
+        private void PrepareTownCleanup(SpatialCity.Plan plan)
+        {
+            if(SpatialCity.Current==plan)return;
+            // Cancel in-flight async map paint without blocking the main thread; stale results are ignored.
+            // Preserve townMap as the last-valid fallback only if staying on the same plan; when switching plans,
+            // release the old plan's map texture cleanly to avoid leaking GPU memory.
+            townMapRecovery.CancelCurrent(clearValidMap:true,waitForExit:true);
+            townMapFailNotified=false;
+            if(townMap!=null)Destroy(townMap);townMap=null;guide?.Stop();guide=null;guideLife=null;guideWish=null;townBins=null;placeNear=placeUsed=null;
+            ForgetWorldMap();
+        }
         private void ChooseTown(SpatialCity.Plan plan)
         {
             if(SpatialCity.Current==plan)return;
-            // Its picture is painted beside the game and asks the same streets.
-            if(townPaint!=null){try{townPaint.Wait();}catch(AggregateException){}townPaint=null;}
-            if(townMap!=null)Destroy(townMap);townMap=null;guide?.Stop();guide=null;guideLife=null;guideWish=null;townBins=null;placeNear=placeUsed=null;
-            ForgetWorldMap();SpatialCity.Use(plan);
+            PrepareTownCleanup(plan);SpatialCity.Use(plan);
         }
         private void UpdateGuide(float dt)
         {
             if(!CityActive||cityLife==null||spatialSession==null)return;
-            if(townMap==null)
+            int planId=(int)SpatialCity.Current;
+            bool needPaint=townMap==null||townMapRecovery.ValidPlanId!=planId;
+            if(needPaint)
             {
-                if(townPaint==null)townPaint=Task.Run(()=>{var clock=System.Diagnostics.Stopwatch.StartNew();int w=TownPicture.Width,h=TownPicture.Height;var p=Mips(TownPicture.Paint(),w,h);Debug.Log("VECTOR LAB MAP | painted in "+clock.ElapsedMilliseconds+" ms");return p;});
-                else if(townPaint.IsCompleted)
+                if(townMapRecovery.Step(planId,Time.unscaledTime,token=>
                 {
-                    if(townPaint.IsFaulted){Debug.LogError("VECTOR LAB MAP | "+townPaint.Exception);townPaint=Task.FromResult(Mips(new byte[TownPicture.Width*TownPicture.Height*4],TownPicture.Width,TownPicture.Height));return;}
-                    townMap=new Texture2D(TownPicture.Width,TownPicture.Height,TextureFormat.RGBA32,true){name="Town from above",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
-                    townMap.LoadRawTextureData(townPaint.Result);townMap.Apply(false,true);townPaint=null;
+                    token.ThrowIfCancellationRequested();
+                    var clock=System.Diagnostics.Stopwatch.StartNew();
+                    var raw=TownPicture.Paint(token,out int w,out int h);
+                    token.ThrowIfCancellationRequested();
+                    var mipped=Mips(raw,w,h);
+                    Debug.Log("VECTOR LAB MAP | painted in "+clock.ElapsedMilliseconds+" ms");
+                    return new TownMapRecovery.MapData{Pixels=mipped,Width=w,Height=h,PlanId=planId};
+                },out var ready))
+                {
+                    var nextTex=new Texture2D(ready.Width,ready.Height,TextureFormat.RGBA32,true){name="Town from above",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
+                    nextTex.LoadRawTextureData(ready.Pixels);nextTex.Apply(false,true);
+                    if(townMap!=null)Destroy(townMap);
+                    townMap=nextTex;
+                    townMapFailNotified=false;
+                }
+                else if(townMapRecovery.State==TownMapRecovery.Status.Failed&&!townMapFailNotified)
+                {
+                    townMapFailNotified=true;
+                    Debug.LogError("VECTOR LAB MAP | Failed after "+townMapRecovery.Attempts+" attempts: "+townMapRecovery.LastError);
+                    Toast(UiIcon.Warning,Say("지도 이미지 생성 실패 · 경로 안내는 유지됩니다","Map image failed · route guidance stays active"));
                 }
             }
             ReadyWorldMap();if(guideLife!=cityLife)
@@ -96,6 +124,8 @@ namespace VectorLab.Research
         }
         private void ReleaseMap()
         {
+            townMapRecovery.Dispose();
+            townMapFailNotified=false;
             foreach(var item in new UnityEngine.Object[]{townMap,mapArrow,mapPicture,movePicture})if(item!=null)Destroy(item);ForgetWorldMap();
             townMap=mapArrow=null;mapPicture=movePicture=null;
         }
@@ -145,7 +175,7 @@ namespace VectorLab.Research
             DrawTurn(guide.Next,x+12,y+10,tall-20,UiText);string big=Far(guide.NextIn),small=GuideKindName+"  ·  "+Far(guide.Left)+"  ·  "+Minutes(guide.Seconds);
             if(kind!=FootWays.Kind.Walk){bool aboard=guide.Carried!=FootWays.Kind.Walk&&guide.Next==TownGuide.Turn.Alight;big=LegText(leg,aboard);}
             else if(guide.Next==TownGuide.Turn.Bus||guide.Next==TownGuide.Turn.Metro){int i=guide.Legs.IndexOf(leg);if(i>=0&&i+1<guide.Legs.Count){c=GuideColour(guide.Legs[i+1].Kind);small=LegText(guide.Legs[i+1],false)+"  ·  "+Minutes(guide.Seconds);}}
-            var style=menuCard.CalcSize(new GUIContent(big)).x>(wide-tall-8)*menuScale?menuLabel:menuCard;UiLabel(Scaled(x+tall,y+4,wide-tall-8,28),Fit(big,style,wide-tall-8),style,UiText);UiLabel(Scaled(x+tall,y+31,wide-tall-8,20),Fit(small,unitLeft,wide-tall-8),unitLeft,c==WayWalk?UiMuted:c);
+            var style=menuCard.CalcSize(UiContent(big)).x>(wide-tall-8)*menuScale?menuLabel:menuCard;UiLabel(Scaled(x+tall,y+4,wide-tall-8,28),Fit(big,style,wide-tall-8),style,UiText);UiLabel(Scaled(x+tall,y+31,wide-tall-8,20),Fit(small,unitLeft,wide-tall-8),unitLeft,c==WayWalk?UiMuted:c);
         }
         // The front of a bus or a train, with an arrow down for getting off.
         private void DrawVehicle(TownGuide.Turn turn,float x,float y,float size,Color color)
@@ -155,14 +185,136 @@ namespace VectorLab.Research
             UiBox(x+size*.16f,y+size*.08f,size*.68f,size*.68f,color,size*.14f);UiBox(x+size*.25f,y+size*.19f,size*.50f,size*.25f,UiInk,size*.05f);foreach(float a in new[]{.25f,.64f})UiBox(x+size*a,y+size*.54f,size*.11f,size*.11f,UiInk,size*.055f);
             if(turn==TownGuide.Turn.Bus){UiBox(x+size*.22f,y+size*.76f,size*.14f,size*.14f,color,size*.03f);UiBox(x+size*.64f,y+size*.76f,size*.14f,size*.14f,color,size*.03f);}else{L(.30f,.80f,.18f,.94f,.07f);L(.70f,.80f,.82f,.94f,.07f);}
         }
-        // The stops, and the buses where they are now.
-        private void PaintBuses(Func<double,double,Vector2> at,float x,float y,float wide,float tall,float metres)
+        // The stops, active bus routes, and the buses where they are now.
+        private readonly List<BusStops.Line> mapBusLines=new List<BusStops.Line>(6);
+        private readonly List<Vector2> mapEdgeBadges=new List<Vector2>(12);
+        private BusStops.Stop PlayerBusStop()
+        {
+            if(cityLife==null||!OnFoot||BusAboard||Riding||RidingCar||Below||foot==null)return null;
+            foreach(var s in BusStops.All)if(s.Holds(foot.Position))return s;
+            return null;
+        }
+        private void FillActiveBusLines(out BusStops.Stop atStop)
+        {
+            mapBusLines.Clear();atStop=null;
+            if(cityLife==null||BusStops.Lines.Length==0)return;
+            if(BusAboard&&busRide!=null){mapBusLines.Add(busRide.Line);return;}
+            atStop=PlayerBusStop();
+            if(atStop==null)return;
+            var selected=SelectedBusStopLine(atStop);
+            if(selected!=null)mapBusLines.Add(selected);
+        }
+        private bool IsActiveBusLine(int lineId){for(int i=0;i<mapBusLines.Count;i++)if(mapBusLines[i].Id==lineId)return true;return false;}
+        private void PaintBusRoutes(Func<double,double,Vector2> at,float x,float y,float wide,float tall,float metres,BusStops.Stop atStop)
+        {
+            int count=mapBusLines.Count;if(count==0)return;
+            float pad=24*menuScale,minX=x*menuScale-pad,maxX=(x+wide)*menuScale+pad,minY=y*menuScale-pad,maxY=(y+tall)*menuScale+pad;
+            for(int pass=0;pass<2;pass++)
+            {
+                float thick=(pass==0?(count>1?6.2f:7.2f):(count>1?3.6f:4.6f))*menuScale;
+                for(int li=0;li<count;li++)
+                {
+                    var line=mapBusLines[li];int n=line.Path.Count;if(n<2)continue;
+                    float shift=count>1?(li-(count-1)*.5f)*3.0f*menuScale:0;
+                    var col=pass==0?new Color(.03f,.06f,.12f,.88f*uiAlpha):BusColour(line.Id);if(pass==1)col.a=.94f*uiAlpha;
+                    for(int i=0;i<n;i++)
+                    {
+                        var a=at(line.Path[i].X,line.Path[i].Z);var b=at(line.Path[(i+1)%n].X,line.Path[(i+1)%n].Z);
+                        if(Mathf.Max(a.x,b.x)<minX||Mathf.Min(a.x,b.x)>maxX||Mathf.Max(a.y,b.y)<minY||Mathf.Min(a.y,b.y)>maxY)continue;
+                        if(shift!=0){var d=b-a;float len=d.magnitude;if(len>.01f){var perp=new Vector2(-d.y/len,d.x/len)*shift;a+=perp;b+=perp;}}
+                        Stroke(a,b,thick,col);
+                    }
+                }
+            }
+            bool In(Vector2 p)=>p.x>x-10&&p.y>y-10&&p.x<x+wide+10&&p.y<y+tall+10;
+            float r=metres>2.4f?4.2f:5.4f;
+            for(int li=0;li<count;li++)
+            {
+                var line=mapBusLines[li];var c=BusColour(line.Id);
+                foreach(var s in line.Stops)
+                {
+                    var p=at(s.Kerb.X,s.Kerb.Z)/menuScale;if(!In(p))continue;
+                    bool highlight=s==atStop||BusAboard&&busRide!=null&&s==busRide.Stop;
+                    if(highlight)
+                    {
+                        float hr=r+2.4f;
+                        UiBox(p.x-hr-1.5f,p.y-hr-1.5f,(hr+1.5f)*2,(hr+1.5f)*2,new Color(.03f,.05f,.09f,.95f),hr+1.5f);
+                        UiBox(p.x-hr,p.y-hr,hr*2,hr*2,Color.white,hr);
+                        UiBox(p.x-r,p.y-r,r*2,r*2,c,r);
+                        UiBox(p.x-2.2f,p.y-2.2f,4.4f,4.4f,Color.white,2.2f);
+                    }
+                    else
+                    {
+                        UiBox(p.x-r-1.3f,p.y-r-1.3f,(r+1.3f)*2,(r+1.3f)*2,new Color(.03f,.06f,.12f,.9f),r+1.3f);
+                        UiBox(p.x-r,p.y-r,r*2,r*2,c,r);
+                        float ir=r*.44f;UiBox(p.x-ir,p.y-ir,ir*2,ir*2,Color.white,ir);
+                    }
+                }
+            }
+        }
+        private void DrawBusBadge(Vector2 p,BusStops.Line line,bool highlight)
+        {
+            if(highlight)UiBox(p.x-15.5f,p.y-9.5f,31,19,new Color(1,1,1,.96f),6);
+            UiBox(p.x-14,p.y-8,28,16,new Color(.02f,.03f,.05f,.92f),5);
+            UiBox(p.x-13,p.y-7,26,14,BusColour(line.Id),4);
+            UiLabel(Scaled(p.x-13,p.y-8,26,15),line.Number,unitStyle,Color.white);
+        }
+        private void PaintBuses(Func<double,double,Vector2> at,float x,float y,float wide,float tall,float metres,BusStops.Stop atStop)
         {
             if(cityLife==null||metres>2.4f)return;bool In(Vector2 p)=>p.x>x-10&&p.y>y-10&&p.x<x+wide+10&&p.y<y+tall+10;
-            foreach(var s in BusStops.All){var p=at(s.Kerb.X,s.Kerb.Z)/menuScale;if(!In(p))continue;UiBox(p.x-6,p.y-6,12,12,new Color(.03f,.08f,.18f,.9f),4);UiBox(p.x-4.6f,p.y-4.6f,9.2f,9.2f,WayBus,3);UiBox(p.x-2.6f,p.y-2.4f,5.2f,2.6f,Color.white,1);}
+            foreach(var s in BusStops.All)
+            {
+                bool active=false;for(int i=0;i<s.Lines.Count&&!active;i++)if(IsActiveBusLine(s.Lines[i]))active=true;
+                if(active)continue;
+                var p=at(s.Kerb.X,s.Kerb.Z)/menuScale;if(!In(p))continue;UiBox(p.x-6,p.y-6,12,12,new Color(.03f,.08f,.18f,.9f),4);UiBox(p.x-4.6f,p.y-4.6f,9.2f,9.2f,WayBus,3);UiBox(p.x-2.6f,p.y-2.4f,5.2f,2.6f,Color.white,1);
+            }
             foreach(var r in cityLife.BusRuns)
             {
-                CityLife.Pose(r.Car,Between?spatialRenderAlpha:1,out var v,out _,out _);var p=at(v.X,v.Z)/menuScale;if(!In(p))continue;UiBox(p.x-14,p.y-8,28,16,new Color(.02f,.03f,.05f,.9f),5);UiBox(p.x-13,p.y-7,26,14,BusColour(r.Line.Id),4);UiLabel(Scaled(p.x-13,p.y-8,26,15),r.Line.Number,unitStyle,Color.white);
+                if((atStop!=null||BusAboard&&busRide!=null)&&IsActiveBusLine(r.Line.Id))continue;
+                CityLife.Pose(r.Car,Between?spatialRenderAlpha:1,out var v,out _,out _);var p=at(v.X,v.Z)/menuScale;if(!In(p))continue;
+                DrawBusBadge(p,r.Line,false);
+            }
+        }
+        // Tracked buses drawn over map spots: when riding a bus, show buses on this line at any zoom;
+        // when at a bus stop, always show every bus serving this stop (clamping off-screen buses to the map rim).
+        private void PaintTrackedBuses(Func<double,double,Vector2> at,float x,float y,float wide,float tall,float metres,BusStops.Stop atStop)
+        {
+            if(cityLife==null||mapBusLines.Count==0)return;bool In(Vector2 p)=>p.x>x-10&&p.y>y-10&&p.x<x+wide+10&&p.y<y+tall+10;
+            if(atStop==null)
+            {
+                if(!BusAboard||busRide==null)return;
+                foreach(var r in cityLife.BusRuns)
+                {
+                    if(r.Line.Id!=busRide.Line.Id)continue;
+                    if(r==busRide&&metres>2.4f)continue;
+                    CityLife.Pose(r.Car,Between?spatialRenderAlpha:1,out var v,out _,out _);var p=at(v.X,v.Z)/menuScale;if(!In(p))continue;
+                    DrawBusBadge(p,r.Line,true);
+                }
+                return;
+            }
+            mapEdgeBadges.Clear();
+            float cx=x+wide*.5f,cy=y+tall*.5f,hx=Mathf.Max(1,wide*.5f-18),hy=Mathf.Max(1,tall*.5f-12);
+            foreach(var r in cityLife.BusRuns)
+            {
+                if(!IsActiveBusLine(r.Line.Id))continue;
+                CityLife.Pose(r.Car,Between?spatialRenderAlpha:1,out var v,out _,out _);var p=at(v.X,v.Z)/menuScale;
+                bool inside=p.x>=x+16&&p.x<=x+wide-16&&p.y>=y+10&&p.y<=y+tall-10;
+                if(inside){DrawBusBadge(p,r.Line,true);continue;}
+                float dx=p.x-cx,dy=p.y-cy;
+                float tx=Mathf.Abs(dx)>1e-3f?hx/Mathf.Abs(dx):1e6f,ty=Mathf.Abs(dy)>1e-3f?hy/Mathf.Abs(dy):1e6f;
+                float t=Mathf.Min(tx,ty);
+                var edge=new Vector2(cx+dx*t,cy+dy*t);
+                var dir=new Vector2(dx,dy).normalized;var tangent=new Vector2(-dir.y,dir.x);
+                for(int tries=0;tries<6;tries++)
+                {
+                    bool clash=false;foreach(var prev in mapEdgeBadges)if(Mathf.Abs(prev.x-edge.x)<28&&Mathf.Abs(prev.y-edge.y)<18){clash=true;break;}
+                    if(!clash)break;
+                    float step=((tries/2)+1)*20*(tries%2==0?1:-1);
+                    edge=new Vector2(Mathf.Clamp(cx+dx*t+tangent.x*step,x+18,x+wide-18),Mathf.Clamp(cy+dy*t+tangent.y*step,y+12,y+tall-12));
+                }
+                mapEdgeBadges.Add(edge);
+                var tip=edge+dir*11;Stroke(edge*menuScale,tip*menuScale,5.5f*menuScale,new Color(.02f,.03f,.05f,.92f));Stroke(edge*menuScale,tip*menuScale,3.0f*menuScale,Color.white);
+                DrawBusBadge(edge,r.Line,true);
             }
         }
         private static readonly Color[] busColours={new Color(.16f,.38f,.80f),new Color(.16f,.56f,.30f),new Color(.86f,.60f,.10f),new Color(.80f,.20f,.24f),new Color(.16f,.56f,.30f),new Color(.86f,.60f,.10f)};
@@ -236,10 +388,13 @@ namespace VectorLab.Research
                 float coast=(float)OuterLand.ShoreX(north?OuterLand.North:OuterLand.South),west=centre.x-reach,east=Mathf.Min(centre.x+reach,coast),low=north?Mathf.Max(0,centre.y-reach):centre.y-reach,high=north?centre.y+reach:Mathf.Min(0,centre.y+reach);if(east<=west||high<=low)continue;
                 HudFill(new Rect(middle.x+(west-centre.x)*px,middle.y-(high-centre.y)*px,(east-west)*px,(high-low)*px),new Color(24/255f,44/255f,66/255f,BigOpenNow?1:uiAlpha));
             }
-            // The land around first, the finer picture of the streets over it.
-            if(worldMap!=null)LayPicture(worldMap,OuterPicture.X0,OuterPicture.Z0,OuterPicture.Metre,middle,centre,reach,px);LayPicture(townMap,TownPicture.X0,TownPicture.Z0,TownPicture.Metre,middle,centre,reach,px);GUI.matrix=matrix;PaintOuterRoads(At,centre,reach,px);
+            // The land around first, the finer picture of the streets over it (if available; route guidance still draws without it).
+            if(worldMap!=null)LayPicture(worldMap,OuterPicture.X0,OuterPicture.Z0,OuterPicture.Metre,middle,centre,reach,px);
+            if(townMap!=null)LayPicture(townMap,TownPicture.X0,TownPicture.Z0,TownPicture.Metre,middle,centre,reach,px);
+            GUI.matrix=matrix;PaintOuterRoads(At,centre,reach,px);
             // Under the ground the streets are only a hint of where one is.
             float deep=BigOpenNow?bigDeep:mapDeep;if(deep>0){var earth=DeepEarth;earth.a=.88f*deep*uiAlpha;HudFill(new Rect(x*menuScale,y*menuScale,wide*menuScale,tall*menuScale),earth);PaintBelow(At,middle,reach,px,metres,deep,BigOpenNow);}
+            BusStops.Stop atStop=null;if(deep<.5f){FillActiveBusLines(out atStop);PaintBusRoutes(At,x,y,wide,tall,metres,atStop);}
             if(Guiding&&(deep<.5f||guide.Legs.Count>0))
             {
                 for(int pass=0;pass<2;pass++)
@@ -253,7 +408,7 @@ namespace VectorLab.Research
                     }
                 }
             }
-            if(deep<.5f)PaintBuses(At,x,y,wide,tall,metres);PaintSpots(At,x,y,wide,tall,metres,names&&BigOpenNow,deep>=.5f);if(Guiding)foreach(var l in guide.Legs)if(l.Kind!=FootWays.Kind.Walk&&l.Last>guide.Segment){Change(l.First,l.Kind);Change(l.Last,l.Kind);}
+            if(deep<.5f)PaintBuses(At,x,y,wide,tall,metres,atStop);PaintSpots(At,x,y,wide,tall,metres,names&&BigOpenNow,deep>=.5f);if(deep<.5f)PaintTrackedBuses(At,x,y,wide,tall,metres,atStop);if(Guiding)foreach(var l in guide.Legs)if(l.Kind!=FootWays.Kind.Walk&&l.Last>guide.Segment){Change(l.First,l.Kind);Change(l.Last,l.Kind);}
             // Where one gets on and off.
             void Change(int point,FootWays.Kind kind){var p=At(guide.Line[point].X,guide.Line[point].Z)/menuScale;if(p.x<x||p.y<y||p.x>x+wide||p.y>y+tall)return;UiBox(p.x-6.5f,p.y-6.5f,13,13,GuideColour(kind),6.5f);UiBox(p.x-3.4f,p.y-3.4f,6.8f,6.8f,Color.white,3.4f);}
             if(Guiding)Pin(At(guide.Goal.X,guide.Goal.Z),x,y,wide,tall);

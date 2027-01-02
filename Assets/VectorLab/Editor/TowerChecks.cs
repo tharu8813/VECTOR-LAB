@@ -73,8 +73,17 @@ namespace VectorLab
                 bool outside=false;for(int c=0;c<n*n;c++)if(seen[c]){float x=(c%n-n/2)*g,z=(c/n-n/2)*g;if(x*x+z*z>11.6f*11.6f)outside=true;}
                 Require(outside!=deck&&things>8&&(!deck||scopes==ShopRooms.Telescopes),F($"Deck {deck}: {things} things, {scopes} telescopes, a way out {outside}"));all+=F($" {(deck?"deck":"hall")} {things} things;");
             }
-            int guests=0;foreach(var q in SpatialCityScenery.Guests)if(SpatialCityTower.Near(q.Position.x,q.Position.z))guests++;
-            Debug.Log("VECTOR LAB TOWER PASS |"+all+" people "+guests);
+            SpatialCityScenery.CreateMeshes();
+            var life=new CityLife(0,16,seed:7);
+            life.PopulateStaff();
+            int towerStaff=0;
+            foreach(var p in life.StaffAgents)
+            {
+                if(p.Staff!=null&&p.Staff.Role==CityLife.StaffRole.TowerStaff&&SpatialCityTower.Near((float)p.Position.X,(float)p.Position.Z))
+                    towerStaff++;
+            }
+            Require(towerStaff>0,"Tower staff registered as persistent CityLife.Person agents: "+towerStaff);
+            Debug.Log("VECTOR LAB TOWER PASS |"+all+" tower staff agents "+towerStaff);
         }
     }
 }

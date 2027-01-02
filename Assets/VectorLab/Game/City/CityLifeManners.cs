@@ -110,7 +110,7 @@ namespace VectorLab.Research
                 if(d<room&&d>1e-4)push+=gap*((room-d)*.6/d);}
             // Nor through the player who stands in the way.
             if(footOut){var gap=p.Position-footAt;double d=gap.Length;if(d<.55&&d>1e-4)push+=gap*((.55-d)*.6/d);}
-            double v=push.Length;if(v>1.1*Dt)push*=1.1*Dt/v;
+            double v=push.Length;if(v>2.5*Dt)push*=2.5*Dt/v;
             // Steering is speed limited. Resolve the last bit of contact separately when the
             // player walks faster than that limit, without pushing a walker off the kerb.
             if(footOut)

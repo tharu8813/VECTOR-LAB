@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace VectorLab.Research
 {
@@ -10,6 +10,7 @@ namespace VectorLab.Research
         public CarSpec Car { get; internal set; }
         // Of the plain sedan; the gearing of a car is in its CarSpec.
         public const double IdleRpm=850,RedlineRpm=6500,FinalDrive=3.7,Efficiency=.88;
+        public const double MaxSteeringDegrees=45;
         public const double ShiftDuration=.22,MaxWheelTorque=750;
         public enum ShiftDecision { None, Accepted, Busy, DirectionInterlock, OverRev }
         // The small test pad keeps the car within a low-speed envelope. Larger
@@ -57,6 +58,7 @@ namespace VectorLab.Research
         public bool Holding { get; private set; }
         // Set by the ignition. A standing engine drives nothing.
         public bool EngineOn=true,Cranking;
+        internal void ClampGear(){if(Gear>Car.Gears)Gear=Car.Gears;}
         public const double LeverSpeed=1.4,CreepSpeed=1.9,CreepTorque=95,CrankRpm=230;
         private double lastWheelRpm;
         public int Gear { get; private set; }=1; // -1 reverse, 0 neutral (manual), 1..6 forward
@@ -76,8 +78,8 @@ namespace VectorLab.Research
         // engine/clutch experiment. Neutral is disconnected, not a ratio.
         public static double SignedOverallRatio(int gear,CarSpec car=null)
         {
-            if(gear< -1||gear>6)throw new ArgumentOutOfRangeException(nameof(gear));
             car=car??CarSpec.Sedan;
+            if(gear< -1||gear>car.Gears)throw new ArgumentOutOfRangeException(nameof(gear));
             return gear==0?0:Math.Sign(gear)*car.Ratio(gear)*car.FinalDrive;
         }
         internal void SetPhysicalFeedback(double engineRpm,double meanWheelTorque)
@@ -106,8 +108,8 @@ namespace VectorLab.Research
             if(!ValidPedal(throttlePedal)||!ValidPedal(reversePedal)||!ValidPedal(brakePedal)||
                 !Finite(dt)||dt<=0||dt>1.0/60||!Finite(signedSpeed)||Math.Abs(signedSpeed)>300||
                 !Finite(rearLeftRpm)||!Finite(rearRightRpm)||Math.Abs(rearLeftRpm)>20000||
-                Math.Abs(rearRightRpm)>20000||!Finite(steering)||Math.Abs(steering)>35||
-                commands==null||commands.Length!=4||(manualGear.HasValue&&(!ManualTransmission||manualGear.Value< -1||manualGear.Value>6)))
+                Math.Abs(rearRightRpm)>20000||!Finite(steering)||Math.Abs(steering)>MaxSteeringDegrees||
+                commands==null||commands.Length!=4||(manualGear.HasValue&&(!ManualTransmission||manualGear.Value< -1||manualGear.Value>Car.Gears)))
                 throw new ArgumentException("Invalid driving powertrain input");
             double before=EngineRpm;lastWheelRpm=Math.Abs((rearLeftRpm+rearRightRpm)*.5);
             if(ManualTransmission)

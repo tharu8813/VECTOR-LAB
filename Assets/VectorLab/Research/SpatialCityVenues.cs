@@ -347,8 +347,9 @@ namespace VectorLab.Research
             var dice=new Dice(s.Seed);foreach(var hall in s.Halls)
             {
                 float w=s.WideAt(hall.Level),along=s.Side<2?s.Corner.z:s.Corner.x;bool turned=s.Side==0||s.Side==3;
-                var room=new ShopSpace{Side=s.Side,Sign=s.Design.Sign,Seed=s.Seed+hall.Level,Lo=turned?along-w:along,Hi=turned?along:along+w,Inner=s.Side<2?s.Corner.x:s.Corner.z,Depth=s.HallDeep,Hall=hall};room.L=room.Lo;room.R=room.Hi;rooms.Add(room);
-                foreach(var p in room.Fill(true).Spots){if(!p.Staff)continue;var way=room.Turn(p.Way);guests.Add(new Guest(room.At(p.X,p.Z),Math.Atan2(way.z,way.x),(int)(dice.Next()*997),p.Kind,true));}
+                var room=new ShopSpace{Side=s.Side,Sign=s.Design.Sign,Seed=s.Seed+hall.Level,Lo=turned?along-w:along,Hi=turned?along:along+w,Inner=s.Side<2?s.Corner.x:s.Corner.z,Depth=s.HallDeep,Hall=hall};room.L=room.Lo;room.R=room.Hi;lock(rooms)rooms.Add(room);
+                var spots=room.Fill(true).Spots;
+                lock(guests)foreach(var p in spots){if(!p.Staff)continue;var way=room.Turn(p.Way);guests.Add(new Guest(room.At(p.X,p.Z),Math.Atan2(way.z,way.x),(int)(dice.Next()*997),p.Kind,true));}
             }
         }
         private static void DrawVenue(Building h,Func<Part,float,float,MapBuilder> on)
@@ -359,8 +360,9 @@ namespace VectorLab.Research
             var dice=new Dice(h.Seed);int levels=s.Storeys;
             foreach(var hall in s.Halls)
             {
-                var room=new ShopSpace{Side=side,Sign=d.Sign,Seed=s.Seed+hall.Level,L=a0+SpatialCityVenues.Sides,R=a1-SpatialCityVenues.Sides,Lo=a0+SpatialCityVenues.Sides,Hi=a1-SpatialCityVenues.Sides,Inner=inner,Depth=s.HallDeep,Hall=hall};rooms.Add(room);if(hall.Level<levels)FarHall(room,B(Part.Shop));
-                foreach(var p in room.Fill(true).Spots){var at=room.At(p.X,p.Z);bool free=true;foreach(var g in guests)if((g.Position-at).sqrMagnitude<.42f)free=false;if(!free)continue;var way=room.Turn(p.Way);int look=(int)(dice.Next()*997);if(p.Staff)guests.Add(new Guest(at,Math.Atan2(way.z,way.x),look,p.Kind,true));}
+                var room=new ShopSpace{Side=side,Sign=d.Sign,Seed=s.Seed+hall.Level,L=a0+SpatialCityVenues.Sides,R=a1-SpatialCityVenues.Sides,Lo=a0+SpatialCityVenues.Sides,Hi=a1-SpatialCityVenues.Sides,Inner=inner,Depth=s.HallDeep,Hall=hall};lock(rooms)rooms.Add(room);if(hall.Level<levels)FarHall(room,B(Part.Shop));
+                var spots=room.Fill(true).Spots;
+                lock(guests)foreach(var p in spots){var at=room.At(p.X,p.Z);bool free=true;foreach(var g in guests)if((g.Position-at).sqrMagnitude<.42f)free=false;if(!free)continue;var way=room.Turn(p.Way);int look=(int)(dice.Next()*997);if(p.Staff)guests.Add(new Guest(at,Math.Atan2(way.z,way.x),look,p.Kind,true));}
             }
             // The front, storey by storey: fields of glass or of wall with a window between slim posts.
             for(int level=0;level<levels;level++)
@@ -408,7 +410,7 @@ namespace VectorLab.Research
             if(s.Lot)
             {
                 // Somebody at each window of the lane.
-                foreach(bool pay in new[]{true,false}){var way=SpatialCityVenues.Site.BoothOut(pay);guests.Add(new Guest(s.Booth(pay)+Vector3.up*(Base+.01f),Math.Atan2(way.z,way.x),(s.Seed&0xffff)%499*2+(pay?3:8),TownPeople.Kind.Idle,true));}
+                lock(guests)foreach(bool pay in new[]{true,false}){var way=SpatialCityVenues.Site.BoothOut(pay);guests.Add(new Guest(s.Booth(pay)+Vector3.up*(Base+.01f),Math.Atan2(way.z,way.x),(s.Seed&0xffff)%499*2+(pay?3:8),TownPeople.Kind.Idle,true));}
                 // Names at the stops of the lane and on the mast.
                 float m=(s.Z0+s.Z1)*.5f,e=s.Kerb;var names=B(Part.VenueSign);float bz=m+SpatialCityVenues.LaneSide-SpatialCityVenues.LaneHalf-.5f;VenueName(names,3,bz+.004f,e-SpatialCityVenues.StopBack-.25f,Base+2.15f,2.2f,39);
                 for(int k=0;k<3;k++)Clad(shop,3,bz,e-SpatialCityVenues.StopBack-1.4f+k*.8f,e-SpatialCityVenues.StopBack-.65f+k*.8f,Base+.65f,Base+1.85f,0,.006f,new[]{33,30,29}[k],0,false,0);

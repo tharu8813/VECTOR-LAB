@@ -86,7 +86,7 @@ namespace VectorLab.Research
             }
             if(p!=null)
             {
-                foreach(var _ in Enters(p,car))yield return 0;car.Out=null;Aboard(p);car.Patience=1.5;car.Since=0;if(car.Trouble!=Trouble.None)car.Trouble=Trouble.Standing;
+                foreach(var _ in Enters(p,car))yield return 0;car.Out=null;Aboard(p);p.Hired=false;car.Patience=1.5;car.Since=0;if(car.Trouble!=Trouble.None)car.Trouble=Trouble.Standing;
             }
             if(b.Reply==Reply.Ward&&!car.Loose)
             {

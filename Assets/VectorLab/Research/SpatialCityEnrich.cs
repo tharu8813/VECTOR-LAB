@@ -17,9 +17,31 @@ namespace VectorLab.Research
         // Posters on bare walls: the middle of each and the way it looks.
         public static IReadOnlyList<(Vector3 At,Vector3 Way)> Bills{get{Lay();return bills;}}
         private static readonly List<(Vector3 At,Vector3 Way)> bills=new List<(Vector3,Vector3)>();
+        private static Dictionary<(int,int),List<Building>> enrichHouseGrid;
+        private static Dictionary<(int,int),List<Tree>> enrichTreeGrid;
+        private static Dictionary<(int,int),List<StaticBoxContact>> enrichPoleGrid;
         private static void Enrich()
         {
             yard.Clear();doorways.Clear();bills.Clear();if(!SpatialCity.Seoul)return;var kept=dice;
+            const float cell=64;
+            enrichHouseGrid=new Dictionary<(int,int),List<Building>>();
+            foreach(var h in houses)if(h.Solid)
+            {
+                int x0=(int)Math.Floor((h.X0-1.2f)/cell),x1=(int)Math.Floor((h.X1+1.2f)/cell),z0=(int)Math.Floor((h.Z0-1.2f)/cell),z1=(int)Math.Floor((h.Z1+1.2f)/cell);
+                for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){if(!enrichHouseGrid.TryGetValue((x,z),out var l))enrichHouseGrid.Add((x,z),l=new List<Building>());l.Add(h);}
+            }
+            enrichTreeGrid=new Dictionary<(int,int),List<Tree>>();
+            foreach(var t in trees)
+            {
+                int x0=(int)Math.Floor((t.Foot.x-1f)/cell),x1=(int)Math.Floor((t.Foot.x+1f)/cell),z0=(int)Math.Floor((t.Foot.z-1f)/cell),z1=(int)Math.Floor((t.Foot.z+1f)/cell);
+                for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){if(!enrichTreeGrid.TryGetValue((x,z),out var l))enrichTreeGrid.Add((x,z),l=new List<Tree>());l.Add(t);}
+            }
+            enrichPoleGrid=new Dictionary<(int,int),List<StaticBoxContact>>();
+            foreach(var p in poles)
+            {
+                int x0=(int)Math.Floor((p.Min.x-.5f)/cell),x1=(int)Math.Floor((p.Max.x+.5f)/cell),z0=(int)Math.Floor((p.Min.z-.5f)/cell),z1=(int)Math.Floor((p.Max.z+.5f)/cell);
+                for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){if(!enrichPoleGrid.TryGetValue((x,z),out var l))enrichPoleGrid.Add((x,z),l=new List<StaticBoxContact>());l.Add(p);}
+            }
             try
             {
                 foreach(var b in SpatialCity.Blocks)
@@ -35,15 +57,20 @@ namespace VectorLab.Research
                     if(h.Shape!=Shape.Cottage)Gables(h);if(h.Shape==Shape.Town)WideRoof(h);
                 }
             }
-            finally{dice=kept;}
+            finally{dice=kept;enrichHouseGrid=null;enrichTreeGrid=null;enrichPoleGrid=null;}
         }
         // Nothing stands here yet, and nobody has to come through.
         private static bool Open(SpatialCity.Block b,float x0,float x1,float z0,float z1)
         {
             if(x0<b.X0+b.Walk+.6||x1>b.X1-b.Walk-.6||z0<b.Z0+b.Walk+.6||z1>b.Z1-b.Walk-.6)return false;
-            foreach(var h in houses)if(h.Solid&&x1>h.X0-1.2f&&x0<h.X1+1.2f&&z1>h.Z0-1.2f&&z0<h.Z1+1.2f)return false;
-            foreach(var t in trees)if(t.Foot.x>x0-1&&t.Foot.x<x1+1&&t.Foot.z>z0-1&&t.Foot.z<z1+1)return false;
-            foreach(var p in poles)if(p.Max.x>x0-.5&&p.Min.x<x1+.5&&p.Max.z>z0-.5&&p.Min.z<z1+.5)return false;
+            const float cell=64;
+            int cx0=(int)Math.Floor(x0/cell),cx1=(int)Math.Floor(x1/cell),cz0=(int)Math.Floor(z0/cell),cz1=(int)Math.Floor(z1/cell);
+            for(int cx=cx0;cx<=cx1;cx++)for(int cz=cz0;cz<=cz1;cz++)
+            {
+                if(enrichHouseGrid.TryGetValue((cx,cz),out var hl))foreach(var h in hl)if(x1>h.X0-1.2f&&x0<h.X1+1.2f&&z1>h.Z0-1.2f&&z0<h.Z1+1.2f)return false;
+                if(enrichTreeGrid.TryGetValue((cx,cz),out var tl))foreach(var t in tl)if(t.Foot.x>x0-1&&t.Foot.x<x1+1&&t.Foot.z>z0-1&&t.Foot.z<z1+1)return false;
+                if(enrichPoleGrid.TryGetValue((cx,cz),out var pl))foreach(var p in pl)if(p.Max.x>x0-.5&&p.Min.x<x1+.5&&p.Max.z>z0-.5&&p.Min.z<z1+.5)return false;
+            }
             foreach(var s in SpatialCityParking.Sites)if(x1>s.X0-1&&x0<s.X1+1&&Math.Abs((z0+z1)*.5-s.Middle)<s.Half+1+(z1-z0)*.5)return false;
             foreach(var s in seats)if(s.Item1>x0-1.2f&&s.Item1<x1+1.2f&&s.Item2>z0-1.2f&&s.Item2<z1+1.2f)return false;
             foreach(var p in pools)if(p.Item1+p.Item3>x0-1&&p.Item1-p.Item3<x1+1&&p.Item2+p.Item3>z0-1&&p.Item2-p.Item3<z1+1)return false;
@@ -51,7 +78,12 @@ namespace VectorLab.Research
         }
         private static void Stood(string what,float x0,float x1,float z0,float z1,float high)
         {
-            yard.Add((what,x0,x1,z0,z1));poles.Add(new StaticBoxContact(new Vector3(x0,-.5f,z0),new Vector3(x1,Base+high,z1)));
+            yard.Add((what,x0,x1,z0,z1));var box=new StaticBoxContact(new Vector3(x0,-.5f,z0),new Vector3(x1,Base+high,z1));poles.Add(box);
+            if(enrichPoleGrid!=null)
+            {
+                const float cell=64;int cx0=(int)Math.Floor((box.Min.x-.5f)/cell),cx1=(int)Math.Floor((box.Max.x+.5f)/cell),cz0=(int)Math.Floor((box.Min.z-.5f)/cell),cz1=(int)Math.Floor((box.Max.z+.5f)/cell);
+                for(int cx=cx0;cx<=cx1;cx++)for(int cz=cz0;cz<=cz1;cz++){if(!enrichPoleGrid.TryGetValue((cx,cz),out var l))enrichPoleGrid.Add((cx,cz),l=new List<StaticBoxContact>());l.Add(box);}
+            }
         }
 
         // ---- the estates ----

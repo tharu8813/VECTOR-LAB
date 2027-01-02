@@ -17,7 +17,8 @@ namespace VectorLab.Research
         // Held up for longer than this the cross opens the large map instead, which it did before there was a telephone.
         private const float PhoneHoldsMap=.45f;
         private const KeyCode PhoneTakes=KeyCode.Q;
-        private bool PhoneMay=>foot!=null&&boardWay==0&&approach<=0&&!InShop&&!ShopUiOpen&&!mending&&!fuelVisit.Choosing&&(cabAboard||foot.State==FootPlayer.Doing.Upright)&&!footCamera.Scope.HasValue&&trayAt!=TrayAt.Hands&&!cartOut;
+        private bool PhoneMay=>foot!=null&&boardWay==0&&approach<=0&&!InShop&&!ShopUiOpen&&!BigOpenNow&&!mending&&!fuelVisit.Choosing&&(cabAboard||foot.State==FootPlayer.Doing.Upright)&&!footCamera.Scope.HasValue&&trayAt!=TrayAt.Hands&&!cartOut;
+        private bool PhoneKeyClashesWithShift=>!OnFoot&&powertrain!=null&&powertrain.ManualTransmission&&(keyCodes[(int)DriveKey.GearDown]==PhoneTakes||secondKeyCodes[(int)DriveKey.GearDown]==PhoneTakes);
         // Keys and buttons that belong to the telephone as long as it is out.
         private bool PhoneOwns(KeyCode key)=>PhoneOut&&(key==KeyCode.UpArrow||key==KeyCode.DownArrow||key==KeyCode.LeftArrow||key==KeyCode.RightArrow||key==KeyCode.Return||key==KeyCode.KeypadEnter||key==KeyCode.Backspace||key==KeyCode.Escape||key==KeyCode.E&&!CanBoardCab()||key==PhoneTakes);
         private bool PhoneOwnsPad(int button)=>PhoneOut&&button>=0&&button<=2;
@@ -31,7 +32,7 @@ namespace VectorLab.Research
         private bool UpdatePhone()
         {
             StepPhone(Mathf.Min(Time.unscaledDeltaTime,.1f));
-            if(!PhoneOut){if(!HandsOff&&!TouchTyping&&PhoneMay&&Input.GetKeyDown(PhoneTakes)){TakePhone();return true;}return false;}
+            if(!PhoneOut){if(!HandsOff&&!TouchTyping&&PhoneMay&&!PhoneKeyClashesWithShift&&Input.GetKeyDown(PhoneTakes)){TakePhone();return true;}return false;}
             if(!PhoneMay){PutPhone();return false;}
             if(!HandsOff)
             {
@@ -78,7 +79,8 @@ namespace VectorLab.Research
         private float phonePower=.93f;private bool phoneRang;
         private void StepPhone(float dt)
         {
-            if(!running)return;phone.Step(dt);if(foot!=null&&!RidingCar&&!BusAboard&&!Riding)phoneWalked+=foot.Speed*dt;phonePower=Mathf.Clamp(phonePower+(foot==null?dt/240:PhoneOut?-dt/2400:-dt/9000),.05f,1);
+            if(!running){if(phoneLoop!=null&&phoneLoop.isPlaying)phoneLoop.Stop();return;}
+            phone.Step(dt);if(foot!=null&&!RidingCar&&!BusAboard&&!Riding)phoneWalked+=foot.Speed*dt;phonePower=Mathf.Clamp(phonePower+(foot==null?dt/240:PhoneOut?-dt/2400:-dt/9000),.05f,1);
             if(phone.Watch.Rang){phone.Watch.Rang=false;phone.Notify(PhoneApp.Clock,Say("타이머","Timer"),Say("시간이 다 되었습니다","Time is up"));phoneRang=true;}
             StepCall();StepBank();PhoneNoises();
         }
@@ -162,6 +164,7 @@ namespace VectorLab.Research
         // ---- In the hand ----
 
         private GameObject phoneThing;private bool phoneHeldUp;
+        private readonly List<Material> phoneThingMaterials=new List<Material>();
         // Before the figure is drawn: the right hand comes up with it, unless it has something else to do.
         private void HoldPhone()
         {
@@ -174,7 +177,7 @@ namespace VectorLab.Research
             if(!phoneHeldUp||footView==null)return;if(phoneThing==null)
             {
                 phoneThing=new GameObject("Telephone");phoneThing.transform.SetParent(transform,false);
-                GameObject Part(string name,Vector3 at,Vector3 size,Color color,float glow){var g=GameObject.CreatePrimitive(PrimitiveType.Cube);g.name=name;var c=g.GetComponent<Collider>();if(c!=null)Destroy(c);g.transform.SetParent(phoneThing.transform,false);g.transform.localPosition=at;g.transform.localScale=size;var r=g.GetComponent<MeshRenderer>();r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;var m=new Material(PlaceMaterial("Telephone "+name,color,.75f,.3f));if(glow>0)RenderMaterials.SetGlow(m,color*glow);r.sharedMaterial=m;return g;}
+                GameObject Part(string name,Vector3 at,Vector3 size,Color color,float glow){var g=GameObject.CreatePrimitive(PrimitiveType.Cube);g.name=name;var c=g.GetComponent<Collider>();if(c!=null)Destroy(c);g.transform.SetParent(phoneThing.transform,false);g.transform.localPosition=at;g.transform.localScale=size;var r=g.GetComponent<MeshRenderer>();r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;var m=new Material(PlaceMaterial("Telephone "+name,color,.75f,.3f));if(glow>0)RenderMaterials.SetGlow(m,color*glow);r.sharedMaterial=m;phoneThingMaterials.Add(m);return g;}
                 Part("body",Vector3.zero,new Vector3(.074f,.152f,.009f),new Color(.10f,.11f,.13f),0);Part("screen",new Vector3(0,0,-.0047f),new Vector3(.068f,.146f,.001f),new Color(.35f,.50f,.72f),1.1f);Part("lenses",new Vector3(-.018f,.052f,.0055f),new Vector3(.030f,.032f,.003f),new Color(.03f,.03f,.035f),0);
             }
             if(!phoneThing.activeSelf)phoneThing.SetActive(true);var by=Riding||BusAboard?carrier:transform;if(phoneThing.transform.parent!=by)phoneThing.transform.SetParent(by,false);
@@ -182,8 +185,9 @@ namespace VectorLab.Research
         }
         private void ReleasePhone()
         {
+            if(phoneLoop!=null&&phoneLoop.isPlaying)phoneLoop.Stop();
             if(phoneShoots)EndShoot();phone.PutAway();phoneKeys.Clear();foreach(var c in phoneClips.Values)if(c!=null)Destroy(c);phoneClips.Clear();
-            foreach(var t in new UnityEngine.Object[]{phonePicture,phoneApp,phoneMap,phoneSquare,phoneSheen,phoneThing})if(t!=null)Destroy(t);phonePicture=phoneApp=phoneMap=null;phoneSquare=phoneSheen=null;for(int i=0;i<phoneWalls.Length;i++){if(phoneWalls[i]!=null)Destroy(phoneWalls[i]);phoneWalls[i]=null;}phoneThing=null;phoneStyles.Clear();ReleasePhotos();
+            foreach(var t in new UnityEngine.Object[]{phonePicture,phoneApp,phoneMap,phoneSquare,phoneSheen,phoneThing,phoneFigures})if(t!=null)Destroy(t);phonePicture=phoneApp=phoneMap=null;phoneSquare=phoneSheen=null;phoneFigures=null;for(int i=0;i<phoneWalls.Length;i++){if(phoneWalls[i]!=null)Destroy(phoneWalls[i]);phoneWalls[i]=null;}phoneThing=null;foreach(var m in phoneThingMaterials)if(m!=null)Destroy(m);phoneThingMaterials.Clear();phoneStyles.Clear();ReleasePhotos();
         }
     }
 }

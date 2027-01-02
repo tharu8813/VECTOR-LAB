@@ -39,8 +39,8 @@ namespace VectorLab.Research
             bool veiled=!near||towerCar==null;if(towerVeil.activeSelf!=veiled)towerVeil.SetActive(veiled);
             if(tower==null)
             {
-                if(!near)return;if(towerWork==null){towerWork=Task.Run(MakeTower);return;}if(!towerWork.IsCompleted)return;if(towerWork.IsFaulted){if(tower==null){Debug.LogException(towerWork.Exception);tower=new GameObject("Tower");tower.transform.SetParent(root.transform,false);}return;}
-                HangTower(towerWork.Result);
+                if(!near)return;if(towerWork==null){towerWork=Task.Run(MakeTower);return;}if(!towerWork.IsCompleted)return;var work=towerWork;towerWork=null;if(work.IsFaulted){if(tower==null){Debug.LogException(work.Exception);tower=new GameObject("Tower");tower.transform.SetParent(root.transform,false);}return;}
+                HangTower(work.Result);
             }
             if(tower.activeSelf!=near)tower.SetActive(near);if(!near||towerCar==null)return;if(towerLook!=null)towerLook.SetFloat("_Glow",shopGlow);
             var lift=SpatialCityTower.Lift;const float g=SpatialCityTower.Gap,low=SpatialCityTower.Low;towerCar.localPosition=SpatialCityTower.At(0,0,low+(float)lift.Rise);float k=(float)lift.Door;k=k*k*(3-2*k);
@@ -59,7 +59,7 @@ namespace VectorLab.Research
         private void HangTower(SpatialDrivingRoadPreset.SurfaceMesh[] made)
         {
             tower=new GameObject("Tower");tower.transform.SetParent(root.transform,false);var into=Quaternion.LookRotation(SpatialCityTower.Into);const float w=SpatialCityTower.Wide;
-            Mesh Shape(int i){var d=made[i];if(d.Vertices.Length==0)return null;var m=new Mesh{name="Tower"};if(d.Vertices.Length>65000)m.indexFormat=IndexFormat.UInt32;m.vertices=d.Vertices;m.normals=d.Normals;m.SetUVs(0,d.Uv);m.SetTriangles(d.High,0);m.RecalculateBounds();meshes.Add(m);return m;}
+            Mesh Shape(int i){var d=made[i];if(d.Vertices.Length==0)return null;var m=new Mesh{name="Tower"};if(d.Vertices.Length>65000)m.indexFormat=IndexFormat.UInt32;m.vertices=d.Vertices;m.normals=d.Normals;m.SetUVs(0,d.Uv);m.SetTriangles(d.High,0);m.RecalculateBounds();m.UploadMeshData(true);meshes.Add(m);return m;}
             Transform Part(string name,Transform parent,Mesh mesh,Material look){var r=Item(name,parent,mesh,new[]{look});r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;return r.transform;}
             for(int i=0;i<5;i++){var mesh=Shape(i);var look=i==2||i==3?signLook:roomLook;if(mesh==null||look==null)continue;var t=Part("Tower room",tower.transform,mesh,look);t.localPosition=SpatialCityTower.At(-w,-w,i==4?0:i%2==0?SpatialCityTower.Low:SpatialCityTower.High);t.localRotation=into;}
             var words=Resources.Load<Texture2D>("Surfaces/TowerSign");if(words!=null&&towerLook==null){towerLook=new Material(roomLook.shader){name="Tower boards"};towerLook.SetTexture("_MainTex",words);towerLook.SetFloat("_Glow",shopGlow);materials.Add(towerLook);}

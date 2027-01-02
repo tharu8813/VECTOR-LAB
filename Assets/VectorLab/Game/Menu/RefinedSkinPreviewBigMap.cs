@@ -208,6 +208,7 @@ namespace VectorLab.Research
                 if(pressed==3||Input.GetKeyDown(KeyCode.Delete)||Input.GetKeyDown(KeyCode.Backspace))StopBig();
                 if(pressed==8||Input.GetKeyDown(KeyCode.T))TurnBig();
                 if(OnFoot&&(pressed==4||pressed==5||Input.GetKeyDown(KeyCode.R))){SwitchGuide();FootNoise(FootSound.Kind.Soft,.12f);}
+                if(!bigBelow){var stop=PlayerBusStop();if(stop!=null&&stop.Lines.Count>1){SyncBusStopSelection(stop);int step=(Input.GetKeyDown(KeyCode.Tab)&&!(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift))||Input.GetKeyDown(KeyCode.RightBracket)?1:0)-(Input.GetKeyDown(KeyCode.Tab)&&(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift))||Input.GetKeyDown(KeyCode.LeftBracket)?1:0);if(step!=0){busStopPick=(busStopPick+step+stop.Lines.Count)%stop.Lines.Count;FootNoise(FootSound.Kind.Click,.10f);}for(int k=0;k<stop.Lines.Count&&k<9;k++)if(Input.GetKeyDown(KeyCode.Alpha1+k)){busStopPick=k;FootNoise(FootSound.Kind.Click,.10f);}}}
                 if(pressed==9||Input.GetKeyDown(KeyCode.Home)){var me=MapPlace;bigCentre=new Vector2((float)me.X,(float)me.Z);bigRing=BigSize*.5f;}
                 if(pressed==1||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Navigation)){menu.Cancel();return;}
             }
@@ -249,7 +250,12 @@ namespace VectorLab.Research
 
         private void DrawTownPage(float w,float h)
         {
-            if(!bigReady)BigOpen();var all=Scaled(0,0,w,h);if(OnFoot&&GuideKindMouse(BelowWide(162)))return;if(!bigList||!BigListMouse(h))BigMouse(all);if(!Painting)return;
+            if(!bigReady)BigOpen();var all=Scaled(0,0,w,h);
+            bool mouseUp=Event.current.rawType==EventType.MouseUp;
+            if(OnFoot&&GuideKindMouse(BelowWide(162))){if(mouseUp)bigHeld=false;return;}
+            if(!bigList&&!bigBelow&&BusStopBigMouse(h)){if(mouseUp)bigHeld=false;return;}
+            if(bigList&&BigListMouse(h)){if(mouseUp)bigHeld=false;}else BigMouse(all);
+            if(!Painting)return;
             // On its way from the small map: only the picture, then what lies over it.
             float keep=uiAlpha;if(mapMove<1&&CityMap){DrawMapMove(h);uiAlpha=keep*Mathf.Clamp01((mapMove-.72f)/.28f);if(uiAlpha<=.01f){uiAlpha=keep;return;}}
             try{
@@ -275,15 +281,56 @@ namespace VectorLab.Research
             // Names and keys over the map.
             UiBox(24,20,130,46,UiPanel,12);UiLabel(Scaled(40,20,270,46),menu.Text("Town"),menuCard,UiText);BelowTag(162,32,54,bigDeep);
             if(OnFoot)DrawGuideKind(BelowWide(162));
-            if(Guiding){if(bigGoalFor.X!=guide.Goal.X||bigGoalFor.Z!=guide.Goal.Z||bigGoalName==null){bigGoalFor=guide.Goal;bigGoalName=GoalName;}UiBox(w-324,20,300,58,new Color(.10f,.30f,.62f,.95f),12);DrawTurn(guide.Next,w-314,30,38,UiText);var name_=menuCard.CalcSize(new GUIContent(bigGoalName)).x<=232*menuScale?menuCard:menuLabel;UiLabel(Scaled(w-262,24,236,28),Fit(bigGoalName,name_,234),name_,UiText);UiLabel(Scaled(w-262,50,230,22),Far(guide.Left)+"  ·  "+Minutes(guide.Seconds),unitLeft,UiText);if(OnFoot)DrawLegs(w-324,84,300);}
-            if(bigList)DrawBigList(h);BigKeys(w,h);
+            if(Guiding){if(bigGoalFor.X!=guide.Goal.X||bigGoalFor.Z!=guide.Goal.Z||bigGoalName==null){bigGoalFor=guide.Goal;bigGoalName=GoalName;}UiBox(w-324,20,300,58,new Color(.10f,.30f,.62f,.95f),12);DrawTurn(guide.Next,w-314,30,38,UiText);var name_=menuCard.CalcSize(UiContent(bigGoalName)).x<=232*menuScale?menuCard:menuLabel;UiLabel(Scaled(w-262,24,236,28),Fit(bigGoalName,name_,234),name_,UiText);UiLabel(Scaled(w-262,50,230,22),Far(guide.Left)+"  ·  "+Minutes(guide.Seconds),unitLeft,UiText);if(OnFoot)DrawLegs(w-324,84,300);}
+            if(bigList)DrawBigList(h);else if(!bigBelow)DrawBigBusStopMenu(h);BigKeys(w,h);
             }finally{uiAlpha=keep;}
+        }
+        private const float BigBusWide=292,BigBusHead=36,BigBusRow=36,BigBusPad=8;
+        private Rect BigBusStopRect(float h,int lines){float tall=BigBusHead+lines*BigBusRow+BigBusPad;return new Rect(24,h-76-tall,BigBusWide,tall);}
+        private bool BusStopBigMouse(float h)
+        {
+            var e=Event.current;if(menuCheck||!CityMap)return false;
+            var stop=PlayerBusStop();if(stop==null||stop.Lines.Count==0)return false;
+            SyncBusStopSelection(stop);int n=stop.Lines.Count;
+            var box=BigBusStopRect(h,n);
+            if(!Scaled(box.x,box.y,box.width,box.height).Contains(e.mousePosition))return false;
+            if(e.type==EventType.ScrollWheel&&n>1){busStopPick=(busStopPick+(e.delta.y>0?1:-1)+n)%n;FootNoise(FootSound.Kind.Click,.10f);e.Use();return true;}
+            if(e.type==EventType.MouseDown&&e.button==0)
+            {
+                int i=Mathf.FloorToInt((e.mousePosition.y/menuScale-(box.y+BigBusHead))/BigBusRow);
+                if(i>=0&&i<n){busStopPick=i;FootNoise(FootSound.Kind.Click,.10f);}
+                menuPadUsed=false;e.Use();return true;
+            }
+            return e.type==EventType.MouseDrag||e.type==EventType.MouseUp;
+        }
+        private void DrawBigBusStopMenu(float h)
+        {
+            if(!CityMap)return;
+            var stop=PlayerBusStop();if(stop==null||stop.Lines.Count==0)return;
+            SyncBusStopSelection(stop);int n=stop.Lines.Count,pick=Mathf.Clamp(busStopPick,0,n-1);
+            var box=BigBusStopRect(h,n);float x=box.x,y=box.y,wide=box.width,tall=box.height;
+            UiBox(x,y,wide,tall,UiPanel,12);UiOutline(x,y,wide,tall,MapRim,12,1.2f);
+            UiLabel(Scaled(x+14,y+6,wide-104,24),Fit(BusStopName(stop),menuCard,wide-108),menuCard,UiText);
+            if(n>1)UiLabel(Scaled(x+wide-98,y+7,86,22),Say("클릭 · Tab","Click · Tab"),menuRight,UiMuted);
+            for(int i=0;i<n;i++)
+            {
+                int id=stop.Lines[i];if(id<0||id>=BusStops.Lines.Length)continue;
+                var l=BusStops.Lines[id];int stopIdx=l.Index(stop);
+                double due=cityLife.Due(l,stopIdx,out _);
+                string eta=due<0?Say("정차 중","Here"):due>1e8?"-":due<50?Say("곧 도착","Soon"):Math.Ceiling(due/60)+Say("분"," min");
+                var nextStop=l.Stops[(stopIdx+1)%l.Stops.Count];
+                float ry=y+BigBusHead+i*BigBusRow;bool on=i==pick;var col=BusColour(l.Id);
+                if(on){UiBox(x+6,ry+1,wide-12,BigBusRow-2,new Color(1,1,1,.14f),8);UiBox(x+6,ry+5,3.5f,BigBusRow-10,col,2);}
+                UiBox(x+16,ry+7,44,22,col,5);UiLabel(Scaled(x+16,ry+6,44,23),l.Number,unitStyle,Color.white);
+                UiLabel(Scaled(x+68,ry+7,wide-140,22),Fit("→ "+BusStopName(nextStop),unitLeft,wide-142),unitLeft,on?UiText:UiMuted);
+                UiLabel(Scaled(x+wide-72,ry+7,58,22),eta,menuRight,due<50?UiMark:(on?UiText:UiMuted));
+            }
         }
         // What the ring holds, or the road it would lead to.
         private void BigCard(float w,float h)
         {
             bool goal=bigOn==null&&OverGoal;if(bigOn==null&&!goal)return;string name=goal?Say("목적지","Destination"):SpotName(bigOn);string far=goal?Say("한 번 더 누르면 안내를 끕니다","Press again to stop"):(bigOn.Id=="Tower"||bigOn.Id=="Terminal"||bigOn.Id=="CityHall"||bigOn.Id=="Square"||bigOn.Id=="Palace"||bigOn.Id=="Machine"?"":PlayerText("Town."+bigOn.Id)+"  ·  ")+Far((bigOn.Goal-MapPlace).Length);
-            float wide=Mathf.Max(170,menuCard.CalcSize(new GUIContent(name)).x/menuScale+40),x=bigRing.x+RingWide*.5f+14,y=bigRing.y-29;if(goal)wide=Mathf.Max(wide,270);if(x+wide>w-20)x=bigRing.x-RingWide*.5f-14-wide;
+            float wide=Mathf.Max(170,menuCard.CalcSize(UiContent(name)).x/menuScale+40),x=bigRing.x+RingWide*.5f+14,y=bigRing.y-29;if(goal)wide=Mathf.Max(wide,270);if(x+wide>w-20)x=bigRing.x-RingWide*.5f-14-wide;
             UiBox(x,y,wide,58,UiPanel,12);UiBox(x,y+10,3,38,goal?UiSerious:SpotColour(bigOn.Id),1.5f);UiLabel(Scaled(x+16,y+5,wide-24,28),name,menuCard,UiText);UiLabel(Scaled(x+16,y+31,wide-24,20),far,unitLeft,UiMuted);
         }
         private void BigKeys(float w,float h)

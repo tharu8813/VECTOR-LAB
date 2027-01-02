@@ -121,12 +121,14 @@ namespace VectorLab.Research
 
         // ---- The stops ----
 
-        private void StageBusStops()
+        private IEnumerator<float> StageBusStopsStaged(bool staged,System.Diagnostics.Stopwatch swSlice)
         {
-            if(BusStops.All.Length==0)return;var steel=Make("Bus stop steel",new Color(.24f,.26f,.29f),.75f,.55f);var wood=Make("Bus stop bench",new Color(.42f,.27f,.15f),0,.35f);var roof=Make("Bus stop roof",new Color(.13f,.15f,.18f),.2f,.6f);var pane=clearGlass??glass;var white=Make("Bus stop paper",new Color(.90f,.91f,.90f),0,.4f);var lamp=Lit("Bus stop lamp",new Color(1.3f,1.35f,1.4f));
+            if(BusStops.All.Length==0)yield break;var steel=Make("Bus stop steel",new Color(.24f,.26f,.29f),.75f,.55f);var wood=Make("Bus stop bench",new Color(.42f,.27f,.15f),0,.35f);var roof=Make("Bus stop roof",new Color(.13f,.15f,.18f),.2f,.6f);var pane=clearGlass??glass;var white=Make("Bus stop paper",new Color(.90f,.91f,.90f),0,.4f);var lamp=Lit("Bus stop lamp",new Color(1.3f,1.35f,1.4f));
             var inks=new Material[BusInks.Length];for(int i=0;i<inks.Length;i++)inks[i]=Make("Bus line "+i,BusInks[i],0,.5f);
-            const float L=BusStops.Left,R=BusStops.Right;foreach(var s in BusStops.All)
+            const float L=BusStops.Left,R=BusStops.Right;
+            for(int si=0;si<BusStops.All.Length;si++)
             {
+                var s=BusStops.All[si];
                 var metal_=new MapBuilder();var bench=new MapBuilder();var top=new MapBuilder();var panes=new MapBuilder();var paper=new MapBuilder();var light=new MapBuilder();var numbers=new MapBuilder[s.Lines.Count];float back=(float)s.Back;
                 // x along the kerb the way the bus drives, z in from the kerb. Seen from the road the bus comes from the left: in the numbers of the item x runs the other way.
                 static void Slab(MapBuilder to,float x0,float x1,float y0,float y1,float z0,float z1,bool all=false)=>to.Box(-x1,-x0,y0,y1,z0,z1,all);
@@ -145,6 +147,7 @@ namespace VectorLab.Research
                 var item=new GameObject("Bus stop");item.transform.SetParent(root.transform,false);
                 item.transform.localPosition=new Vector3((float)s.Kerb.X,(float)s.Ground,(float)s.Kerb.Z);item.transform.localRotation=Quaternion.LookRotation(new Vector3((float)s.In.X,0,(float)s.In.Z));
                 foreach(var (b,m) in list){var r=Item("Bus stop part",item.transform,Build(b.ToMesh()),new[]{m});Limit(r,item.transform.localPosition,m==pane?120:260,m==pane||m==lamp?0:70);if(m==pane||m==lamp)r.shadowCastingMode=ShadowCastingMode.Off;}
+                if(staged&&swSlice.ElapsedMilliseconds>=12)yield return (si+1f)/BusStops.All.Length;
             }
         }
     }

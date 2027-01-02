@@ -180,13 +180,13 @@ namespace VectorLab.Research
                     Canteen(Math.Min(r1+4,w-19),Math.Min(r1+4,w-19)+16,front-3,front+11);Pitch(5,gate-8,6,front-8,false);Stage(22,front-4.2f);Play(gate+20,Math.Min(18,front*.5f));if(w>100)for(int k=0;k<5;k++)Tree_(w-6-k*5,9,dice.Range(5,7));break;
                 case SpatialCityVenues.Sort.Middle when c.Has(SpatialCitySchools.Extra.Annex):
                     House_(74,92,front-52,front-14,4,Style.Brick);
-                    // Over a bridge one comes dry from one house to the other.
-                    Box_(75.5f,79,front-14.05f,front+.45f,3.5f,6.7f,Part.Panel);Box_(75.3f,79.2f,front-14.05f,front+.45f,3.3f,3.5f,Part.Trim);Box_(75.3f,79.2f,front-14.05f,front+.45f,6.7f,6.95f,Part.Trim);foreach(float v in new[]{front-10,front-4})Box_(76.8f,77.6f,v-.3f,v+.3f,0,3.3f,Part.Trim,true);
+                    // Over a glazed skybridge one comes dry from one house to the other.
+                    Box_(75.5f,79,front-14.05f,front+.45f,3.5f,4.5f,Part.Panel);Box_(75.55f,78.95f,front-14.05f,front+.45f,4.5f,6.2f,Part.LitGlass);Box_(75.5f,79,front-14.05f,front+.45f,6.2f,6.7f,Part.Panel);Box_(75.3f,79.2f,front-14.05f,front+.45f,3.3f,3.5f,Part.Trim);Box_(75.3f,79.2f,front-14.05f,front+.45f,6.7f,6.95f,Part.Trim);foreach(float v in new[]{front-10,front-4})Box_(76.8f,77.6f,v-.3f,v+.3f,0,3.3f,Part.Trim,true);
                     Canteen(5,21,front-30,front-14);Pitch(44,w-5,7,front-58,true);Stage(60,front-52);Court_(6,22,12,40);break;
                 case SpatialCityVenues.Sort.Middle:
                     House_(l0,l0+13,front-19,front+.38f,5,Style.Brick);Barrel(56,74,front-31,front-7,7.5f,3.2f,Part.Wall,Part.RoofTile);Pitch(5,gate-8,7,front-23,false);Court_(56,72,6,22);break;
                 case SpatialCityVenues.Sort.High:
-                    House_(28,90,front+29,front+42,5,Style.Office);Box_(gate-2,gate+2,front+14.02f,front+28.95f,3.5f,6.6f,Part.Panel);Box_(gate-2.2f,gate+2.2f,front+14.02f,front+28.95f,3.3f,3.5f,Part.Trim);Box_(gate-2.2f,gate+2.2f,front+14.02f,front+28.95f,6.6f,6.85f,Part.Trim);
+                    House_(28,90,front+29,front+42,5,Style.Office);Box_(gate-2,gate+2,front+14.02f,front+28.95f,3.5f,4.5f,Part.Panel);Box_(gate-1.95f,gate+1.95f,front+14.02f,front+28.95f,4.5f,6.1f,Part.LitGlass);Box_(gate-2,gate+2,front+14.02f,front+28.95f,6.1f,6.6f,Part.Panel);Box_(gate-2.2f,gate+2.2f,front+14.02f,front+28.95f,3.3f,3.5f,Part.Trim);Box_(gate-2.2f,gate+2.2f,front+14.02f,front+28.95f,6.6f,6.85f,Part.Trim);
                     Barrel(5,31,front-42,front-6,9,4,Part.Wall,Part.RoofGreen);Canteen(75,95,front-26,front-8);Pitch(5,gate-8,7,front-48,true);Stage(29,front-44.5f);Court_(70,86,8,36);Court_(70,86,42,70);break;
                 default:
                     // Library, lecture halls, the students' house and the great hall round a lawn.
@@ -202,7 +202,9 @@ namespace VectorLab.Research
             }
             for(float v=12;v<d-6;v+=8){Tree_(2.2f,v,dice.Range(5,7.5f));if(old||v<front-6)Tree_(w-2.2f,v,dice.Range(5,7.5f));}
             // A school has some green behind it as well.
-            for(float u=6;u<w-5&&d-front-deep>4;u+=7)Tree_(u,d-1.9f,dice.Range(5,7));SchoolYard(c,l0,r1,floors*FloorHeight);
+            for(float u=6;u<w-5&&d-front-deep>4;u+=7)Tree_(u,d-1.9f,dice.Range(5,7));
+            float roofTop=c.Sort==SpatialCityVenues.Sort.University?24.3f:floors*FloorHeight;
+            SchoolYard(c,l0,r1,roofTop);
         }
         // A narrow line on the ground from one point to another.
         private static void Stripe(Vector3 a,Vector3 b,float half,Part part){var s=Vector3.Cross(Vector3.up,(b-a).normalized)*half;slopes.Add((a-s,b-s,b+s,a+s,Vector3.up,part));}

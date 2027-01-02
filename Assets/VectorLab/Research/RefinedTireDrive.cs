@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 
 namespace VectorLab.Research
@@ -17,7 +17,7 @@ namespace VectorLab.Research
             {
                 if(!Finite(DriveTorque)||Math.Abs(DriveTorque)>RefinedWheelRotation.MaximumTorque||
                     !Finite(BrakeTorque)||BrakeTorque<0||BrakeTorque>RefinedWheelRotation.MaximumTorque||
-                    !Finite(Surface)||Surface<0||Surface>2||!Finite(SteerDegrees)||Math.Abs(SteerDegrees)>35)throw new ArgumentException("Invalid tire command");
+                    !Finite(Surface)||Surface<0||Surface>2||!Finite(SteerDegrees)||Math.Abs(SteerDegrees)>RefinedDrivingPowertrain.MaxSteeringDegrees)throw new ArgumentException("Invalid tire command");
             }
         }
         public readonly struct Result

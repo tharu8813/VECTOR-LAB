@@ -120,7 +120,9 @@ namespace VectorLab.Research
             foreach(int i in new[]{0,1})
             {
                 float x=3.6f+i*4.7f,up=i==0?1.75f:0;Put(x,6,0);foreach(float s in new[]{-1.55f,1.4f})Box(s,s+.15f,0,3.3f,-.2f,.2f,Ink(17),Ink(Orange));if(i==0){Solid(-.9f,.9f,1.2f,2,-2,2);}else Solid(-.92f,.92f,0,1.4f,-2.2f,2.2f);
-                ghost=true;foreach(float w in new[]{-1f,1f})Box(-1.4f,1.4f,up+.1f,up+.2f,w-.06f,w+.06f,Ink(Graphite));int paint=i==0?Navy:White;Box(-.88f,.88f,up+.32f,up+.86f,-2.15f,2.15f,Ink(paint),1,true);Box(-.74f,.74f,up+.86f,up+1.36f,-1.5f,.85f,Ink(Black),1);Box(-.76f,.76f,up+1.36f,up+1.40f,-1.35f,.6f,Ink(paint));
+                ghost=true;foreach(float w in new[]{-1f,1f})Box(-1.4f,1.4f,up+.1f,up+.2f,w-.06f,w+.06f,Ink(Graphite));
+                // Longitudinal steel lift arms connecting the hydraulic posts (z = 6) to the cross-beams (w = +-1).
+                foreach(float s in new[]{-1.42f,1.30f})Box(s,s+.12f,up+.08f,up+.20f,-1.06f,1.06f,Ink(Graphite));int paint=i==0?Navy:White;Box(-.88f,.88f,up+.32f,up+.86f,-2.15f,2.15f,Ink(paint),1,true);Box(-.74f,.74f,up+.86f,up+1.36f,-1.5f,.85f,Ink(Black),1);Box(-.76f,.76f,up+1.36f,up+1.40f,-1.35f,.6f,Ink(paint));
                 foreach(float s in new[]{-.62f,.62f})Front(s-.17f,s+.17f,up+.6f,up+.72f,2.153f,Ink(Warm),1,1.1f);foreach(float w in new[]{-1.35f,1.35f})foreach(int d in new[]{2,3}){Put(x+(d==2?.86f:-.86f),6-w,d);Disc(0,up+.33f,.03f,.33f,Ink(Black));Disc(0,up+.33f,.034f,.19f,Ink(Silver));}ghost=false;
             }
             Back(.3f,W*.62f);Front(0,length,.9f,2.5f,.02f,Cell(15).Cut(0,0,1,1));for(int i=0;i<18;i++){float a=.3f+i*.45f;Box(a,a+.05f,1.5f+R(0,.5f),2.2f,.02f,.05f,Ink(i%3==0?Red:Steel));}Box(0,length,.82f,.88f,0,.62f,Ink(Steel));Box(0,length,0,.82f,.05f,.58f,Ink(Red),Ink(Graphite));for(int i=1;i<9;i++)Front(i*length/9-.01f,i*length/9+.01f,.1f,.8f,.585f,Ink(Black));
@@ -188,8 +190,14 @@ namespace VectorLab.Research
                 Back(x0+.5f,x1-.4f);Blackboard(.8f,length-.8f,0,false);if(r!=1)Person(x0+1.2f,D-1.2f,ToStreet,TownPeople.Kind.Idle,true);
                 for(int i=0;i<3;i++)for(int k=0;k<3;k++){float x=x0+1.6f+i*(w-3.0f)/2,z=D-3.1f-k*1.5f;Put(x,z,0);Box(-.33f,.33f,.68f,.72f,-.23f,.23f,Cell(11),1,true);foreach(int s in new[]{-1,1})Box(s*.3f-.015f,s*.3f+.015f,0,.68f,-.2f,.2f,Ink(Steel));Put(x,z-.55f,2);Chair(0,0,-1,LightWood,Steel);if((i+k+r)%3==0)Person(x,z-.55f,ToBack,TownPeople.Kind.Sit);}
             }
-            // Fix lockers along the passage.
-            Put(W*.5f,.03f,1);
+            // Student locker bank along the front corridor wall.
+            Put(f+.8f,.03f,1);
+            float lockLen=Math.Max(2.4f,W-f-2.0f);
+            for(float a=0;a+.55f<lockLen;a+=.62f)
+            {
+                Box(a,a+.58f,0,1.68f,0,.38f,Ink(LightWood),Ink(Steel));
+                for(int r=0;r<3;r++)Box(a+.04f,a+.54f,.06f+r*.53f,.54f+r*.53f,.37f,.395f,Ink(r%2==0?Cream:White));
+            }
         }
         private void HallLecture()
         {

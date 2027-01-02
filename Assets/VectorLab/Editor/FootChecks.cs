@@ -36,6 +36,75 @@ namespace VectorLab
             Debug.Log("Camera stability PASS");
         }
         // Speeds, starting, stopping, turning, and what walls and posts do.
+        public static void Bridges()
+        {
+            var was=SpatialCity.Current;
+            try
+            {
+                SpatialCity.Use(SpatialCity.Plan.Seoul);
+                var field=SpatialCityScenery.CreateField();
+                double y=SpatialCityScenery.Base;
+                var w=new FootWorld((x,z)=>{double h=SpatialCityScenery.BridgeFloor(x,y,z);return double.IsNaN(h)?SpatialCityScenery.Base:h;},field);
+                int n=SpatialCityScenery.OverpassCount;
+                Require(n>0,"No bridges");
+                for(int i=0;i<n;i++)
+                {
+                    SpatialCityScenery.OverpassInfo(i,out double at,out double mid,out double half,out bool along);
+                    TrafficVector Point(double a,double b)=>along?new TrafficVector(at+a,mid+b):new TrafficVector(mid+b,at+a);
+                    Require(double.IsNaN(SpatialCityScenery.BridgeFloor(Point(0,0).X,0,Point(0,0).Z)),"Road below bridge");
+                    y=SpatialCityScenery.Base+5.2;
+                    for(double a=-half-1.5;a<=half+1.5;a+=.1)
+                        Require(w.Free(Point(a,.55))&&w.Free(Point(a,-.55)),"Blocked deck");
+                    foreach(int side in new[]{-1,1})
+                    {
+                        foreach(double off in new[]{-.55,.55})
+                        {
+                            y=SpatialCityScenery.Base;
+                            for(int step=0;step<=256;step++)
+                            {
+                                var p=Point(side*(half+1.48+off),12.84-step*.05);
+                                y=w.Ground(p.X,p.Z);
+                                if(!w.Free(p))foreach(var box in w.Solids(p,.27,y))Console.WriteLine($"box {box.Min.x},{box.Min.y},{box.Min.z}..{box.Max.x},{box.Max.y},{box.Max.z}");
+                                Require(!double.IsNaN(y)&&w.Free(p),$"Blocked stair {i} {side} {off} step {step} at {p.X},{p.Z} y={y}");
+                            }
+                            Require(y>5,"Reach deck");
+                            y=SpatialCityScenery.Base;
+                            var walker=new FootPlayer(Point(side*(half+1.48+off),13.4),0);
+                            var uphill=along?North*(-1):East*(-1);
+                            for(int tick=0;tick<1800;tick++)
+                            {
+                                w.Gather(walker.Position,NoCar);walker.Step(uphill,false,w);
+                                var here=walker.Position;
+                                var floor=w.Ground(here.X,here.Z);
+                                if(!double.IsNaN(floor))y=floor;
+                                if(y>5.3)break;
+                            }
+                            Require(y>5.3,$"Player climb {i} {side} {off} y={y}");
+                            for(int tick=0;tick<1250;tick++)
+                            {
+                                w.Gather(walker.Position,NoCar);walker.Step(uphill*(-1),false,w);
+                                y=w.Ground(walker.Position.X,walker.Position.Z);
+                            }
+                            Require(y<.3&&(along?walker.Position.Z:walker.Position.X)>mid+12.85,"Player descent");
+                        }
+                        foreach(double b in new[]{-4.85,-.85})
+                        {
+                            var p=Point(side*(half+1.5),b);y=b< -2?SpatialCityScenery.Base:SpatialCityScenery.Base+5.2;
+                            Require(SpatialCityScenery.FindBridgeLift(p.X,y,p.Z,out var lift),"Missing lift");
+                            var start=new Vector3((float)p.X,(float)y,(float)p.Z);
+                            var end=lift.Ride(start,SpatialCityScenery.BridgeLift.Duration,out _);
+                            Require(SpatialCityScenery.FindBridgeLift(end.x,end.y,end.z,out var back)&&back.Down!=lift.Down,"Bad lift exit");
+                            Require((back.Ride(end,SpatialCityScenery.BridgeLift.Duration,out _)-start).magnitude<.01,"Lift round trip");
+                            if(!w.Free(p))foreach(var box in w.Solids(p,.27,y))Console.WriteLine($"lift {p.X},{p.Z} box {box.Min.x},{box.Min.y},{box.Min.z}..{box.Max.x},{box.Max.y},{box.Max.z}");
+                            Require(w.Free(p),$"Blocked lift {i} side {side} level {b}");
+                        }
+                    }
+                }
+                Console.WriteLine($"Checked both sides of {n} bridges");
+            }
+            finally{SpatialCity.Use(was);}
+        }
+
         public static void Walk()
         {
             CameraStability();

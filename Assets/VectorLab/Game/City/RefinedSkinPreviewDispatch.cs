@@ -165,13 +165,13 @@ namespace VectorLab.Research
         // The player goes where the car goes.
         private void StepRidingCar()
         {
-            if(!RidingCar||rideCar_==null||foot==null)return;var p=rideCar_.Body.Position;foot.Before=foot.Position=p;foot.Velocity=default;foot.Speed=foot.SpeedBefore=0;foot.Heading=foot.HeadingBefore=rideCar_.Body.Heading;footY=SpatialCity.Height(p.X,rideCar_.Ground,p.Z,out _,out _);cityLife?.InBus(p);
+            if(!RidingCar||rideCar_==null||foot==null)return;var p=rideCar_.Body.Position;foot.Before=foot.Position=p;foot.Velocity=default;foot.Speed=foot.SpeedBefore=0;foot.Heading=foot.HeadingBefore=rideCar_.Body.Heading;footY=SpatialCity.TrafficHeight(p.X,rideCar_.Ground,p.Z,out _,out _);cityLife?.InBus(p);
         }
         // Behind the car, turned by the player as they like, and before whatever would be in the way.
         private bool PlaceRidingCarCamera()
         {
             if(!RidingCar||rideCar_==null||drivingCamera==null)return false;if(outsideNear<0)outsideNear=drivingCamera.nearClipPlane;float share=spatialPoseInterpolated?spatialRenderAlpha:1;CityLife.Pose(rideCar_,(cityLife.Tick-1+share)/CityLife.TicksPerStep,out var p,out double heading,out _);
-            float turned=(float)(Math.IEEERemainder(rideTurned-heading,2*Math.PI)*180/Math.PI);rideTurned=heading;footCamera.Turn(turned,0);var target=new Vector3((float)p.X,(float)SpatialCity.Height(p.X,rideCar_.Ground,p.Z,out _,out _)+1.45f,(float)p.Z);
+            float turned=(float)(Math.IEEERemainder(rideTurned-heading,2*Math.PI)*180/Math.PI);rideTurned=heading;footCamera.Turn(turned,0);var target=new Vector3((float)p.X,(float)SpatialCity.TrafficHeight(p.X,rideCar_.Ground,p.Z,out _,out _)+1.45f,(float)p.Z);
             var way=Quaternion.Euler(Mathf.Clamp(footCamera.Pitch+2,-4,60),footCamera.Yaw,0)*Vector3.back;const float far=7.2f;float free=footSight!=null?footSight(target,target+way*far):1;var eye=target+way*Mathf.Max(3.2f,far*Mathf.Clamp01(free)-.3f);
             drivingCamera.transform.position=transform.TransformPoint(eye);drivingCamera.transform.LookAt(transform.TransformPoint(target+Vector3.up*.25f),transform.up);drivingCamera.fieldOfView=54;cameraSnap=true;BlendView();return true;
         }

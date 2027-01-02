@@ -33,7 +33,10 @@ namespace VectorLab.Research
         private Transform carrier;
         private readonly Dictionary<int,Indoor> wagonRooms=new Dictionary<int,Indoor>();
         private bool Riding=>rideTrain>=0;
-        private bool Below=>foot!=null&&footY<-1.5;
+        // The open road descends below station-entry height as well. Keep
+        // vehicle contacts and the sloped camera ground active on that road.
+        private bool Below=>foot!=null&&footY<-1.5&&
+            (Riding||indoor?.Site?.Sunk==true||!SpatialCityScenery.InUnderpass(foot.Position.X,foot.Position.Z));
         private double MetroNow=>VenueNow-metroHeld;
         // The time that is drawn lies between two ticks of the drive.
         private double MetroShown=>MetroNow-(spatialPoseInterpolated?(1-spatialRenderAlpha)/120.0:0);
@@ -163,7 +166,7 @@ namespace VectorLab.Research
             if(ear!=null)Hear(ear,time,best);
         }
         private static Mesh Lit(MapBuilder b,string name)=>Lit(b.ToMesh(),name);
-        private static Mesh Lit(SpatialDrivingRoadPreset.SurfaceMesh m,string name){var mesh=new Mesh{name=name};if(m.Vertices.Length>65000)mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;mesh.vertices=m.Vertices;mesh.normals=m.Normals;mesh.SetUVs(0,m.Uv);mesh.SetTriangles(m.High,0);mesh.RecalculateBounds();return mesh;}
+        private static Mesh Lit(SpatialDrivingRoadPreset.SurfaceMesh m,string name,bool upload=true){var mesh=new Mesh{name=name};if(m.Vertices.Length>65000)mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;mesh.vertices=m.Vertices;mesh.normals=m.Normals;mesh.SetUVs(0,m.Uv);mesh.SetTriangles(m.High,0);mesh.RecalculateBounds();if(upload)mesh.UploadMeshData(true);return mesh;}
         private GameObject BoardThing(string name,Mesh mesh){var g=RoomThing(name,mesh);if(cityView?.MetroLook!=null)g.GetComponent<MeshRenderer>().sharedMaterial=cityView.MetroLook;return g;}
         private Mesh Words(MetroTrack track,int car,int says){var k=(track.Calls[0].Id,car,says);if(wordMeshes.TryGetValue(k,out var made)&&made!=null)return made;return wordMeshes[k]=Lit(MetroTrain.Boards(car,track,says),"Wagon boards");}
         private Mesh EdgeLeaf(int leaf,int ink){int line=Math.Max(0,Array.IndexOf(MetroLine.Colours,ink)),k=line*2+leaf;return edgeInks[k]!=null?edgeInks[k]:edgeInks[k]=LeafShape(leaf,ink);}
@@ -200,12 +203,18 @@ namespace VectorLab.Research
         private void ForgetMetro()
         {
             EndRide();wagonRooms.Clear();metroLife=null;metro=null;metros=null;rideTrack=null;nearCalls.Clear();foreach(var m in wordMeshes.Values)if(m!=null)Destroy(m);wordMeshes.Clear();metroShown=false;hearNear=-1;stopNear=-1;stopBefore=-1;cityView?.HidePassengers();if(wagons!=null)foreach(var w in wagons)if(w?.Root!=null)Destroy(w.Root);wagons=null;
-            if(tunnel!=null)foreach(var t in tunnel)if(t.Item!=null){Destroy(t.Item.GetComponent<MeshFilter>().sharedMesh);Destroy(t.Item);}tunnel=null;tunnelWork=null;for(int i=0;i<platformLeaves.Length;i++){if(platformLeaves[i]!=null)Destroy(platformLeaves[i]);platformLeaves[i]=null;}for(int i=0;i<MostEdges;i++){if(platformLamps[i]!=null)Destroy(platformLamps[i]);platformLamps[i]=null;}QuietTrains();
+            if(tunnel!=null)foreach(var t in tunnel)if(t.Item!=null){Destroy(t.Item.GetComponent<MeshFilter>().sharedMesh);Destroy(t.Item);}tunnel=null;tunnelWork=null;wagonWork=null;for(int i=0;i<platformLeaves.Length;i++){if(platformLeaves[i]!=null)Destroy(platformLeaves[i]);platformLeaves[i]=null;}for(int i=0;i<MostEdges;i++){if(platformLamps[i]!=null)Destroy(platformLamps[i]);platformLamps[i]=null;}
+            for(int i=0;i<wagonMeshes.Length;i++){if(wagonMeshes[i]!=null)Destroy(wagonMeshes[i]);wagonMeshes[i]=null;}
+            for(int i=0;i<leafMeshes.Length;i++){if(leafMeshes[i]!=null)Destroy(leafMeshes[i]);leafMeshes[i]=null;}
+            for(int i=0;i<lampMeshes.Length;i++){if(lampMeshes[i]!=null)Destroy(lampMeshes[i]);lampMeshes[i]=null;}
+            for(int i=0;i<edgeInks.Length;i++){if(edgeInks[i]!=null)Destroy(edgeInks[i]);edgeInks[i]=null;}
+            if(foldMesh!=null)Destroy(foldMesh);foldMesh=null;
+            QuietTrains();
         }
 
         private static Mesh FoldShape()
         {
-            var data=MetroTrain.Bellows(out var share);var mesh=Lit(data,"Folds");var weights=new BoneWeight[share.Length];for(int i=0;i<share.Length;i++)weights[i]=new BoneWeight{boneIndex0=0,weight0=1-share[i],boneIndex1=1,weight1=share[i]};mesh.boneWeights=weights;mesh.bindposes=new[]{Matrix4x4.identity,Matrix4x4.Translate(new Vector3(-MetroLine.Car,0,0))};return mesh;
+            var data=MetroTrain.Bellows(out var share);var mesh=Lit(data,"Folds",false);var weights=new BoneWeight[share.Length];for(int i=0;i<share.Length;i++)weights[i]=new BoneWeight{boneIndex0=0,weight0=1-share[i],boneIndex1=1,weight1=share[i]};mesh.boneWeights=weights;mesh.bindposes=new[]{Matrix4x4.identity,Matrix4x4.Translate(new Vector3(-MetroLine.Car,0,0))};return mesh;
         }
         // The doors of glass at the edge of the platform.
         private static Mesh LeafShape(int leaf,int ink)

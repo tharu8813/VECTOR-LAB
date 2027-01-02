@@ -37,7 +37,7 @@ namespace VectorLab.Research
             {
                 double jump=Math.Abs(Math.IEEERemainder(value-hour,24));hour=value;if(!housed)return;
                 // The clock was set: whoever nobody sees is where they are at that time.
-                if(World.Time==0||jump>.4){hourAt=value;pace=0;Rehouse(World.Time==0);}
+                if(World.Time==0||jump>.4){hourAt=value;pace=0;Rehouse(World.Time==0); ResetStaffClock();}
             }
         }
         private void LayHomes(int seed)
@@ -154,7 +154,7 @@ namespace VectorLab.Research
         {
             foreach(var p in People)
             {
-                if(p.Tours||p.Hub||p.Cab!=null||p.Friend!=null||p.Home==null||p.Ride!=null||p.Doing==Doing.Aboard||p.Act==Act.Away&&!p.Upstairs)continue;var h=Place(p,Plans(p));if(h!=null&&p.Haunt==h&&p.Upstairs||h==null&&!p.Upstairs)continue;
+                if(p.Staff!=null||p.Tours||p.Hub||p.Cab!=null||p.Friend!=null||p.Home==null||p.Ride!=null||p.Doing==Doing.Aboard||p.Act==Act.Away&&!p.Upstairs)continue;var h=Place(p,Plans(p));if(h!=null&&p.Haunt==h&&p.Upstairs||h==null&&!p.Upstairs)continue;
                 if(h!=null){if(Hidden(p,all)&&(p.With==null||Hidden(p.With,all)))PutIn(p,h);continue;}
                 // Out already, somewhere in the streets round their house.
                 if(!all&&!Hidden(p,false))continue;var q=p.With;int block=p.Haunt.Block;Quit(p);p.Block=block;if(hours.Next()<.6){var b=over[block*4+hours.Index(4)];if(b!=null&&b.Count>0)p.Block=b[hours.Index(b.Count)].To/4;}
@@ -168,10 +168,10 @@ namespace VectorLab.Research
             if(!housed||steps%40!=0)return;double gone=Math.IEEERemainder(hour-hourAt,24);hourAt=hour;pace+=(Math.Abs(gone)-pace)*.2;Tide();if(pace<.003)return;
             for(int i=steps/40%6;i<People.Count;i+=6)
             {
-                var p=People[i];if(p.Tours||p.Hub||p.Cab!=null||p.Home==null||p.Friend!=null||p.Ride!=null||p.Within||p.Doing!=Doing.Walk||p.Act!=Act.None||p.Mate!=null||p.With!=null&&(p.With.Within||p.With.Doing!=Doing.Walk||p.With.Home!=p.Home)||p.Hurt!=null)continue;
+                var p=People[i];if(p.Staff!=null||p.Tours||p.Hub||p.Cab!=null||p.Home==null||p.Friend!=null||p.Ride!=null||p.Within||p.Doing!=Doing.Walk||p.Act!=Act.None||p.Mate!=null||p.With!=null&&(p.With.Within||p.With.Doing!=Doing.Walk||p.With.Home!=p.Home)||p.Hurt!=null)continue;
                 var h=Place(p,Plans(p));if(h!=null&&(p.Position-You).Length>Seen+70&&(h.Door-You).Length>Seen&&(p.Position-h.Door).Length>40)PutIn(p,h);
             }
         }
-        private void Tide(){int n=0,all=0;foreach(var p in People){if(p.Home==null||p.Doing==Doing.Aboard)continue;all++;if(Plans(p)==Aim.None)n++;}Abroad=all>0?n/(double)all:1;}
+        private void Tide(){int n=0,all=0;foreach(var p in People){if(p.Staff!=null||p.Home==null||p.Doing==Doing.Aboard)continue;all++;if(Plans(p)==Aim.None)n++;}Abroad=all>0?n/(double)all:1;}
     }
 }

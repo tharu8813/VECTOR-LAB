@@ -118,7 +118,7 @@ namespace VectorLab.Research
             var at=(i.At-car.Body.Position).Length>.5?i.At:Player.Position;foreach(var _ in Goes_(p,Beside_(at,p.Position,1.4),1.6,.6,8))yield return 0;p.Facing=(car.Body.Position-p.Position).Angle;foreach(var _ in Pause(1.6))yield return 0;
             foreach(var _ in Confronts(i,p,car))yield return 0;
             // Back to the wheel, and on.
-            foreach(var _ in Enters(p,car))yield return 0;car.Out=null;Aboard(p);car.Patience=1.5;car.Since=0;if(car.Trouble!=Trouble.Standing&&car.Trouble!=Trouble.None)car.Trouble=Trouble.Standing;
+            foreach(var _ in Enters(p,car))yield return 0;car.Out=null;Aboard(p);p.Hired=false;car.Patience=1.5;car.Since=0;if(car.Trouble!=Trouble.Standing&&car.Trouble!=Trouble.None)car.Trouble=Trouble.Standing;
             if(car.Loose&&car.Rig==null)for(double t=World.Time+40;car.Loose&&World.Time<t;){if(Now(20)&&(Player.Position-car.Body.Position).Length>3+car.Body.Length*.5&&World.Resume(car.Body)){car.Loose=false;car.Trouble=Trouble.None;car.Rest=car.Spin=0;}yield return 0;}
         }
         // Before the player: they complain, and wait to hear what the player has to offer.

@@ -96,9 +96,12 @@ namespace VectorLab.Game.Traffic
             // A lane beside this one is the better way.
             if(!lane.IsConnector)foreach(int side in new[]{1,-1})
             {
-                int id=side>0?lane.Left:lane.Right;if(id<0||Remaining<16)continue;
-                if(!Room(world.Network.Lanes[id],Car.LaneDistance-2,Car.LaneDistance+16,0,true))continue;
-                BeginChange(world.Network.Lanes[id],side);changeLength=Math.Min(changeLength,9);Passes++;return;
+                int id=side>0?lane.Left:lane.Right;if(id<0||Remaining<12)continue;
+                var target=world.Network.Lanes[id];
+                if(!Room(target,Car.LaneDistance-2,Car.LaneDistance+16,0,true))continue;
+                double len=Math.Min(ChangeDistance,Math.Min(9,Remaining-2));
+                if(!FitsChange(target,len)){tight=true;continue;}
+                BeginChange(target,side);changeLength=len;passChanging=true;blocked=0;tight=false;Passes++;return;
             }
             // Never swerve across the centerline into oncoming traffic inside or right beside an intersection.
             if(lane.IsConnector||Remaining<28||Car.LaneDistance<22)return;
@@ -129,6 +132,37 @@ namespace VectorLab.Game.Traffic
                 }
                 Passing=true;passBase=-Car.LaneDistance;passTo=to;passOffset=offset;passRamp=ramp;Passes++;Car.Indicator=over?1:-1;blocked=0;tight=false;return;
             }
+        }
+        private void CancelStuckChange()
+        {
+            if(changeFromLane>=0&&Math.Abs(Car.LaneOffset)>1.5)
+            {
+                var back=world.Network.Lanes[changeFromLane];
+                Car.Lane=back.Id;Car.LaneDistance=back.Project(Car.Position,out double lat);Car.LaneOffset=lat;
+            }
+            changing=passChanging=false;changeFromLane=-1;Car.Indicator=0;Plan(false);
+        }
+        // Drives a lane change into target in the mind, the way Steer does.
+        private bool FitsChange(RoadLane target,double len)
+        {
+            double s0=target.Project(Car.Position,out double off0);
+            bool gentle=Car.Length>8||Alert||target.Right<0||target.Left<0;
+            var at=Car.Position;double heading=Car.Heading,angle=Car.SteerAngle,s=s0,v=.8;const double dt=.12;
+            double end=Math.Min(target.Length-1,s0+len+2);
+            for(int k=0;k<180&&s<end;k++)
+            {
+                v=Math.Min(3.6,v+.14);var rear=at-TrafficVector.FromAngle(heading)*(Car.Wheelbase*.5);double look=TrafficMath.Clamp(2.1+.35*v,2.9,9);TrafficVector aim=default;
+                for(double u=s;u<s+16;u+=.5)
+                {
+                    double cl=Math.Min(target.Length,u),t=TrafficMath.Clamp((cl-s0)/Math.Max(1,len),0,1);
+                    double blend=off0*(1-(gentle?t*t*(3-2*t):t*t*t*(10+t*(6*t-15))));
+                    aim=target.PointAt(cl)+target.DirectionAt(cl).Left*blend;if((aim-rear).Length>=look)break;
+                }
+                var gap=aim-rear;double l=Math.Max(1,gap.Length),wanted=TrafficMath.Clamp(Math.Atan(2*Car.Wheelbase*TrafficVector.Cross(TrafficVector.FromAngle(heading),gap)/(l*l)),-Car.MaxSteer,Car.MaxSteer);
+                angle+=TrafficMath.Clamp(wanted-angle,-BicycleModel.SteerRate*dt,BicycleModel.SteerRate*dt);Moves(ref at,ref heading,angle,Car.Wheelbase,v*dt);if(Touches(at,heading,.12,0))return false;
+                s=Math.Max(s,target.Project(at,out _));
+            }
+            return true;
         }
         // Drives it in the mind, the way Steer does.
         private bool Fits(double offset,double ramp,double to)

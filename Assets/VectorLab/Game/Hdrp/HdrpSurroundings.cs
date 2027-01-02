@@ -18,6 +18,7 @@ namespace VectorLab.Game
         public const float Reach=70,Height=1.5f;
         private static readonly int[] AroundIds={Shader.PropertyToID("_VectorAround"),Shader.PropertyToID("_VectorAroundB")},AtIds={Shader.PropertyToID("_VectorAroundAt"),Shader.PropertyToID("_VectorAroundBAt")};
         private static readonly int ShareId=Shader.PropertyToID("_VectorAroundShare");
+        private static readonly int GlassReflectionStepsId=Shader.PropertyToID("_VectorGlassReflectionSteps");
         private static readonly int[] NewIds={Shader.PropertyToID("_VectorAroundNew"),Shader.PropertyToID("_VectorAroundBNew")};
         // Six sides, one a frame, and one frame to blur it all for paint.
         private const int Sides=6,Steps=7;
@@ -43,11 +44,14 @@ namespace VectorLab.Game
         private Vector2 asked;
         public void Set(DetailLevel to)
         {
-            var tried=new Vector2(Fineness,Far(to));if(to==level&&tried==asked&&(pictures!=null)==(to!=DetailLevel.Off))return;
+            Shader.SetGlobalInt(GlassReflectionStepsId,to==DetailLevel.High?32:to==DetailLevel.Medium?20:to==DetailLevel.Low?12:0);
+            bool alive=pictures!=null&&pictures[0]?.Item!=null&&pictures[1]?.Item!=null;
+            var tried=new Vector2(Fineness,Far(to));if(to==level&&tried==asked&&alive==(to!=DetailLevel.Off))return;
             level=to;asked=tried;
             if(to==DetailLevel.Off){Release();return;}
-            if(pictures==null)
+            if(!alive)
             {
+                Release();
                 pictures=new Picture[2];
                 // Waking up carries over settings of old versions and would undo these: so before them.
                 for(int i=0;i<2;i++){var made=new GameObject("Surroundings "+i);made.AddComponent<ReflectionProbe>();pictures[i]=new Picture{Item=made,Data=made.AddComponent<HDAdditionalReflectionData>(),At=Nowhere};}
@@ -76,10 +80,20 @@ namespace VectorLab.Game
             Feature(ref settings,FrameSettingsField.ShadowMaps,to!=DetailLevel.Low);
             item.SetActive(true);picture.At=picture.Next=Nowhere;picture.Done=0;
         }
-        // Once a frame: at is the middle of the car, or the head of somebody on foot.
-        public void Follow(Vector3 at,float dt)
+        private void Capture(Picture picture,float pressure)
         {
-            if(pictures==null)return;
+            // Set one range for all six faces, never change it partway through a cube.
+            ref var settings=ref picture.Data.settingsRaw;
+            settings.cameraSettings.frustum.farClipPlaneRaw=Mathf.Lerp(asked.y,Mathf.Min(asked.y,160),pressure);
+            // The secondary cube has its own shadow pass, separate from the main camera.
+            settings.cameraSettings.renderingPathCustomFrameSettings.SetEnabled(FrameSettingsField.ShadowMaps,
+                level!=DetailLevel.Low && pressure<.65f);
+            picture.Data.RequestRenderNextUpdate();
+        }
+        // Once a frame: at is the middle of the car, or the head of somebody on foot.
+        public void Follow(Vector3 at,float dt,float pressure=0)
+        {
+            if(pictures==null||pictures[0]?.Item==null||pictures[1]?.Item==null)return;
             since+=dt;round+=dt;var place=at+Vector3.up*Height;float target=live;
             float went=(place-last).magnitude;last=place;if(dt>0)speed=went>5?99:Mathf.Lerp(speed,Mathf.Min(99,went/dt),1-Mathf.Exp(-dt*8));
             if(step>0){Refresh();Weigh();return;}
@@ -93,14 +107,14 @@ namespace VectorLab.Game
                 if(seen>1&&speed<Walking&&moved<1.5f)
                 {
                     // About fifteen rounds a second are plenty; a faster game rests between them.
-                    if(round>=Pause){round=0;since=0;var now=pictures[live];now.Next=place;now.Item.transform.position=place;now.Data.RequestRenderNextUpdate();Refresh();}
+                    if(round>=Mathf.Lerp(Pause,.75f,pressure)){round=0;since=0;var now=pictures[live];now.Next=place;now.Item.transform.position=place;Capture(now,pressure);Refresh();}
                     Weigh();return;
                 }
-                if(moved>.6f||since>.5f)
+                if(moved>Mathf.Lerp(.6f,5f,pressure)||since>.5f)
                 {
                     // Slowly when somebody walks, quickly when the street flies past.
                     fade=Mathf.Lerp(.16f,.06f,moved/Mathf.Max(since,.02f)/12)*Mathf.Max(.001f,HdrpDaytimeRenderer.Knob("fade",1));
-                    var next=pictures[1-live];next.At=next.Next=place;next.Done=0;next.Item.transform.position=place;next.Data.RequestRenderNextUpdate();since=0;waiting=Steps;taking=true;
+                    var next=pictures[1-live];next.At=next.Next=place;next.Done=0;next.Item.transform.position=place;Capture(next,pressure);since=0;waiting=Steps;taking=true;
                 }
             }
             Weigh();
@@ -130,7 +144,7 @@ namespace VectorLab.Game
         public void Release()
         {
             if(pictures!=null)foreach(var picture in pictures)if(picture.Item!=null)Object.Destroy(picture.Item);
-            pictures=null;foreach(int id in AtIds)Shader.SetGlobalVector(id,Vector4.zero);
+            pictures=null;Shader.SetGlobalInt(GlassReflectionStepsId,0);foreach(int id in AtIds)Shader.SetGlobalVector(id,Vector4.zero);
         }
     }
 }

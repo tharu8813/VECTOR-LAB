@@ -75,13 +75,20 @@ namespace VectorLab
             p.Rings(PhoneContact.Taxi,"Taxi");Need(p.Press(PhoneKey.Select)==PhoneOs.Asks.Answer&&p.Press(PhoneKey.Back)==PhoneOs.Asks.Hang,"A answers, B hangs up");Step(20);Need(p.Call==null&&p.Recents[0].Missed&&p.Badge(PhoneApp.Phone)==1,"Left ringing it is missed");p.Open(PhoneApp.Phone);Need(p.Badge(PhoneApp.Phone)==0,"Seen in the list");
 
             // 9. Every app can be reached with the cross from every other place, and nothing leaves the grid
-            p.Home();var seen=new System.Collections.Generic.HashSet<PhoneApp>();for(int i=0;i<4;i++)p.Press(PhoneKey.Left);for(int r=0;r<9;r++)p.Press(PhoneKey.Up);for(int i=0;i<40;i++){seen.Add(p.Focused);p.Press(PhoneKey.Right);}Need(seen.Count==17,"All apps in one row of presses: "+seen.Count);
+            p.Home();var seen=new System.Collections.Generic.HashSet<PhoneApp>();for(int i=0;i<4;i++)p.Press(PhoneKey.Left);for(int r=0;r<9;r++)p.Press(PhoneKey.Up);for(int i=0;i<40;i++){seen.Add(p.Focused);p.Press(PhoneKey.Right);}int expected=PhoneOs.InDock.Length+PhoneOs.OnHome.Length;Need(seen.Count==expected,"All apps in one row of presses: "+seen.Count+" (expected "+expected+")");
             var dice=new Random(4);for(int i=0;i<4000;i++){p.Press((PhoneKey)dice.Next(4));Need(p.Row>=0&&p.Row<=PhoneOs.HomeRows&&p.Column>=0&&p.Column<PhoneOs.Columns&&Enum.IsDefined(typeof(PhoneApp),p.Focused),"Off the grid");}
 
             // 10. 2048 to its end, never losing a number on the way
             var game=new PhoneBlocks(7);for(int i=0;i<4000&&!game.Over;i++){int before=0,after=0;foreach(int v in game.Cells)before+=v;if(!game.Slide((PhoneKey)dice.Next(4)))continue;foreach(int v in game.Cells)after+=v;Need(after==before+2||after==before+4,"A number is lost: "+before+" to "+after);}Need(game.Over&&game.Score>0,"The game ends");
 
-            Console.WriteLine("VECTOR LAB PHONE OS PASS | 17 apps, lock/home/dock/messages/calls/calc/2048/watch ok");
+            // 11. BankStatementLedger records tagged deposits/payments and caps history
+            var ledger=new BankStatementLedger();var bw=new TownWallet();
+            ledger.Step(0,bw,"Deposit","Payment");
+            ledger.TagNext("Fuel station");bw.Pay(50000);ledger.Step(10,bw,"Deposit","Payment");
+            ledger.TagNext("Delivery");bw.Earn(15000);ledger.Step(20,bw,"Deposit","Payment");
+            Need(ledger.Entries.Count==2&&ledger.Entries[0].At=="Delivery"&&ledger.Entries[0].Won==15000&&ledger.Entries[1].At=="Fuel station"&&ledger.Entries[1].Won==-50000,"Bank ledger tracks tagged deltas");
+
+            Console.WriteLine($"VECTOR LAB PHONE OS PASS | {PhoneOs.InDock.Length+PhoneOs.OnHome.Length} apps, lock/home/dock/messages/calls/calc/2048/watch/ledger ok");
         }
     }
 }

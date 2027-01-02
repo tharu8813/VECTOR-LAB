@@ -34,9 +34,9 @@ namespace VectorLab.Research
     {
         public enum Screen { Locked, Home, App }
         public const int Columns=4,Dock=4;
-        // The dock first, then the rows of the home screen.
+        // The dock first, then the rows of the home screen (focused on driving, transit, and city life).
         public static readonly PhoneApp[] InDock={PhoneApp.Phone,PhoneApp.Messages,PhoneApp.Maps,PhoneApp.Music};
-        public static readonly PhoneApp[] OnHome={PhoneApp.Camera,PhoneApp.Photos,PhoneApp.Bank,PhoneApp.Transit,PhoneApp.Taxi,PhoneApp.Car,PhoneApp.Radio,PhoneApp.Weather,PhoneApp.Clock,PhoneApp.Health,PhoneApp.Calculator,PhoneApp.Blocks,PhoneApp.Settings};
+        public static readonly PhoneApp[] OnHome={PhoneApp.Car,PhoneApp.Taxi,PhoneApp.Transit,PhoneApp.Bank,PhoneApp.Radio,PhoneApp.Weather,PhoneApp.Camera,PhoneApp.Photos,PhoneApp.Settings};
         public static int HomeRows=>(OnHome.Length+Columns-1)/Columns;
 
         public bool Out{get;private set;}

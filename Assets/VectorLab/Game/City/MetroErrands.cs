@@ -137,7 +137,7 @@ namespace VectorLab.Research
         // Off the train and out into the street. Friends do as the first of them does.
         private void Homeward(Rider p)
         {
-            p.Tasks.Clear();p.Chats=false;if(p.Lead!=null){if(p.Lead.Goal!=p.Goal||p.Lead.Now!=State.Leave&&p.Lead.Now!=State.Alight||(p.Lead.Aboard?p.Lead.Goal:p.Lead.Stop)!=p.Stop)Part(p);else{Own(p,new Task(Does.Off));return;}}
+            p.Tasks.Clear();p.Chats=false;if(p.Lead!=null){if(p.Lead.Goal!=p.Goal||p.Lead.Now!=State.Leave&&p.Lead.Now!=State.Alight||(p.Lead.Aboard?(p.Lead.Goal>=0?On(p.Lead.Train).Calls[p.Lead.Goal].Station:p.Lead.Stop):p.Lead.Stop)!=p.Stop)Part(p);else{Own(p,new Task(Does.Off));return;}}
             var exits=Ways(p.Stop).Exits;p.Exit=exits[dice.Next(exits.Count)];Own(p,new Task(Does.Off));for(int i=0;i<p.Level;i++)p.Tasks.Add(new Task(Does.Climb));p.Tasks.Add(new Task(Does.GateOut));double k=dice.NextDouble();Wish(k<.40?0:k<.80?1:2,false);Plan(p);p.Tasks.Add(new Task(Does.Street));
         }
         private void Own(Rider p,Task t){p.Tasks.Insert(0,t);Begin(p);}

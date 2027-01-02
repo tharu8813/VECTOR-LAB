@@ -132,10 +132,12 @@ namespace VectorLab.Research
         // The help line of the instruments, with the player's own keys.
         private string DrivingHelp()
         {
-            string Name(DriveKey key)=>MenuText.KeyLabel(gameSettings.Key(key),false).ToUpperInvariant();
-            return Name(DriveKey.Forward)+Name(DriveKey.Left)+Name(DriveKey.Reverse)+Name(DriveKey.Right)+" DRIVE   "+Name(DriveKey.Brake)+" BRAKE   "+
-                Name(DriveKey.Reset)+" RESET   "+Name(DriveKey.Pause)+" PAUSE   "+Name(DriveKey.Camera)+" CAMERA   "+Name(DriveKey.Mute)+" SOUND   B BEAMS   F3 DATA   F9 REPORT   "+
-                Name(DriveKey.Hud)+" HUD   "+Name(DriveKey.TimeOfDay)+" TIME   "+Name(DriveKey.Lights)+" LIGHTS";
+            bool kr=PlayerKorean;
+            string Name(DriveKey key)=>MenuText.KeyLabel(gameSettings.Key(key),kr).ToUpperInvariant();
+            string core=kr
+                ?Name(DriveKey.Forward)+Name(DriveKey.Left)+Name(DriveKey.Reverse)+Name(DriveKey.Right)+" 주행   "+Name(DriveKey.Brake)+" 브레이크   "+Name(DriveKey.Reset)+" 복구   "+Name(DriveKey.Camera)+" 카메라   "+Name(DriveKey.Lights)+" 전조등   "+Name(DriveKey.Pause)+" 메뉴"
+                :Name(DriveKey.Forward)+Name(DriveKey.Left)+Name(DriveKey.Reverse)+Name(DriveKey.Right)+" DRIVE   "+Name(DriveKey.Brake)+" BRAKE   "+Name(DriveKey.Reset)+" RESET   "+Name(DriveKey.Camera)+" CAMERA   "+Name(DriveKey.Lights)+" LIGHTS   "+Name(DriveKey.Pause)+" MENU";
+            return DevelopmentKeys?core+"   B BEAMS   F3 DATA   F9 REPORT":core;
         }
 
         // ---- Settings ----

@@ -105,15 +105,25 @@ namespace VectorLab.Research
         private void Progress(MusicState now,float x,float y,float w)
         {UiBox(x,y,w,4,new Color(1,1,1,.14f),2);if(now.Length>0)UiBox(x,y,Mathf.Max(4,w*Mathf.Clamp01((float)(now.Now/now.Length))),4,UiMark,2);}
         private static string Clock(double seconds)=>(int)seconds/60+":"+((int)seconds%60).ToString("00");
+        private GUIStyle musicWrapStyle,musicRightStyle;
+        private int musicStyleFontSize;
+        private void EnsureMusicStyles()
+        {
+            if(musicWrapStyle!=null&&musicStyleFontSize==unitLeft.fontSize)return;
+            musicStyleFontSize=unitLeft.fontSize;
+            musicWrapStyle=new GUIStyle(unitLeft){wordWrap=true,alignment=TextAnchor.UpperLeft};
+            musicRightStyle=new GUIStyle(unitLeft){alignment=TextAnchor.MiddleRight};
+        }
         private void DrawMusicPage(float wide,float tall)
         {
+            EnsureMusicStyles();
             var now=Music.Now;UiPicture(UiIcon.Sound,16,8,18,UiMark);UiLabel(Scaled(40,6,wide-60,22),PlayerText("Music")+(now!=null&&now.Program!=""&&!(music is PretendMusic)?"  ·  "+Fit(now.Program,unitLeft,150):""),unitLeft,UiMark);
             Album(16,36,86);float x=116,w=wide-x-16;
-            if(now==null||now.Title==""){UiLabel(Scaled(x,46,w,24),PlayerText("Music.None"),menuLabel,UiText);var wrap=new GUIStyle(unitLeft){wordWrap=true,alignment=TextAnchor.UpperLeft};UiLabel(Scaled(x,72,w,40),PlayerText("Music.Open"),wrap,UiMuted);}
+            if(now==null||now.Title==""){UiLabel(Scaled(x,46,w,24),PlayerText("Music.None"),menuLabel,UiText);UiLabel(Scaled(x,72,w,40),PlayerText("Music.Open"),musicWrapStyle,UiMuted);}
             else
             {
                 UiLabel(Scaled(x,34,w,28),Fit(now.Title,menuCard,w),menuCard,UiText);UiLabel(Scaled(x,62,w,22),Fit(now.Artist+(now.Album!=""?"  ·  "+now.Album:""),unitLeft,w),unitLeft,UiMuted);
-                Progress(now,x,94,w);UiLabel(Scaled(x,100,80,18),Clock(now.Now),unitLeft,UiMuted);if(now.Length>0)UiLabel(Scaled(x+w-80,100,80,18),Clock(now.Length),new GUIStyle(unitLeft){alignment=TextAnchor.MiddleRight},UiMuted);
+                Progress(now,x,94,w);UiLabel(Scaled(x,100,80,18),Clock(now.Now),unitLeft,UiMuted);if(now.Length>0)UiLabel(Scaled(x+w-80,100,80,18),Clock(now.Length),musicRightStyle,UiMuted);
             }
             // The three buttons; the one that was pressed last lights up for a moment.
             float lit=Mathf.Clamp01(1-(Time.unscaledTime-screenTouched-DriverHabits.TouchAfter)*2.2f);if(touchWait>=0)lit=0;
@@ -126,11 +136,7 @@ namespace VectorLab.Research
                 if(i==0){Wedge(cx,1);continue;}Wedge(cx,i);UiBox(cx+i*8-1.2f,cy-9,2.6f,18,ink,1);
             }
         }
-        private string Fit(string text,GUIStyle style,float width)
-        {
-            if(string.IsNullOrEmpty(text)||style.CalcSize(new GUIContent(text)).x<=width*menuScale)return text??"";
-            int lo=1,hi=text.Length;while(lo<hi){int m=(lo+hi+1)/2;if(style.CalcSize(new GUIContent(text.Substring(0,m)+"…")).x<=width*menuScale)lo=m;else hi=m-1;}return text.Substring(0,lo).TrimEnd()+"…";
-        }
+        private string Fit(string text,GUIStyle style,float width)=>FitCached(text,style,width*menuScale);
     }
 }
 #endif

@@ -3,8 +3,8 @@ using System.Collections.Generic;
 
 namespace VectorLab.Research
 {
-    // The land around the city, all in the one world: in the east the countryside with its villages, the racing circuit and the proving
-    // ground, in the west the shore, the long bridge and the island with the airport. Its roads leave the ring opposite the boulevard.
+    // The land around the city, all in the one world: the west coast and airport island, and an eastern river basin that curls into a
+    // reservoir, with villages, the circuit and the proving ground branching from its roads. Those roads leave the fixed city ring.
     // The ground, the wheels, the traffic, the drawing and the maps all ask here. Closed-form, metres, heights over the streets of the city.
     // There are no kerbs out here: a road ends in its verge.
     public static partial class OuterLand
@@ -93,19 +93,19 @@ namespace VectorLab.Research
             }
             // ---- the east ----
             var east=At(RingEast,GateZ,0);
-            var j1=At(3400,40);var j2=At(3920,40);var j3=At(4550,40);var j4=At(4550,-240);
+            var j1=At(3400,40);var j2=At(4170,40);var j3=At(4550,40);var j4=At(4550,-240);
             Road("East",Kind.Country,east,j1,2800,110,420,3080,40,420);
             Road("East",Kind.Country,j1,j2);
             Road("East",Kind.Country,j2,j3);
             // The loop of the northern village, back to the same road.
-            Road("Sunny",Kind.Village,j1,j2,3400,300,90,3290,470,90,3340,760,90,3560,800,80,3700,560,110,3920,420,110);
+            Road("Sunny",Kind.Village,j1,j2,3650,300,90,3540,470,90,3590,760,90,3810,800,80,3950,560,110,4170,420,110);
             // To the paddock of the circuit, between its two arms.
             var paddock=At(4790,545,-1,15,4790,578);
             Road("Circuit",Kind.Drive,j3,paddock,4790,40,60);
             Road("Proving",Kind.Village,j3,j4);
             var gate=At(4550,-318,-1,15,4550,-352);Road("Proving",Kind.Drive,j4,gate);
             // The southern village, round the reservoir and back.
-            Road("Pine",Kind.Village,j1,j4,3400,-160,100,3300,-360,110,3370,-660,110,3640,-760,120,3990,-640,120,4090,-240,110);
+            Road("Pine",Kind.Village,j1,j4,3650,-160,100,3880,-170,140,4000,-400,140,3890,-760,120,4240,-640,120,4340,-240,110);
             // ---- the west ----
             var shore=At(RingWest,GateZ,2);
             var land=At(-3900,0);var a1=At(-4860,0);var a2=At(-5262,420);var parking=At(-5040,250,-1,15,-5040,216);var a3=At(-5040,420);
@@ -200,7 +200,15 @@ namespace VectorLab.Research
         // ---- the bare land ----
 
         // Where the sea begins, and metres to the shore of the island, negative on it.
-        public static double ShoreX(double z)=>-1290+45*Math.Sin(z/190+.8)+26*Math.Sin(z/83);
+        public static double ShoreX(double z)=>-1290+90*Math.Sin(z/470+.8)+42*Math.Sin(z/190)+18*Math.Sin(z/88);
+        public const double RiverHalfWidth=35,RiverLevel=-1.1;
+        // A slow north-south watercourse bows east to meet the reservoir.
+        public static double RiverX(double z)=>3100+65*Math.Sin(z/620+.35)+25*Math.Sin(z/185-.2)+600*Math.Exp(-Math.Pow((z+300)/350,2));
+        public static double RiverDistance(double x,double z)
+        {
+            double slope=(RiverX(z+.5)-RiverX(z-.5));
+            return Math.Abs(x-RiverX(z))/Math.Sqrt(1+slope*slope);
+        }
         public static double IslandEdge(double x,double z)
         {double qx=Math.Abs(x-IslandX)-IslandHalfX+IslandRound,qz=Math.Abs(z)-IslandHalfZ+IslandRound;double a=Math.Max(qx,0),b=Math.Max(qz,0);return Math.Sqrt(a*a+b*b)+Math.Min(0,Math.Max(qx,qz))-IslandRound;}
         // How much of the mountains round the city stays there: none on the side of the countryside, and none where the way to the bridge begins.
@@ -230,7 +238,7 @@ namespace VectorLab.Research
                 // Undulating multi-peak ridge running far north and south across the entire horizon.
                 double ridge=.82+.22*Math.Sin(z*.0048+.5)+.14*Math.Cos(x*.015-z*.009)+.08*Math.Sin(z*.023+x*.014);
                 double flank=Smooth(Math.Min(1,(Math.Abs(z-40)+180)/420.0));
-                mountain=(84+22*flank)*across*across*ridge;
+                mountain=(84+22*flank)*across*across*ridge*Smooth((1600-Math.Abs(z))/400);
             }
             if(x<=seam)return SpatialCityScenery.Hill(x,z)+mountain;
             double open=Smooth((x-seam)/320),y=5.5*Math.Sin(x/205+.3)*Math.Cos(z/240+.4)+3.2*Math.Sin((x+z)/150+1)+2;
@@ -239,6 +247,7 @@ namespace VectorLab.Research
             if(off<CircuitFade){ToCircuit(x,z,out double lx,out double lz);y+=Circuit.Hills(lx,lz,out _,out _)*(1-Smooth(off/CircuitFade));}
             double px=Math.Max(0,Math.Abs(x-ProvingX)-RefinedDrivingTrack.WideHalfWidth),pz=Math.Max(0,Math.Max(ProvingZ+RefinedDrivingTrack.WideMinZ-z,z-ProvingZ-RefinedDrivingTrack.WideMaxZ));y*=Hollow(Math.Sqrt(px*px+pz*pz),14,200);
             double d=Math.Sqrt((x-PondX)*(x-PondX)+(z-PondZ)*(z-PondZ));y=y*Hollow(d,PondR+20,PondR+170)-3.6*(1-Smooth((d-PondR+22)/34));
+            double river=1-Smooth((RiverDistance(x,z)-18)/64);y-=5.2*river;
             double far=Math.Max(Smooth((Math.Abs(z+60)-1330)/560),Smooth((x-5470)/330)),wave=.72+.2*Math.Sin(x*.0083+z*.0051+1)+.12*Math.Sin(x*.021-z*.0157)+.06*Math.Sin(z*.043+x*.031);
             // The hills behind the circuit begin where its own ground ends.
             if(z>0)far*=Hollow(off,20,200);
@@ -258,6 +267,8 @@ namespace VectorLab.Research
         public static bool Open(double x,double z,double room=0)
         {
             if(!Here||x<West+20||x>East-20||z<South+20||z>North-20)return false;
+            double pondX=x-PondX,pondZ=z-PondZ;
+            if((RiverDistance(x,z)<RiverHalfWidth||pondX*pondX+pondZ*pondZ<PondR*PondR)&&Edge(x,z,out _,out _)>0)return false;
             if(x>RingEast-20&&x<3050||x<RingWest+20&&x>-1210)return Math.Abs(z-GateZ)<90;
             return x>=3050||x<=-1210&&Rise(x,z)>Sea-1.1;
         }

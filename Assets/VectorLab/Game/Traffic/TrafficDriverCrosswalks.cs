@@ -59,7 +59,7 @@ namespace VectorLab.Game.Traffic
             // People have red while this road has green, except where cars turn into theirs.
             bool turned=l.IsConnector&&l.Turn!=TurnKind.Straight&&!entry;
             if(at.Signalled&&!(at.Open&&turned)&&at.People.Count==0){yielding=slowed=false;return result;}
-            TrafficVehicle first=null,left=null;bool moving=false;double meeting=double.PositiveInfinity;
+            TrafficVehicle first=null,left=null;bool moving=false,inPath=false;double meeting=double.PositiveInfinity;
             var way=at.Way;double pass=(nose+2*at.HalfWidth+Car.Length)/Math.Max(v,3);
             foreach(var walker in at.People)
             {
@@ -73,7 +73,7 @@ namespace VectorLab.Game.Traffic
                     if(!yielding&&v*v/(2*Math.Max(stop,.1))>Personality.Braking*1.6){left=p;continue;}
                     if(first==null)first=p;continue;
                 }
-                if(side<=0){first=p;moving=true;meeting=Math.Max(0,nose)/Math.Max(v,.1);continue;}
+                if(side<=0){first=p;moving=true;inPath=true;meeting=Math.Max(0,nose)/Math.Max(v,.1);continue;}
                 if(gap*pace>.05)
                 {
                     double arrive=side/Math.Abs(pace);if(arrive>pass+Personality.CrossingMargin)continue;
@@ -86,8 +86,8 @@ namespace VectorLab.Game.Traffic
             {
                 if(!yielding){yielding=true;world.Record.Add(new StreetDecision{Time=world.Time,Driver=true,Who=Car.Id,Seen=first.Id,Crosswalk=at.Id,Hidden=nearHidden,Meeting=meeting,Distance=stop,Choice=StreetChoice.Yield,At=Car.Position});}
                 holdAtLine=entry;result=Approach(stop,0);if(stop<.4)result=Math.Min(result,-1);
-                // Both wait for each other: after a while the car goes on, slowly, if nobody is on the way.
-                standing=v<.3&&!moving?standing+world.Dt:0;
+                // Both wait for each other: after a while the car goes on slowly ONLY if nobody is directly in the lane path.
+                standing=v<.3&&!moving&&!inPath?standing+world.Dt:0;
                 if(standing>Patience)
                 {
                     standing=0;resumeUntil=world.Time+6;yielding=false;holdAtLine=false;

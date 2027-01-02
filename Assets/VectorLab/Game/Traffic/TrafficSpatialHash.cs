@@ -14,7 +14,7 @@ namespace VectorLab.Game.Traffic
         // One bit for each item: read from the lowest up, they come out in order.
         private ulong[] found=new ulong[1];
         private int count;
-        public TrafficSpatialHash(double cell=25,int buckets=1024)
+        public TrafficSpatialHash(double cell=25,int buckets=4096)
         {
             if(!(cell>0)||buckets<1||(buckets&(buckets-1))!=0)throw new ArgumentException("Cell must be positive and buckets a power of two.");
             this.cell=cell;heads=new int[buckets];Clear();
@@ -42,6 +42,15 @@ namespace VectorLab.Game.Traffic
                     // Different cells can share a bucket, so test the item's own cell.
                     if(cellX[i]==x&&cellZ[i]==z&&(positions[i]-center).SquareLength<=reach){found[i>>6]|=1UL<<(i&63);hits++;if(i<least)least=i;if(i>most)most=i;}
             if(hits==0)return;
+            // Most sidewalk and narrow collision queries find at most two items.
+            // Both indices are already known, even if their bits share a word.
+            if(hits<=2)
+            {
+                found[least>>6]=found[most>>6]=0;
+                result.Add(least);
+                if(hits==2)result.Add(most);
+                return;
+            }
             for(int w=least>>6;w<=most>>6;w++)
             {
                 ulong bits=found[w];if(bits==0)continue;found[w]=0;

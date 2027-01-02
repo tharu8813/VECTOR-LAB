@@ -368,6 +368,9 @@ namespace VectorLab.Research
             double slope=-6*t*(1-t)/CurbWidth*CurbHeight;dx=gx*slope;dz=gz*slope;
             return CurbHeight*t*t*(3-2*t);
         }
+         // Traffic follows the bore even when an unbodied car has no previous elevation.
+        public static double TrafficHeight(double x,double previous,double z,out double dx,out double dz)
+            =>SpatialCityScenery.UnderpassHeight(x,double.NegativeInfinity,z,out double road,out dx,out dz)?road:Height(x,previous,z,out dx,out dz);
         // What carries somebody at that height: inside the car park that is one of its storeys.
         public static double Height(double x,double y,double z,out double dx,out double dz)
         {

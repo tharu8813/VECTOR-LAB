@@ -93,7 +93,7 @@ namespace VectorLab.Research
             float best=9,before=0;on=way=default;s=0;
             for(int j=0;j<4;j++)
             {
-                var a=line[k,j];var d=line[k,j+1]-a;float l=d.magnitude;d=d*(1/l);float t=Math.Max(0,Math.Min(l,Vector3.Dot(p-a,d))),far=(p-a-d*t).magnitude;
+                var a=line[k,j];var d=line[k,j+1]-a;float l=d.magnitude;if(l<1e-6f)continue;d=d*(1/l);float t=Math.Max(0,Math.Min(l,Vector3.Dot(p-a,d))),far=(p-a-d*t).magnitude;
                 if(far<best)
                 {
                     best=far;on=a+d*t;s=before+t;

@@ -42,7 +42,7 @@ namespace VectorLab.Research
         public int Lame=1;
         private double limps;
         private readonly PoseEase ease=new PoseEase();
-        private readonly double stoop,chin,elbows,phase;
+        private readonly double stoop,chin,elbows,phase,breathRate,turnStiff,turnDamp;
         private TownPeople.Kind kind;
         private bool ready,wasDown;
         private double lastSpeed,lastHeading,lean,bank,fright,shown;
@@ -51,6 +51,7 @@ namespace VectorLab.Research
             this.all=all;this.who=who;pose=new FootPose(all,who);stance=new FootStance(pose);
             double Part(int salt){double v=Math.Sin(look*12.9898+salt*78.233)*43758.5453;return v-Math.Floor(v);}
             stoop=-1.5+5*Part(1)*Part(1);chin=-3+6*Part(2);elbows=-1+4*Part(3);phase=Part(4)*20;
+            breathRate=.22+.10*Part(5);turnStiff=95+30*Part(6);turnDamp=2*Math.Sqrt(turnStiff);
         }
         public void Reset(){ready=false;ease.Reset();stance.Reset();lean=bank=fright=0;}
         // Moved by something else, a fall: what comes after begins from there.
@@ -65,7 +66,7 @@ namespace VectorLab.Research
             if(!ready||down){Facing=heading;spin=0;}
             else for(double left=Math.Min(.1,dt);left>1e-6;left-=.01)
             {
-                double t=Math.Min(.01,left),off=Math.IEEERemainder(heading-Facing,2*Math.PI);spin+=(off*110-spin*20)*t;Facing=Math.IEEERemainder(Facing+spin*t,2*Math.PI);
+                double t=Math.Min(.01,left),off=Math.IEEERemainder(heading-Facing,2*Math.PI);spin+=(off*turnStiff-spin*turnDamp)*t;Facing=Math.IEEERemainder(Facing+spin*t,2*Math.PI);
             }
             heading=Facing;if(!ready){lastSpeed=shown=speed;lastHeading=heading;}
             // The step grows out of standing and dies away into it.
@@ -82,7 +83,7 @@ namespace VectorLab.Research
             ready=true;if(down){stance.Reset();limps=0;lean=bank=fright=0;return(float)ground(x,z);}
             double sit=Math.Max(0,seat),up=1-sit;
             FootPose.Carry(turns,(lean+stoop)*up,bank*up,0);
-            double breath=Math.Sin((seconds+phase)*Math.PI*2*.27);
+            double breath=Math.Sin((seconds+phase)*Math.PI*2*breathRate);
             void Add(Bone b,Turn t){turns[(int)b]=t*turns[(int)b];}
             Add(Bone.Spine2,Turn.About(0,-breath*.7));Add(Bone.LeftClavicle,Turn.About(2,-breath*.5));Add(Bone.RightClavicle,Turn.About(2,breath*.5));
             if(doing!=TownPeople.Kind.Text&&doing!=TownPeople.Kind.Phone)

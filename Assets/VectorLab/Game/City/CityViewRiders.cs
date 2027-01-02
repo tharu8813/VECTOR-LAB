@@ -76,7 +76,7 @@ namespace VectorLab.Research
         {
             int look=Math.Max(0,d.Lit);var list=new Material[looks.Length];for(int i=0;i<list.Length;i++)list[i]=(TownCar.Look)looks[i]==TownCar.Look.Glass?clearGlass:Of(d.Body,looks[i],d.Paint,look/2,look%2);return list;
         }
-        private static void See(DrawnPerson who,bool seen){if(!seen&&who?.StillLook!=null&&who.StillLook.enabled)who.StillLook.enabled=false;if(who!=null&&who.Renderer.enabled!=seen)who.Renderer.enabled=seen;if(who!=null)ShowWorn(who,seen,false);}
+        private static void See(DrawnPerson who,bool seen){if(!seen&&who?.StillLook!=null&&who.StillLook.enabled)who.StillLook.enabled=false;if(who!=null&&who.Renderer!=null&&who.Renderer.enabled!=seen)who.Renderer.enabled=seen;if(who!=null)ShowWorn(who,seen,false);}
         private void Ride(DrawnCar d,int number,double alpha,Vector3 eye)
         {
             if(clearGlass==null||d.Car.Model==TownFleet.Sport)return;
@@ -132,18 +132,8 @@ namespace VectorLab.Research
                     way.Pose(t,r.Turned,clock+car.Who*1.7,-shift.y,turns,out var pelvis,default,body,out_!=null&&!out_.Leaving?1:0);Place(r.Driver,shift,pelvis,level);
                 }
             }
-            if(!car.Owned&&car.Company)
-            {
-                if(r.Beside==null){if(newRiders++>0)return;r.Beside=Seated(car.Who+5,r,car.Unit);}
-                if(r.Fresh||away<9||(turn+number)%4==1)
-                {
-                    // Sits like the driver, the hands in the lap or at a telephone.
-                    int who=car.Who+5;var shift=inside.Shape.Shift;WayOf(who).Pose(0,0,clock+who*1.3,-shift.y,turns,out var pelvis,new DriverSeat(),new DriverBody{Look=(float)(Math.Sin(clock*.23+number)*Math.Max(0,Math.Sin(clock*.11+number*1.9))*-38)});
-                    figures.Pose(r.Beside.Look,0,0,clock+who*2.1,0,rest,out _,TownPeople.Kind.Idle,false,1);
-                    for(int b=(int)TownPeople.Bone.LeftClavicle;b<=(int)TownPeople.Bone.RightHand;b++)turns[b]=rest[b];
-                    ArmRoom.Of(r.Beside.Look).Keep(turns,pelvis);Telephone(r.Beside,who%3==0?TownPeople.Kind.Text:TownPeople.Kind.Idle,true);ShowPhone(r.Beside,pelvis);Place(r.Beside,new Vector3(.74f-shift.x,shift.y,shift.z),pelvis,level);
-                }
-            }
+            // Living Citizens Rule (AGENTS.md): no visual-only dummy passengers (Beside); only real CityLife.Person riders (Driver, Fare).
+            if(r.Beside!=null)Drop(ref r.Beside);
             var passenger=guest;
             if(passenger==null||passenger.Doing!=CityLife.Doing.Aboard)Drop(ref r.Fare);
             else

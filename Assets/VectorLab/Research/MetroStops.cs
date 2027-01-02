@@ -203,7 +203,7 @@ namespace VectorLab.Research
         // The roof over the stairs: flat, rounded, striped, of beams, or dark with lights along its edge.
         private static void Canopy(Action<float,float,float,float,float,float,Part,bool> piece,StairFront f,float half,float length)
         {
-            float side=half+.25f,from=-length-.3f,to=length+.8f;void P(float s0,float s1,float y0,float y1,float a0,float a1,Part part)=>piece(s0,s1,y0,y1,a0,a1,part,false);
+            float side=half+.25f,from=-length-.3f,to=length+.62f;void P(float s0,float s1,float y0,float y1,float a0,float a1,Part part)=>piece(s0,s1,y0,y1,a0,a1,part,false);
             switch(f.Shape)
             {
                 case 1:P(-side,side,2.6f,2.74f,from,to,f.Roof);for(int i=1;i<5;i++){float w=side*(float)Math.Cos(i*.33f);P(-w,w,2.74f+(i-1)*.12f,2.74f+i*.12f,from+.05f,to-.2f,f.Roof);}break;
@@ -211,14 +211,14 @@ namespace VectorLab.Research
                 case 3:P(-side,side,2.70f,2.74f,from,to,Part.ShopGlass);foreach(float s in new[]{-side,side-.12f})P(s,s+.12f,2.52f,2.70f,from,to,f.Roof);for(float a=from+.1f;a<to-.1f;a+=.45f)P(-side,side,2.74f,2.92f,a,a+.09f,f.Roof);break;
                 case 4:P(-side,side,2.6f,2.86f,from,to,f.Roof);foreach(float s in new[]{-side-.02f,side})P(s,s+.02f,2.70f,2.74f,from,to,Part.Lamp);for(int i=0;i<14;i++){float a=from+.3f+i*(to-from-.6f)/13,s=side*.8f*(float)Math.Sin(i*2.4f);P(s-.05f,s+.05f,2.86f,2.90f,a-.05f,a+.05f,Part.Lamp);}break;
                 case 5:
-                    // A sail of glass that rises towards the street.
-                    for(int i=0;i<10;i++){float w=(to-from)/10,y=2.62f+.9f*(1-i/9f)*(1-i/9f);P(-side,side,y,y+.05f,from+i*w,from+(i+1)*w,Part.ShopGlass);foreach(float s in new[]{-side,side-.09f})P(s,s+.09f,2.5f,y+.05f,from+i*w,from+(i+1)*w,f.Roof);}P(-side,side,3.48f,3.62f,from-.06f,from+.02f,f.Roof);break;
+                    // A sail of glass that rises towards the street (+a / to).
+                    for(int i=0;i<10;i++){float w=(to-from)/10,t=i/9f,y=2.62f+.9f*t*t;P(-side,side,y,y+.05f,from+i*w,from+(i+1)*w,Part.ShopGlass);foreach(float s in new[]{-side,side-.09f})P(s,s+.09f,2.5f,y+.05f,from+i*w,from+(i+1)*w,f.Roof);}P(-side,side,3.48f,3.62f,to-.08f,to+.02f,f.Roof);break;
                 case 6:
-                    // A heavy slab of stone with a cornice.
-                    P(-side,side,2.6f,3.0f,from,to,Part.WallGranite);P(-side-.12f,side+.12f,3.0f,3.14f,from-.12f,to+.12f,f.Roof);P(-side-.05f,side+.05f,2.5f,2.6f,from-.05f,to+.05f,Part.LineYellow);break;
+                    // A heavy slab of stone with a cornice kept behind the front station sign.
+                    P(-side,side,2.6f,3.0f,from,to,Part.WallGranite);P(-side-.12f,side+.12f,3.0f,3.14f,from-.12f,to+.02f,f.Roof);P(-side-.05f,side+.05f,2.5f,2.6f,from-.05f,to+.02f,Part.LineYellow);break;
                 case 7:
-                    // A roof of tiles, steeper towards its ridge, over a painted beam.
-                    P(-side,side,2.46f,2.62f,from,to,Part.RoofGreen);P(-side-.05f,side+.05f,2.62f,2.70f,from-.1f,to+.1f,Part.Lacquer);for(int i=0;i<7;i++){float w=(side+.42f)*(1-i/7.6f);P(-w,w,2.70f+i*.11f,2.82f+i*.11f,from-.35f+i*.02f,to+.2f,f.Roof);}P(-.12f,.12f,3.44f,3.66f,from-.36f,to+.2f,Part.Trim);break;
+                    // A roof of tiles, steeper towards its ridge, over a painted beam (cleared behind front station sign).
+                    P(-side,side,2.46f,2.62f,from,to,Part.RoofGreen);P(-side-.05f,side+.05f,2.62f,2.70f,from-.1f,to+.02f,Part.Lacquer);for(int i=0;i<7;i++){float w=(side+.42f)*(1-i/7.6f);P(-w,w,2.70f+i*.11f,2.82f+i*.11f,from-.35f+i*.02f,to+.02f,f.Roof);}P(-.12f,.12f,3.44f,3.66f,from-.36f,to+.02f,Part.Trim);break;
                 default:P(-side,side,2.6f,2.74f,from,to,f.Roof);foreach(float s in new[]{-side-.02f,side})P(s,s+.02f,2.64f,2.70f,from,to,Part.Panel);break;
             }
         }

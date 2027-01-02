@@ -16,6 +16,7 @@ namespace VectorLab
         public static void Shape()=>InSeoul(()=>
         {
             Require(OuterLand.Here&&OuterLand.Ways.Count>10,"There are roads");double all=0;string text="";
+            Require(Math.Abs(OuterLand.RingEast-2490)<1&&Math.Abs(OuterLand.RingWest+650)<1,"The Seoul core stays fixed");
             foreach(var w in OuterLand.Ways)
             {
                 double steep=0,bend=0,change=0;var p=w.Points;
@@ -85,7 +86,14 @@ namespace VectorLab
                 all+=F($" {start.Name} {longest:F0} m");
             }
             // The sea is no place to walk to, the island and the fields are.
-            Require(OuterLand.Open(-5266,20)&&OuterLand.Open(3440,770)&&!OuterLand.Open(-2500,-600)&&!OuterLand.Open(OuterLand.East+5,0),"Where one may go");Debug.Log("VECTOR LAB OUTER GUIDES PASS | "+ways+" ways, the longest:"+all);
+            Require(OuterLand.Open(-5266,20)&&OuterLand.Open(3810,790)&&OuterLand.Open(3730,-700)&&!OuterLand.Open(-2500,-600)&&!OuterLand.Open(OuterLand.East+5,0),"Where one may go");
+            Require(!OuterLand.Open(OuterLand.RiverX(1450),1450)&&!OuterLand.Open(OuterLand.PondX,OuterLand.PondZ),"Water is not drivable");
+            Require(Math.Abs(OuterLand.RiverX(OuterLand.PondZ)-OuterLand.PondX)<OuterLand.PondR+OuterLand.RiverHalfWidth,"The river joins the reservoir");
+            bool crossing=false;foreach(var w in OuterLand.Ways)if(w.Name=="East"&&w.A.Gate>=0)for(double s=0;s<w.Length;s+=2)
+            {
+                OuterLand.At(w,s,0,out double x,out double z,out _,out _,out _);if(OuterLand.RiverDistance(x,z)>=OuterLand.RiverHalfWidth||OuterLand.Edge(x,z,out _,out _)>=0)continue;crossing=OuterLand.Open(x,z);break;
+            }
+            Require(crossing,"The east road crosses the river on its bridge");Debug.Log("VECTOR LAB OUTER GUIDES PASS | "+ways+" ways, the longest:"+all);
         });
         public static void Lanes()=>InSeoul(()=>
         {

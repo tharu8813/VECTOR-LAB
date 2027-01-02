@@ -177,12 +177,15 @@ namespace VectorLab.Research
         public static int Width=>(int)((SpatialCity.EdgeMaxX+60-X0)*Metre);
         public static int Height=>(int)(((SpatialCityHill.Here?SpatialCityHill.North+40:SpatialCity.EdgeMaxZ+60)-Z0)*Metre);
         // Red, green, blue for every point, from the lower left; opaque. Takes a moment, so not on the thread that draws.
-        public static byte[] Paint()
+        public static byte[] Paint()=>Paint(default,out _,out _);
+        public static byte[] Paint(System.Threading.CancellationToken token,out int width,out int height)
         {
-            int w=Width,h=Height;var p=new byte[w*h*4];
+            int w=width=Width,h=height=Height;var p=new byte[w*h*4];
             void Dot(int x,int y,int r,int g,int b){int k=(y*w+x)*4;p[k]=(byte)r;p[k+1]=(byte)g;p[k+2]=(byte)b;p[k+3]=255;}
-            System.Threading.Tasks.Parallel.For(0,h,y=>
+            var opts=new System.Threading.Tasks.ParallelOptions{CancellationToken=token};
+            System.Threading.Tasks.Parallel.For(0,h,opts,y=>
             {
+                token.ThrowIfCancellationRequested();
                 double z=Z0+(y+.5)/Metre;for(int x=0;x<w;x++)
                 {
                     double at=X0+(x+.5)/Metre,edge=SpatialCity.Curb(at,z,out _,out _);var block=SpatialCity.BlockAt(at,z);bool inside=block!=null&&at>block.X0-6&&at<block.X1+6&&z>block.Z0-6&&z<block.Z1+6;
@@ -194,6 +197,7 @@ namespace VectorLab.Research
             });
             foreach(var b in SpatialCityScenery.Buildings)
             {
+                token.ThrowIfCancellationRequested();
                 int x0=(int)((b.X0-X0)*Metre),x1=(int)((b.X1-X0)*Metre),y0=(int)((b.Z0-Z0)*Metre),y1=(int)((b.Z1-Z0)*Metre);int up=Math.Min(26,b.Floors*2);
                 for(int y=Math.Max(0,y0);y<Math.Min(h,y1);y++)for(int x=Math.Max(0,x0);x<Math.Min(w,x1);x++){bool rim=x==x0||y==y0||x==x1-1||y==y1-1;Dot(x,y,rim?52:70+up,rim?57:75+up,rim?66:85+up);}
             }

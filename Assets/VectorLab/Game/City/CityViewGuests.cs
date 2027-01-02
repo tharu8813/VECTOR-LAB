@@ -9,7 +9,6 @@ namespace VectorLab.Research
     public sealed partial class CityView
     {
         private const float FarGuest=40,DropGuest=70;
-        private readonly Dictionary<int,DrawnPerson> guests=new Dictionary<int,DrawnPerson>();
         private readonly Dictionary<int,Material[]> indoors=new Dictionary<int,Material[]>();
         private float shopGlow;
         public float ShopGlow=>shopGlow;
@@ -19,12 +18,14 @@ namespace VectorLab.Research
         private TownPeople.Kind Habit(int look)
         {
             // Everybody finds something else to do after a while; nobody at the telephone is there all day.
-            int while_=(int)((life.World.Time+look*7.3)/48);switch((look+while_*3)%11){case 2:return TownPeople.Kind.Phone;case 5:return TownPeople.Kind.Text;case 7:case 9:return TownPeople.Kind.Waiting;case 0:case 4:return TownPeople.Kind.Look;default:return TownPeople.Kind.Idle;}
+            double span=34+(look%7)*5.0;
+            int while_=(int)((life.World.Time+look*7.3)/span);switch((look+while_*3)%11){case 2:return TownPeople.Kind.Phone;case 5:return TownPeople.Kind.Text;case 7:case 9:return TownPeople.Kind.Waiting;case 0:case 4:return TownPeople.Kind.Look;default:return TownPeople.Kind.Idle;}
         }
         // For pictures: what somebody does with their arms.
         public TownPeople.Kind KindOf(CityLife.Person q)=>Doing(q);
         private TownPeople.Kind Doing(CityLife.Person q)
         {
+            if(q.Staff!=null)return q.Staff.PoseKind;
             // On the telephone for help, or filming what happened.
             if(q.Duty==CityLife.Duty.Calls)return TownPeople.Kind.Phone;if(q.Duty!=CityLife.Duty.None)return TownPeople.Kind.Idle;if(q.Watches!=null&&!q.Sent)return q.Look%5==0?TownPeople.Kind.Text:q.Look%5==1?TownPeople.Kind.Talk:TownPeople.Kind.Look;
             if(q.Bike!=null||q.Runner||life.Tipsy(q))switch(q.Act){case CityLife.Act.None:return TownPeople.Kind.Idle;}
@@ -33,11 +34,17 @@ namespace VectorLab.Research
                 case CityLife.Act.Browse:return TownPeople.Kind.Look;
                 // At a window high over the town: a look, a picture, or somebody has to hear of it.
                 case CityLife.Act.View:switch(q.Look%4){case 0:return TownPeople.Kind.Text;case 1:return TownPeople.Kind.Phone;case 2:return TownPeople.Kind.Look;default:return TownPeople.Kind.Waiting;}
-                case CityLife.Act.Hail:return TownPeople.Kind.Waiting;case CityLife.Act.Lock:return TownPeople.Kind.Idle;case CityLife.Act.Serve:return ((int)(now/3.3+q.Look*.7))%2==0?TownPeople.Kind.Talk:TownPeople.Kind.Waiting;
+                case CityLife.Act.Hail:return TownPeople.Kind.Waiting;case CityLife.Act.Lock:return TownPeople.Kind.Idle;case CityLife.Act.Serve:return ((int)(now/(2.8+(q.Look%5)*.45)+q.Look*.7))%2==0?TownPeople.Kind.Talk:TownPeople.Kind.Waiting;
                 case CityLife.Act.Await:return q.Look%3==0?TownPeople.Kind.Waiting:q.Look%3==1?TownPeople.Kind.Text:TownPeople.Kind.Look;
+                case CityLife.Act.Queue:
+                {
+                    if(q.BusLookUntil>now)return q.Look%2==0?TownPeople.Kind.Look:TownPeople.Kind.Waiting;
+                    double span=18+(q.Look%6)*4.5;int step_=(int)((now+q.Look*5.1)/span);
+                    switch((q.Look+step_*3)%7){case 0:case 3:return TownPeople.Kind.Waiting;case 1:return TownPeople.Kind.Text;case 2:return TownPeople.Kind.Phone;case 4:case 5:return TownPeople.Kind.Look;default:return TownPeople.Kind.Idle;}
+                }
                 case CityLife.Act.Table:
                 {
-                    var other=q.Friend??q.With;if(q.Seat<1)return TownPeople.Kind.Idle;if(other!=null&&other.Act==CityLife.Act.Table&&other.Seat>=1)return ((int)Math.Floor(now/4.3)+(other.Look<q.Look?1:0))%2==0?TownPeople.Kind.Talk:TownPeople.Kind.Listen;
+                    var other=q.Friend??q.With;if(q.Seat<1)return TownPeople.Kind.Idle;if(other!=null&&other.Act==CityLife.Act.Table&&other.Seat>=1)return q.Speaks(now)?TownPeople.Kind.Talk:TownPeople.Kind.Listen;
                     return q.Eats||q.Look%3==0?TownPeople.Kind.Idle:TownPeople.Kind.Text;
                 }
                 case CityLife.Act.Chat:return q.Settled?q.Speaks(life.World.Time)?TownPeople.Kind.Talk:TownPeople.Kind.Listen:TownPeople.Kind.Idle;
@@ -81,12 +88,26 @@ namespace VectorLab.Research
         private Material[] Indoors(DrawnPerson d)
         {
             int number=d.Key;if(indoors.TryGetValue(number,out var known))return known;
-            var list=(Material[])d.Renderer.sharedMaterials.Clone();var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/PersonLit"):null;
+            var list=(Material[])d.Materials.Clone();var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/PersonLit"):null;
             if(saved!=null)for(int i=0;i<list.Length;i++)
             {
-                var from=list[i];var m=list[i]=i<2?new Material(saved){name=from.name+" indoors"}:new Material(from){name=from.name+" indoors"};materials.Add(RenderMaterials.Moving(m));var picture=from.GetTexture("_BaseColorMap");
-                if(i<2){m.SetTexture("_BaseColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));}
-                else{m.EnableKeyword("_EMISSIVE_COLOR_MAP");if(m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.14f);}
+                var from=list[i];
+                if(i>=2)
+                {
+                    // Hair is alpha-tested and cut out by its texture. The indoor emissive map
+                    // samples the hair RGB with exposure weight zero, which blows the strands
+                    // out into bright white patches inside the dark subway car. Keep hair out
+                    // of the indoor glow, like the player's own hair in FootView.
+                    var hair=list[i]=new Material(from){name=from.name+" indoors"};
+                    materials.Add(RenderMaterials.Moving(hair));
+                    if(hair.HasProperty("_EmissiveColor"))hair.SetColor("_EmissiveColor",Color.black);
+                    if(hair.HasProperty("_EmissiveExposureWeight"))hair.SetFloat("_EmissiveExposureWeight",1);
+                    if(hair.HasProperty("_EmissiveColorMap"))hair.SetTexture("_EmissiveColorMap",null);
+                    hair.DisableKeyword("_EMISSIVE_COLOR_MAP");
+                    continue;
+                }
+                var m=list[i]=new Material(saved){name=from.name+" indoors"};materials.Add(RenderMaterials.Moving(m));var picture=from.GetTexture("_BaseColorMap");
+                m.SetTexture("_BaseColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));
                 if(picture!=null&&m.HasProperty("_EmissiveColorMap"))m.SetTexture("_EmissiveColorMap",picture);
                 Light(m);
             }
@@ -94,45 +115,12 @@ namespace VectorLab.Research
         }
         private void Light(Material m){float k=shopGlow*.62f;RenderMaterials.SetGlow(m,new Color(k,k*.97f,k*.92f));}
         private void LightGuests(float glow)
-        {shopGlow=glow;foreach(var list in indoors.Values)for(int i=0;i<list.Length;i++)Light(list[i]);}
+        {shopGlow=glow;foreach(var list in indoors.Values)for(int i=0;i<Math.Min(2,list.Length);i++)Light(list[i]);}
         private void DrawGuests(Vector3 eye,bool jump)
         {
-            if(figures==null)return;
-            float guestScale=Mathf.Lerp(.55f,1f,DetailScale),farGuest=FarGuest*guestScale,dropGuest=DropGuest*guestScale;
-            var all=SpatialCityScenery.Guests;int room=jump?200:1;
-            for(int i=0;i<all.Count;i++)
-            {
-                var g=all[i];var atGuest=errands.TryGetValue(i,out var current)?current.At:g.Position;
-                float dx=atGuest.x-eye.x,dz=atGuest.z-eye.z,away=(float)Math.Sqrt(dx*dx+dz*dz);bool there=guests.TryGetValue(i,out var d);
-                if(!there)
-                {
-                    if(away>farGuest||room--<=0)continue;
-                    d=Show(new CityLife.Person{Look=g.Look});d.Renderer.sharedMaterials=Indoors(d);d.Renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;d.Root.name="Guest";Serve(d,g);d.Root.transform.localPosition=g.Position;
-                    d.Root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(g.Heading),0,(float)Math.Sin(g.Heading)));guests.Add(i,d);
-                }
-                if(away>dropGuest){UnityEngine.Object.Destroy(d.Root);guests.Remove(i);EndStroll(i);continue;}
-                StepStroll(i,g,step);
-                bool seen=away<farGuest+5;
-                See(d,seen);
-                if(!seen){HideHeld(d);Show(d,0);continue;}
-                int level=away<7?0:away<16?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
-                // Behind walls and behind the eye nobody needs to breathe.
-                if(there&&!d.Renderer.isVisible&&!errands.ContainsKey(i))continue;
-                bool sent=errands.TryGetValue(i,out var errand);if(sent)Stand(d,errand.At,errand.Heading);
-                Vector3 pelvis;bool near=away<9;var does=Telephone(d,sent?errand.Kind:g.Kind,!there);
-                double seatPose=sent&&errand.Seated?1:g.Kind==TownPeople.Kind.Sit?1:sent?0:-1;
-                if(near)
-                {
-                    // Whoever works in a shop walks on a level floor.
-                    if(d.Motion==null){d.Motion=new WalkerMotion(figures,d.Look,g.Look);d.Ground=(a,b)=>0;}if(!d.Moving)d.Motion.Reset();var at=(sent?errand.At:g.Position)/d.Scale;
-                    d.Motion.Pose(at.x,at.z,sent?errand.Heading:g.Heading,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,false,does,seatPose,0,false,step,d.Ground,turns,out pelvis);
-                    if(sent&&!errand.Seated)Stand(d,errand.At,d.Motion.Facing);
-                }
-                else figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out pelvis,does,false,seatPose);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);
-                if(sent&&errand.Reach>.001f){if(!lidPoses.TryGetValue(-1-i,out var arm))lidPoses.Add(-1-i,arm=new FootPose(figures,d.Look));arm.Hand(turns,pelvis,Quaternion.Inverse(d.Root.transform.localRotation)*(errand.Hand-d.Root.transform.localPosition)/d.Scale,errand.Reach);}
-                d.Moving=near;ShowPhone(d,pelvis);Closes(d,0,d.Person.Eats?.62f:d.Calls>.35f?.34f:0);if(d.Person.Eats){if(away<16)Carry(d,d.Person,pelvis,false,false);else Show(d,0);}
-                d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
-            }
+            // Living Citizens Rule (AGENTS.md): all shop, restaurant, mechanic, drive-thru, ticket,
+            // tower, and facility staff are persistent CityLife.Person agents (CityLifeStaff.cs)
+            // rendered by CityView's main people loop. Zero static/duplicate guest mannequins.
         }
     }
 }

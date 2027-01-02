@@ -30,10 +30,13 @@ namespace VectorLab.Game
             if(seen<.01f){if(fog!=null)fog.gameObject.SetActive(false);return;}
             if(fog==null)
             {
-                wisps=new Texture3D(Grain,Grain,Grain,TextureFormat.RGBA32,false){name="Wisps of mist",wrapMode=TextureWrapMode.Repeat};var bits=new Color32[Grain*Grain*Grain];
-                for(int z=0;z<Grain;z++)for(int y=0;y<Grain;y++)for(int x=0;x<Grain;x++)
-                {float n=.6f*Noise(x,y,z,4)+.28f*Noise(x,y,z,8)+.12f*Noise(x,y,z,16);byte a=(byte)(255*Mathf.SmoothStep(0,1,Mathf.Clamp01((n-.30f)/.42f)));bits[(z*Grain+y)*Grain+x]=new Color32(255,255,255,a);}
-                wisps.SetPixels32(bits);wisps.Apply(false,true);
+                if(wisps==null)
+                {
+                    wisps=new Texture3D(Grain,Grain,Grain,TextureFormat.RGBA32,false){name="Wisps of mist",wrapMode=TextureWrapMode.Repeat};var bits=new Color32[Grain*Grain*Grain];
+                    for(int z=0;z<Grain;z++)for(int y=0;y<Grain;y++)for(int x=0;x<Grain;x++)
+                    {float n=.6f*Noise(x,y,z,4)+.28f*Noise(x,y,z,8)+.12f*Noise(x,y,z,16);byte a=(byte)(255*Mathf.SmoothStep(0,1,Mathf.Clamp01((n-.30f)/.42f)));bits[(z*Grain+y)*Grain+x]=new Color32(255,255,255,a);}
+                    wisps.SetPixels32(bits);wisps.Apply(false,true);
+                }
                 fog=new GameObject("Mist on the ground").AddComponent<LocalVolumetricFog>();
             }
             fog.gameObject.SetActive(true);drift+=new Vector3(.55f,.03f,.32f)*dt;fog.transform.position=new Vector3(at.x,at.y+Size.y*.5f-2.2f,at.z);

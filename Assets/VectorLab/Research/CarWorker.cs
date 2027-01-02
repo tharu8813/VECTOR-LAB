@@ -9,13 +9,16 @@ namespace VectorLab.Research
     public sealed class CarWorker:IDisposable
     {
         private readonly ManualResetEventSlim wanted=new ManualResetEventSlim(false,0),done=new ManualResetEventSlim(true,200);
+        private readonly Thread thread;
         private Action work;
         private Exception trouble;
         private volatile bool ends;
         public bool Busy=>!done.IsSet;
-        public CarWorker()
+        public CarWorker():this("Car ahead"){}
+        internal CarWorker(string name)
         {
-            new Thread(Run){IsBackground=true,Name="Car ahead",Priority=ThreadPriority.AboveNormal}.Start();
+            thread=new Thread(Run){IsBackground=true,Name=name,Priority=ThreadPriority.AboveNormal};
+            thread.Start();
         }
         public void Begin(Action what)
         {
@@ -38,6 +41,15 @@ namespace VectorLab.Research
                 finally{work=null;done.Set();}
             }
         }
-        public void Dispose(){if(ends)return;done.Wait();ends=true;wanted.Set();}
+        public void Dispose()
+        {
+            if(ends)return;
+            done.Wait();
+            ends=true;
+            wanted.Set();
+            if(thread!=null&&thread.IsAlive)thread.Join(2000);
+            wanted.Dispose();
+            done.Dispose();
+        }
     }
 }

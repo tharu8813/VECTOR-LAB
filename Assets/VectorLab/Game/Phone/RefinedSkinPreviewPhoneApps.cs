@@ -55,17 +55,27 @@ namespace VectorLab.Research
             if(key==PhoneKey.Select){if(r.Do!=null){PhoneSound("Tap",.12f);phonePressed=motion.Now;r.Do();}else r.Side?.Invoke(1);}else if((key==PhoneKey.Left||key==PhoneKey.Right)&&r.Side!=null){PhoneSound("Tap",.10f);r.Side(key==PhoneKey.Right?1:-1);}
             FillApp();if(phone.Focus>=PhoneTaking)phone.Aim(Math.Max(0,PhoneTaking-1));
         }
-        private float phonePressed=-9;
+        private float phonePressed=-9,phoneAppNextFill=-9;
+        private PhoneApp phoneFillApp=(PhoneApp)(-1);private int phoneFillPage=-1,phoneFillArg=-1;
+        private readonly List<(double D,BusStops.Stop S)> phoneTransitStops=new List<(double,BusStops.Stop)>();
+        private readonly List<(double D,SpatialCityVenues.Site Site,List<MetroCall> Calls)> phoneTransitStations=new List<(double,SpatialCityVenues.Site,List<MetroCall>)>();
+        private readonly HashSet<SpatialCityVenues.Site> phoneTransitSites=new HashSet<SpatialCityVenues.Site>();
+        private readonly List<string> phoneTransitBadges=new List<string>();
+        private void InvalidatePhoneApp(){phoneAppNextFill=-9;}
         private void OnAppLaunched(PhoneApp app)
         {
-            phoneScroll=0;phone.Missed.RemoveAll(m=>m.App==app);if(app==PhoneApp.Camera)BeginShoot();if(app==PhoneApp.Photos)LoadPhotos();if(app==PhoneApp.Radio)PrepareRadio();if(app==PhoneApp.Music)Music.Awake=true;
+            InvalidatePhoneApp();phoneScroll=0;phone.Missed.RemoveAll(m=>m.App==app);if(app==PhoneApp.Camera)BeginShoot();if(app==PhoneApp.Photos)LoadPhotos();if(app==PhoneApp.Radio)PrepareRadio();if(app==PhoneApp.Music)Music.Awake=true;
         }
 
         // ---- Painting a page ----
 
         private void PrepareAppPictures()
         {
-            FillApp();if(phoneMapTall<=0||!CityMap)return;int w=Mathf.RoundToInt(PhoneWide*ps),h=Mathf.RoundToInt(phoneMapTall*ps);if(phoneMap==null||phoneMap.width!=w||phoneMap.height!=h){if(phoneMap!=null)Destroy(phoneMap);phoneMap=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB){name="Phone map"};}
+            if(phoneFillApp!=phone.App||phoneFillPage!=phone.Page||phoneFillArg!=phone.Arg||Time.unscaledTime>=phoneAppNextFill)
+            {
+                FillApp();phoneFillApp=phone.App;phoneFillPage=phone.Page;phoneFillArg=phone.Arg;phoneAppNextFill=Time.unscaledTime+.25f;
+            }
+            if(phoneMapTall<=0||!CityMap)return;int w=Mathf.RoundToInt(PhoneWide*ps),h=Mathf.RoundToInt(phoneMapTall*ps);if(phoneMap==null||phoneMap.width!=w||phoneMap.height!=h){if(phoneMap!=null)Destroy(phoneMap);phoneMap=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB){name="Phone map"};}
             float keep=menuScale;menuScale=ps;try{var me=DrawnPlace;var at=new Vector2((float)me.X,(float)me.Z);float metres=Below?.5f:.62f;var cab=cityLife?.Cab;if(phone.App==PhoneApp.Taxi&&cab!=null&&!cabAboard){var c=cab.Car.Body.Position;var there=new Vector2((float)c.X,(float)c.Z);metres=Mathf.Clamp((there-at).magnitude/300,.45f,2.2f);at=(at+there)*.5f;}
                 var up=phone.App==PhoneApp.Taxi?Vector2.up:MapForward;Onto(phoneMap,()=>{PaintTown(0,0,PhoneWide,phoneMapTall,at,up,metres,false);if(phone.App==PhoneApp.Taxi&&cab!=null){var c=cab.Car.Body.Position;float x=PhoneWide*.5f+((float)c.X-at.x)/metres,y=phoneMapTall*.5f-((float)c.Z-at.y)/metres;UiRound(Scaled(x-13,y-13,26,26),new Color(.08f,.08f,.1f),13*menuScale);UiRound(Scaled(x-10.5f,y-10.5f,21,21),new Color(1,.78f,.14f),10.5f*menuScale);}});}
             finally{menuScale=keep;}
@@ -158,10 +168,10 @@ namespace VectorLab.Research
             PHead("");if(transitCard<0)PRow(Say("모바일 카드 만들기","Get a mobile card"),()=>{if(PhonePays(CardPrice,Say("교통카드","Transit card"))){transitCard=0;PhoneSay(PhoneApp.Transit,Say("교통카드","Transit card"),Say("카드를 만들었습니다. 충전하면 바로 쓸 수 있습니다","Your card is ready. Top it up to use it"));}},Won(CardPrice));
             else{var r=PRow(Say("충전","Top up"),TopUp,Won(phoneTopUp));r.Side=w=>phoneTopUp=Step(phoneTopUp,w,5000,10000,20000,30000,50000);}
             if(!HasTown||cityLife==null){PHead(Say("도착 정보는 도시에서 볼 수 있습니다","Times are to be had in the city"));return;}
-            var me=FootMap;var stops=new List<(double D,BusStops.Stop S)>();foreach(var s in BusStops.All)stops.Add(((s.Kerb-me).Length,s));stops.Sort((a,b)=>a.D.CompareTo(b.D));
-            for(int i=0;i<Math.Min(3,stops.Count);i++)
+            var me=MapPlace;phoneTransitStops.Clear();foreach(var s in BusStops.All)phoneTransitStops.Add(((s.Kerb-me).Length,s));phoneTransitStops.Sort((a,b)=>a.D.CompareTo(b.D));
+            for(int i=0;i<Math.Min(3,phoneTransitStops.Count);i++)
             {
-                var s=stops[i].S;PHead(BusStopName(s)+"  ·  "+Far(stops[i].D));foreach(int k in s.Lines){var l=BusStops.Lines[k];double due=cityLife.Due(l,l.Index(s),out _);var next=l.Stops[(l.Index(s)+1)%l.Stops.Count];var row=PRow(l.Number+Say("번 버스"," bus"),()=>{if(GuideTo(s.Kerb))PhoneSay(PhoneApp.Maps,BusStopName(s),Say("정류장까지 안내합니다","The way to the stop"));},PhoneDue(due),Say("다음 정류장 ","next stop ")+BusStopName(next));if(due<50)row.Tint=PhoneRed;}
+                var s=phoneTransitStops[i].S;PHead(BusStopName(s)+"  ·  "+Far(phoneTransitStops[i].D));foreach(int k in s.Lines){var l=BusStops.Lines[k];double due=cityLife.Due(l,l.Index(s),out _);var next=l.Stops[(l.Index(s)+1)%l.Stops.Count];var row=PRow(l.Number+Say("번 버스"," bus"),()=>{if(GuideTo(s.Kerb))PhoneSay(PhoneApp.Maps,BusStopName(s),Say("정류장까지 안내합니다","The way to the stop"));},PhoneDue(due),Say("다음 정류장 ","next stop ")+BusStopName(next));if(due<50)row.Tint=PhoneRed;}
             }
             // Every line at its own nearest stop, wherever one is.
             PHead(Say("버스 노선","Bus lines"));foreach(var l in BusStops.Lines)
@@ -169,12 +179,12 @@ namespace VectorLab.Research
                 BusStops.Stop s=null;double least=double.MaxValue;foreach(var q in l.Stops){double d=(q.Kerb-me).Length;if(d<least){least=d;s=q;}}if(s==null)continue;var to=s;PRow(l.Number+Say("번 버스"," bus"),()=>{if(GuideTo(to.Kerb))PhoneSay(PhoneApp.Maps,BusStopName(to),Say("정류장까지 안내합니다","The way to the stop"));},PhoneDue(cityLife.Due(l,l.Index(s),out _)),BusStopName(s)+"  ·  "+Far(least));
             }
             // Every station, the nearest first, with each line and direction that stops there.
-            var near=new List<(double D,SpatialCityVenues.Site Site,List<MetroCall> Calls)>();foreach(var track in MetroTrack.All)foreach(var c in track.Calls)if(!near.Exists(n=>n.Site==c.Site)){var d=c.Site.Door;near.Add(((new TrafficVector(d.x,d.z)-me).Length,c.Site,MetroTrack.At(c.Site)));}near.Sort((a,b)=>a.D.CompareTo(b.D));
-            foreach(var (d,site,calls) in near)
+            phoneTransitStations.Clear();phoneTransitSites.Clear();foreach(var track in MetroTrack.All)foreach(var c in track.Calls)if(phoneTransitSites.Add(c.Site)){var d=c.Site.Door;phoneTransitStations.Add(((new TrafficVector(d.x,d.z)-me).Length,c.Site,MetroTrack.At(c.Site)));}phoneTransitStations.Sort((a,b)=>a.D.CompareTo(b.D));
+            foreach(var (d,site,calls) in phoneTransitStations)
             {
                 var to=new TrafficVector(site.Door.x,site.Door.z);int stop=calls[0].Station;string name=MetroLine.Name(stop,PlayerKorean);
                 calls.Sort((a,b)=>a.Track.Line!=b.Track.Line?a.Track.Line-b.Track.Line:a.Way-b.Way);
-                string badges="";if(MetroLine.Changes(stop)){var seen=new List<string>();foreach(var c in calls){string m=MetroLine.Mark(c.Track.Line);if(!seen.Contains(m))seen.Add(m);}badges=" ["+string.Join("·",seen)+"]";}
+                string badges="";if(MetroLine.Changes(stop)){phoneTransitBadges.Clear();foreach(var c in calls){string m=MetroLine.Mark(c.Track.Line);if(!phoneTransitBadges.Contains(m))phoneTransitBadges.Add(m);}badges=" ["+string.Join("·",phoneTransitBadges)+"]";}
                 PHead(name+badges+"  ·  "+Far(d));
                 foreach(var c in calls){double since=c.Since(MetroNow),due=since<MetroLine.Stands?-1:c.Track.Round-since;var row=PRow(MetroLine.Title(c.Track.Line,PlayerKorean)+" "+MetroLine.Way(c.Track.Line,c.Way,PlayerKorean),()=>{if(GuideTo(to))PhoneSay(PhoneApp.Maps,name,Say("역까지 안내합니다","The way to the station"));},PhoneDue(due),PlayerKorean?MetroLine.Name(c.Next,true)+" 방면":"towards "+MetroLine.Name(c.Next,false));if(due>=0&&due<50)row.Tint=PhoneRed;}
             }
@@ -199,23 +209,23 @@ namespace VectorLab.Research
                 phoneMapTall=270;PTop(376,y=>
                 {
                     PhoneMapPicture(y,270);bool there=cab.Now==CityLife.Ride.Waits,rides=cabAboard;PT(24,y+282,PhoneWide-48,34,rides?Say("목적지로 가는 중","On the way"):there?Say("택시가 도착했습니다","Your taxi is here"):Say("택시가 오고 있습니다","Your taxi is coming"),24,PhoneInk,TextAnchor.MiddleLeft,true);
-                    PT(24,y+318,PhoneWide-48,24,rides?(cabName??"")+"  ·  "+Say("요금 ","fare ")+Won(CabFare(cab.Metres)):there?Say("차 옆에서 탑승 버튼을 누르세요","Stand beside it and get in"):CabMinutes(cab)+"  ·  "+Far((cab.Car.Body.Position-FootMap).Length),16,PhoneSoft);PT(24,y+342,PhoneWide-48,22,Say("목적지  ","to  ")+(cabName??Say("지도에서 고르거나 타서 말하기","choose on the map or tell the driver")),15,PhoneSoft);
+                    PT(24,y+318,PhoneWide-48,24,rides?(cabName??"")+"  ·  "+Say("요금 ","fare ")+Won(CabFare(cab.Metres)):there?Say("차 옆에서 탑승 버튼을 누르세요","Stand beside it and get in"):CabMinutes(cab)+"  ·  "+Far((cab.Car.Body.Position-MapPlace).Length),16,PhoneSoft);PT(24,y+342,PhoneWide-48,22,Say("목적지  ","to  ")+(cabName??Say("지도에서 고르거나 타서 말하기","choose on the map or tell the driver")),15,PhoneSoft);
                 });
                 PHead("");if(cabAboard){PRow(Say("여기서 내려 주세요","Let me out here"),()=>{cityLife.StopCab();PhoneSay(PhoneApp.Taxi,ContactName(PhoneContact.Taxi),Say("세울 수 있는 곳에서 세워 드리겠습니다","I will stop where I can"));});return;}
                 PRow(Say("택시까지 길 안내","The way to the taxi"),()=>{if(GuideTo(cab.Car.Body.Position))cabWay=guide.Goal;});PRow(Say("호출 취소","Cancel"),()=>{DropCab();phone.Aim(0);phone.Message(PhoneContact.Taxi,ContactName(PhoneContact.Taxi),Say("호출이 취소되었습니다.","Your taxi was cancelled."));}).Tint=PhoneRed;return;
             }
             PTop(64,y=>{PT(24,y,PhoneWide-48,30,Say("어디로 갈까요?","Where to?"),21,PhoneInk,TextAnchor.MiddleLeft,true);PT(24,y+30,PhoneWide-48,22,Say("기본요금 ","from ")+Won(4800)+Say(" · 도착하면 계좌에서 결제됩니다"," · paid from your account"),14,PhoneSoft);});
-            PHead(Say("목적지","Destinations"));int n=0;foreach(var (name,at) in CabGoals()){int which=n++;PRow(name,()=>phone.Push(1,which),"≈ "+Won(CabFare((at-FootMap).Length*1.35)),Far((at-FootMap).Length)).Goes=true;}
+            PHead(Say("목적지","Destinations"));int n=0;foreach(var (name,at) in CabGoals()){int which=n++;PRow(name,()=>phone.Push(1,which),"≈ "+Won(CabFare((at-MapPlace).Length*1.35)),Far((at-MapPlace).Length)).Goes=true;}
             // Whoever would rather walk to one that waits.
-            if(TownGoal("TaxiStand",out var row)){int waits=0;foreach(var r in cityLife.TaxiRows)if((r.At.Wait-row).Length<1)waits=r.Waiting;PHead(Say("가까운 승강장","The nearest stand"));PRow(PlaceName("TaxiStand",row),()=>{if(GuideTo(row)){phone.Aim(0);PhoneSay(PhoneApp.Maps,PlaceName("TaxiStand",row),Say("길 안내를 시작합니다","Directions started"));}},Say("대기 택시 ","taxis waiting: ")+waits+Say("대",""),Far((row-FootMap).Length));}
+            if(TownGoal("TaxiStand",out var row)){int waits=0;foreach(var r in cityLife.TaxiRows)if((r.At.Wait-row).Length<1)waits=r.Waiting;PHead(Say("가까운 승강장","The nearest stand"));PRow(PlaceName("TaxiStand",row),()=>{if(GuideTo(row)){phone.Aim(0);PhoneSay(PhoneApp.Maps,PlaceName("TaxiStand",row),Say("길 안내를 시작합니다","Directions started"));}},Say("대기 택시 ","taxis waiting: ")+waits+Say("대",""),Far((row-MapPlace).Length));}
         }
         private List<(string Name,TrafficVector At)> CabGoals()
         {
-            var list=new List<(string,TrafficVector)>();if(!HasTown)return list;if(Guiding&&!GuidesToCab)list.Add((Say("지도에서 고른 곳","The place on the map"),guide.Goal));foreach(var g in TownGoals)if(g.Id!="Stop"&&g.Id!="TaxiStand"&&!(g.Id=="Car"&&ownCarAway)&&TownGoal(g.Id,out var at)&&(at-FootMap).Length>70)list.Add((g.Name,at));return list;
+            var list=new List<(string,TrafficVector)>();if(!HasTown)return list;if(Guiding&&!GuidesToCab)list.Add((Say("지도에서 고른 곳","The place on the map"),guide.Goal));foreach(var g in TownGoals)if(g.Id!="Stop"&&g.Id!="TaxiStand"&&!(g.Id=="Car"&&ownCarAway)&&TownGoal(g.Id,out var at)&&(at-MapPlace).Length>70)list.Add((g.Name,at));return list;
         }
         private void FillTaxiTo()
         {
-            var goals=CabGoals();if(phone.Arg>=goals.Count){phone.Pop();FillApp();return;}var (name,at)=goals[phone.Arg];double way=(at-FootMap).Length*1.35;
+            var goals=CabGoals();if(phone.Arg>=goals.Count){phone.Pop();FillApp();return;}var (name,at)=goals[phone.Arg];double way=(at-MapPlace).Length*1.35;
             phoneMapTall=250;PTop(350,y=>{PhoneMapPicture(y+8,250);PT(24,y+270,PhoneWide-48,32,name,23,PhoneInk,TextAnchor.MiddleLeft,true);PT(24,y+304,PhoneWide-48,24,Say("예상 요금 ","about ")+Won(CabFare(way))+"  ·  "+Far(way),16,PhoneSoft);});
             PHead("");PRow(Say("여기로 택시 부르기","Call a taxi here"),()=>CallTaxi(name,at)).Tint=PhoneBlue;
         }
@@ -255,12 +265,10 @@ namespace VectorLab.Research
 
         // ---- Money ----
 
-        private readonly List<(double When,string At,int Won,int After)> bankLog=new List<(double,string,int,int)>();private int bankKnown=int.MinValue;private string phonePaidAt;
+        private readonly BankStatementLedger bankLedger=new BankStatementLedger();
+        private string phonePaidAt{set{if(value==null)bankLedger.ClearPending();else bankLedger.TagNext(value);}}
         // Whatever moves on the account, wherever it was paid.
-        private void StepBank()
-        {
-            int now=wallet.Account;if(bankKnown==int.MinValue){bankKnown=now;return;}if(now==bankKnown)return;int by=now-bankKnown;bankKnown=now;string at=phonePaidAt??(by>0?Say("입금","Paid in"):Say("결제","Payment"));phonePaidAt=null;bankLog.Insert(0,(phone.Clock,at,by,now));if(bankLog.Count>30)bankLog.RemoveAt(30);
-        }
+        private void StepBank()=>bankLedger.Step(phone.Clock,wallet,Say("입금","Paid in"),Say("결제","Payment"));
         private void FillBank()
         {
             PTop(166,y=>
@@ -273,7 +281,7 @@ namespace VectorLab.Research
             var borrow=PRow(Say("대출 받기","Borrow"),()=>{phonePaidAt=Say("대출","Loan");if(!wallet.Borrow(phoneMoney)){phonePaidAt=null;PhoneSay(PhoneApp.Bank,Say("벡터은행","Vector Bank"),Say("대출 한도를 넘습니다","That is over your limit"));}},Won(phoneMoney),Say("한도 ","limit ")+Won(TownWallet.MostLoan));borrow.Side=sum;
             if(wallet.Loan>0)PRow(Say("대출 갚기","Repay"),()=>{phonePaidAt=Say("대출 상환","Loan repaid");if(wallet.Repay()<=0)phonePaidAt=null;},Won(Math.Min(wallet.Loan,wallet.Account)));
             PRow(Say("가까운 현금인출기","The nearest cash machine"),()=>{if(TownGoal("Machine",out var at)||TownGoal("Bank",out at)){if(GuideTo(at))PhoneSay(PhoneApp.Maps,Say("현금인출기","Cash machine"),Far(GuideLeft));}else PhoneSay(PhoneApp.Bank,Say("벡터은행","Vector Bank"),Say("가까운 곳에 없습니다","There is none nearby"));},"",Say("현금은 인출기에서 찾고 넣습니다","Cash is drawn and paid in there")).Goes=true;
-            PHead(Say("거래 내역","Statement"));if(bankLog.Count==0)PHead(Say("아직 거래가 없습니다","Nothing yet"));foreach(var e in bankLog){var r=new PhoneRow{Title=e.At,Sub=PhoneAgo(e.When)+"  ·  "+Say("잔액 ","balance ")+Won(e.After),Value=(e.Won>0?"+":"−")+Won(Math.Abs(e.Won))};if(e.Won>0)r.Tint=PhoneBlue;r.Side=_=>{};phoneRows.Add(r);}
+            PHead(Say("거래 내역","Statement"));if(bankLedger.Entries.Count==0)PHead(Say("아직 거래가 없습니다","Nothing yet"));foreach(var e in bankLedger.Entries){var r=new PhoneRow{Title=e.At,Sub=PhoneAgo(e.When)+"  ·  "+Say("잔액 ","balance ")+Won(e.After),Value=(e.Won>0?"+":"−")+Won(Math.Abs(e.Won))};if(e.Won>0)r.Tint=PhoneBlue;phoneRows.Add(r);}
         }
 
         // ---- The car ----
@@ -295,6 +303,27 @@ namespace VectorLab.Research
             });
             PHead("");var start=PRow(Say("원격 시동","Remote start"),()=>{if(CarReach())TurnKey();});start.Toggle=true;start.On=controls.EngineOn||controls.Cranking;var lamps=PRow(Say("전조등","Headlamps"),()=>{if(CarReach())SwitchLights();});lamps.Toggle=true;lamps.On=HeadlightsOn;var blinks=PRow(Say("비상등","Hazard lights"),()=>{if(CarReach())controls.ToggleHazards();});blinks.Toggle=true;blinks.On=controls.Hazards;
             PRow(Say("경적 울리기","Sound the horn"),()=>{if(CarReach())StartCoroutine(RemoteHorn());});var window=PRow(Say("창문","Windows"),()=>{if(CarReach())PhoneWindows(controls.Opening>.05f?-1:1);},controls.Opening>.95f?Say("열림","open"):controls.Opening<.05f?Say("닫힘","closed"):Mathf.RoundToInt(controls.Opening*100)+"%");window.Side=w=>{if(CarReach())PhoneWindows(-w);};
+            PHead(Say($"드라이빙 의뢰 · Lv.{jobs.Career.RankIndex+1} {jobs.Career.RankTitle(true)}",$"Driving jobs · Lv.{jobs.Career.RankIndex+1} {jobs.Career.RankTitle(false)}"));
+            if(CityMap)
+            {
+                if(jobs.Active)
+                {
+                    var cancelRow=PRow(Say("진행 중인 의뢰 취소","Cancel active job"),()=>{ToggleCityJob();PutPhone();},JobKindLabel(jobs.Kind),Say("진행 중 · 선택하면 취소합니다","Active · select to cancel"));
+                    cancelRow.Tint=PhoneOrange;
+                }
+                else
+                {
+                    jobs.RefreshOffers(MapPlace);
+                    foreach(var offer in jobs.Offers)
+                    {
+                        var o=offer;
+                        string route=VenueLabel(o.Pickup)+" → "+VenueLabel(o.Dropoff);
+                        PRow(JobKindLabel(o.Kind)+" · "+Far(o.LegMetres),()=>{StartCityJobOffer(o);PutPhone();},Won(o.BasePay),route);
+                    }
+                    PRow(Say("의뢰 목록 새로고침","Refresh job board"),()=>jobs.RefreshOffers(MapPlace,true),Say($"완료 {jobs.Career.JobsDone}건",$"Done {jobs.Career.JobsDone}"),jobs.Career.BestStreak>1?Say($"최고 {jobs.Career.BestStreak}연속 · 무사고 {jobs.Career.CleanKm} km",$"Best x{jobs.Career.BestStreak} · {jobs.Career.CleanKm} clean km"):Say("새로운 배달·택시·특송 의뢰를 받습니다","Generate fresh delivery, taxi & express offers"));
+                }
+                PRow(Say("가까운 주유소 길 안내","Guide to nearest fuel station"),()=>{var st=NearestStation(DrivingCenter);if(GuideTo(new TrafficVector(st.x,st.z)))PhoneSay(PhoneApp.Maps,Say("주유소","Fuel station"),Far(GuideLeft));},Mathf.RoundToInt((float)fuel.Share*100)+"%").Goes=true;
+            }
             PHead("");PRow(Say("내 차로 길 안내","The way to my car"),()=>{if(CarReach()&&TownGoal("Car",out var at)&&GuideTo(at))PhoneSay(PhoneApp.Maps,Say("내 차","My car"),Far(GuideLeft));},Far(OwnFar));PRow(Say("여기로 가져오기","Bring it here"),AskValet,Won(ValetWon),ContactName(PhoneContact.Valet)).Face=PhoneContact.Valet;PRow(Say("정비소로 견인","Tow it to the garage"),AskTow,Won(TowWon),ContactName(PhoneContact.Tow)).Face=PhoneContact.Tow;
             if(broken){PHead(Say("수리 견적","Estimate")+"  "+Won(sum));foreach(var w in work)phoneRows.Add(new PhoneRow{Title=PlayerText("Mend."+w.Id)+(w.Count>1?" ×"+w.Count:""),Value=Won(w.Won)});if(shop&&!ownCarAway){int price=sum;PRow(Say("수리 맡기기","Have it repaired"),()=>{if(wallet.Account<price){PhoneSay(PhoneApp.Bank,Say("벡터은행","Vector Bank"),Say("잔액이 부족합니다","Not enough money"));return;}PutPhone();StartCoroutine(Mend(price));},Won(price)).Tint=PhoneBlue;}}
         }
@@ -345,7 +374,7 @@ namespace VectorLab.Research
         {
             var s=PRow(Say("무음 모드","Silent"),()=>phone.Silent=!phone.Silent);s.Toggle=true;s.On=phone.Silent;var p=PRow(Say("배경화면","Wallpaper"),()=>phone.Wallpaper=(phone.Wallpaper+1)%4,(phone.Wallpaper%4+1)+" / 4");p.Side=w=>phone.Wallpaper=(phone.Wallpaper+w+4)%4;
             PHead(Say("부른 사람들","Who you called"));int n=0;if(phoneCase!=null&&phoneCase.Open)foreach(var u in phoneCase.Units){n++;PRow(ContactName(PhoneContact.Tow),()=>{cityLife.CallOff(phoneCase);PhoneSay(PhoneApp.Phone,ContactName(PhoneContact.Tow),Say("출동을 취소했습니다","They were called off"));},u.Now==CityLife.Unit.Part.Out?PhoneDue(Math.Max(1,cityLife.Arrives(u))):Say("현장","at work"),u.Now==CityLife.Unit.Part.Out?Say("누르면 취소합니다","Select to call them off"):"");}if(n==0)phoneRows.Add(new PhoneRow{Title=Say("없음","Nobody")});
-            PHead(Say("휴대폰 정보","About"));phoneRows.Add(new PhoneRow{Title=Say("이름","Name"),Value="VECTOR phone"});phoneRows.Add(new PhoneRow{Title=Say("소프트웨어","Software"),Value="VectorOS 1.0"});phoneRows.Add(new PhoneRow{Title=Say("배터리","Battery"),Value=Mathf.RoundToInt(phonePower*100)+"%"});
+            PHead(Say("휴대폰 정보","About"));phoneRows.Add(new PhoneRow{Title=Say("이름","Name"),Value=Say("벡터 폰","VECTOR phone")});phoneRows.Add(new PhoneRow{Title=Say("소프트웨어","Software"),Value=Say("벡터OS 1.0","VectorOS 1.0")});phoneRows.Add(new PhoneRow{Title=Say("배터리","Battery"),Value=Mathf.RoundToInt(phonePower*100)+"%"});
         }
         private void PaintCalculator()
         {

@@ -244,7 +244,7 @@ namespace VectorLab.Game
         {
             if(soaked==null||film<=0&&puddle<=0)return null;
             if(film>=1&&puddle>=1)return soaked;
-            int state=Mathf.RoundToInt(film*200)*256+Mathf.RoundToInt(puddle*200);
+            int state=Mathf.RoundToInt(film*40)*64+Mathf.RoundToInt(puddle*40);
             if(!wetPictures.TryGetValue(soaked,out var wet))wetPictures[soaked]=wet=new WetPicture();var wetMask=wet.Mask;
             if(wetMask!=null&&state==wet.State&&wetMask.IsCreated())return wetMask;
             if(puddles==null){var shader=Resources.Load<Shader>("VectorLabWetRoad");if(shader==null)return soaked;puddles=new Material(shader);}
@@ -268,7 +268,7 @@ namespace VectorLab.Game
         }
         public Light CreateTailLight(Transform parent)=>
             Lamp(parent,"Tail light",LightType.Spot,new Color(1,.08f,.05f),0,165,8);
-        public void SetTailLight(Light light,float strength)=>light.intensity=45*strength;
+        public void SetTailLight(Light light,float strength)=>light.intensity=105*strength;
         public Light CreateFloodLight(Transform parent,Vector3 position,Vector3 direction,bool shadows=false)
         {
             var light=Lamp(parent,"Flood light",LightType.Spot,new Color(1,.84f,.6f),12000,130,60);
@@ -322,6 +322,7 @@ namespace VectorLab.Game
             foreach(var part in new Object[]{profile,cloudProfile,closedProfile,cloudMap,rainMap,puddles,beam,spread,tall})if(part!=null)Object.Destroy(part);
             foreach(var wet in wetPictures.Values)if(wet.Mask!=null){wet.Mask.Release();Object.Destroy(wet.Mask);}wetPictures.Clear();beam=spread=tall=null;
             sun=moon=null;sunData=moonData=null;volume=cloudVolume=closedVolume=null;profile=cloudProfile=closedProfile=null;exposure=null;clouds=null;haze=null;grade=null;balance=null;bounce=null;air=null;lift=null;corners=null;grain=null;curve=null;split=null;
+            solid=null;glow=null;mistControl=null;eyes=0;hourExposure=0;lowSun=0;inTown=false;shownCover=0;
             cloudMap=rainMap=null;puddles=null;
         }
     }

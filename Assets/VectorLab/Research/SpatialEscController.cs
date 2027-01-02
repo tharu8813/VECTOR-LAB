@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace VectorLab.Research
 {
@@ -37,7 +37,7 @@ namespace VectorLab.Research
         }
         public static Result Evaluate(double speed,double steerDegrees,double wheelbase,double actualYaw,double grip,int availableMask,double lateralSpeed=0,double lateralGravity=0,double normalGravity=9.81,double driftAllowance=0)
         {
-            if(!Finite(speed)||!Finite(lateralSpeed)||!Finite(steerDegrees)||Math.Abs(steerDegrees)>35||
+            if(!Finite(speed)||!Finite(lateralSpeed)||!Finite(steerDegrees)||Math.Abs(steerDegrees)>RefinedDrivingPowertrain.MaxSteeringDegrees||
                 !(wheelbase>=.5&&wheelbase<=6)||!Finite(actualYaw)||!(grip>=0&&grip<=2)||
                 (availableMask&~15)!=0||!Finite(lateralGravity)||Math.Abs(lateralGravity)>9.81||
                 !Finite(normalGravity)||normalGravity<=0||normalGravity>9.81||!(driftAllowance>=0&&driftAllowance<=1))throw new ArgumentException("Invalid ESC operating point");

@@ -45,7 +45,7 @@ namespace VectorLab.Research
         }
         private int CurrentShopBrand()
         {
-            if(StallHere>=0)return StallHere;int key=indoor?.Shop!=null?indoor.Shop.Sign:indoor?.Site!=null?indoor.Site.Id:0;
+            if(StallHere>=0)return StallHere%3;int key=indoor?.Shop!=null?indoor.Shop.Sign:indoor?.Site!=null?indoor.Site.Id:0;
             return Math.Abs(key)%3;
         }
         private TownItem[] GoodsForClerk()
@@ -129,6 +129,7 @@ namespace VectorLab.Research
                     string buyLabel=canFood?Say("구매하기 (주문)","Order / Buy"):basket.Count>0?Say("구매하기 (장바구니 결제)","Pay basket"):fit==ShopRooms.Fit.Hair?Say("구매하기 (스타일 변경)","Change style"):fit==ShopRooms.Fit.Laundry?Say("구매하기 (세탁 맡기기)","Laundry service"):Say("구매하기","Buy");
                     Button(buyLabel,basket.Count>0?Won(BasketSum):"",()=>
                     {
+                        if(fit==ShopRooms.Fit.Laundry&&basket.Count==0&&wallet.Account<6000&&wallet.Cash<6000){Toast(UiIcon.Warning,Say("잔액이 부족합니다","Not enough money"));return;}
                         ClosePanel();
                         if(basket.Count>0){PayBasket(false);return;}
                         if(fit==ShopRooms.Fit.Hair){WardrobePanel(true);return;}
@@ -204,7 +205,7 @@ namespace VectorLab.Research
                 {Toast(UiIcon.Mark,Say("먼저 주문한 음식이 있습니다","You already have an order"));return;}
                 var mine=new TownOrder{AtTable=false,ToGo=shopUiToGo};
                 for(int i=0;i<shopUiItems.Length;i++)for(int k=0;k<shopUiCounts[i];k++)mine.Add(shopUiItems[i]);
-                if(cash&&wallet.Cash<sum){Toast(UiIcon.Warning,Say("현금이 부족합니다","Not enough cash"));return;}
+                if(cash?wallet.Cash<sum:wallet.Account<sum&&wallet.Cash<sum){Toast(UiIcon.Warning,cash?Say("현금이 부족합니다","Not enough cash"):Say("잔액이 부족합니다","Not enough money"));return;}
                 var atThing=shopUiThing;
                 CloseShopUi();
                 PlaceOrder(mine,atThing,cash);
@@ -300,12 +301,17 @@ namespace VectorLab.Research
             UiBox(x,y,pw,56,new Color(.13f,.15f,.19f,1),16);
             UiLabel(Scaled(x+22,y+12,pw*.55f,32),shopUiTitle+"  ·  "+(shopUiIsOrder?Say("주문하기","Order"):Say("구매하기","Purchase")),menuCard,UiText);
             UiLabel(Scaled(x+pw*.55f,y+16,pw*.45f-22,26),Say("카드 ","Card ")+Won(wallet.Account)+"  |  "+Say("현금 ","Cash ")+Won(wallet.Cash),menuRight,UiMuted);
-            // Left column: 2-column item cards.
+            // Left column: scrollable 2-column item cards (never silently drops overflowing items).
             float lx=x+20,ly=y+72,lw=pw*.59f-24,lh=ph-120;
             float cw=(lw-12)*.5f,ch=74;
-            for(int i=0;i<shopUiItems.Length;i++)
+            int visRows=Math.Max(1,Mathf.FloorToInt((lh+10)/(ch+10)));
+            int totalRows=(shopUiItems.Length+1)/2;
+            int curRow=shopUiCursor/2;
+            int firstRow=Math.Max(0,Math.Min(Math.Max(0,totalRows-visRows),curRow-visRows+1));
+            for(int i=firstRow*2;i<shopUiItems.Length;i++)
             {
-                int col=i%2,row=i/2;float cx=lx+col*(cw+12),cy=ly+row*(ch+10);if(cy+ch>ly+lh+10)break;
+                int col=i%2,row=i/2-firstRow;if(row>=visRows)break;
+                float cx=lx+col*(cw+12),cy=ly+row*(ch+10);
                 bool sel=i==shopUiCursor;int cnt=shopUiCounts[i];
                 Color bg=sel?new Color(.24f,.30f,.40f,1):new Color(1,1,1,.06f);
                 UiBox(cx,cy,cw,ch,bg,10);
@@ -315,6 +321,11 @@ namespace VectorLab.Research
                 if(cnt>0)UiLabel(Scaled(cx+cw-42,cy+10,34,20),"×"+cnt,menuValue,UiInk);
                 if(UiPoints(cx,cy,cw,ch))shopUiCursor=i;if(UiClick(cx,cy,cw,ch,out bool rclick)){shopUiCursor=i;ShopUiAdd(i,1);}
                 else if(rclick){shopUiCursor=i;ShopUiAdd(i,-1);}
+            }
+            if(totalRows>visRows)
+            {
+                string pageText=$"{firstRow+1}–{Math.Min(totalRows,firstRow+visRows)} / {totalRows}"+(firstRow>0?" ▲":"")+(firstRow+visRows<totalRows?" ▼":"");
+                UiLabel(Scaled(lx,ly+lh+12,lw,20),pageText,stateStyle,UiMuted);
             }
             // Right column: live cart & payment panel.
             float rx=x+pw*.61f,ry=y+72,rw=pw*.39f-20,rh=ph-92;
@@ -367,7 +378,7 @@ namespace VectorLab.Research
             if(menuPadUsed||h-(y+kh+14)<30)return;
             string Key(DriveKey k)=>MenuText.KeyLabel(gameSettings.Key(k),PlayerKorean);string moves=Key(DriveKey.Forward)+Key(DriveKey.Left)+Key(DriveKey.Reverse)+Key(DriveKey.Right),takes=Key(DriveKey.Foot);
             string keys=Say("마우스 클릭 담기, 우클릭 빼기  ·  "+moves+" 고르기  ·  "+takes+" 담기  ·  - 빼기"+(shopUiIsOrder?"  ·  T 매장/포장":"")+"  ·  Enter 결제  ·  Esc 닫기","Click adds, right click removes  ·  "+moves+" pick  ·  "+takes+" add  ·  - remove"+(shopUiIsOrder?"  ·  T option":"")+"  ·  Enter pay  ·  Esc close");
-            float wide=Mathf.Min(w-24,stateStyle.CalcSize(new GUIContent(keys)).x/menuScale+28);UiBox(w*.5f-wide*.5f,y+kh+19,wide,24,UiPanel,8);UiLabel(Scaled(w*.5f-wide*.5f,y+kh+19,wide,23),keys,stateStyle,UiText);
+            float wide=Mathf.Min(w-24,UiCalcWidth(stateStyle,keys)/menuScale+28);UiBox(w*.5f-wide*.5f,y+kh+19,wide,24,UiPanel,8);UiLabel(Scaled(w*.5f-wide*.5f,y+kh+19,wide,23),keys,stateStyle,UiText);
         }
 
         // Brand 0: K-ORDER (Dark charcoal + bold orange/yellow fast-food tile kiosk)
@@ -376,7 +387,7 @@ namespace VectorLab.Research
             Color bg=new Color(.11f,.11f,.13f,1),accent=new Color(.95f,.42f,.12f,1),gold=new Color(.98f,.78f,.18f,1);
             UiBox(x,y,kw,kh,bg,12);
             UiBox(x,y,kw,58,accent,12);
-            UiLabel(Scaled(x+20,y+12,kw-140,34),"K-ORDER  ·  "+shopUiTitle,menuCard,Color.white);
+            UiLabel(Scaled(x+20,y+12,kw-140,34),Say("케이오더","K-ORDER")+"  ·  "+shopUiTitle,menuCard,Color.white);
             UiBox(x+kw-102,y+13,86,32,new Color(0,0,0,.32f),8);UiMiddle(Scaled(x+kw-102,y+13,86,32),Say("취소","Cancel"),menuLabel,Color.white);
             if(UiClick(x+kw-102,y+13,86,32,out _)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return;}
             // Large Dine-in / Take-out tabs.
@@ -390,11 +401,15 @@ namespace VectorLab.Research
                 if(UiClick(x+32+tw,ty,tw,38,out _)){shopUiToGo=true;FootNoise(FootSound.Kind.Soft,.1f);}
                 ty+=50;
             }
-            // 2-column bold tiles.
-            float cw=(kw-54)*.5f,ch=Mathf.Clamp((y+kh-96-ty)/Mathf.Max(1,(shopUiItems.Length+1)/2)-12,68,76);
-            for(int i=0;i<shopUiItems.Length;i++)
+            // 2-column bold tiles, scrolled to keep the selected item in view.
+            float cw=(kw-54)*.5f,area=y+kh-88-ty;const float ch=76f;
+            int visRows=Math.Max(1,Mathf.FloorToInt((area+12)/(ch+12)));
+            int totalRows=(shopUiItems.Length+1)/2;
+            int firstRow=Math.Max(0,Math.Min(Math.Max(0,totalRows-visRows),shopUiCursor/2-visRows+1));
+            for(int i=firstRow*2;i<shopUiItems.Length;i++)
             {
-                float cx=x+20+(i%2)*(cw+14),cy=ty+(i/2)*(ch+12);if(cy+ch>y+kh-88)break;
+                int row=i/2-firstRow;if(row>=visRows)break;
+                float cx=x+20+(i%2)*(cw+14),cy=ty+row*(ch+12);
                 bool sel=i==shopUiCursor;int cnt=shopUiCounts[i];
                 UiBox(cx,cy,cw,ch,sel?new Color(.24f,.18f,.14f,1):new Color(.17f,.17f,.20f,1),10);
                 if(sel)UiBox(cx,cy,6,ch,accent,3);
@@ -403,9 +418,10 @@ namespace VectorLab.Research
                 if(cnt>0){UiBox(cx+cw-46,cy+22,36,32,accent,8);UiLabel(Scaled(cx+cw-46,cy+22,36,32),"×"+cnt,menuValue,Color.white);}
                 if(UiPoints(cx,cy,cw,ch))shopUiCursor=i;if(UiClick(cx,cy,cw,ch,out bool rc)){shopUiCursor=i;ShopUiAdd(i,1);}else if(rc){shopUiCursor=i;ShopUiAdd(i,-1);}
             }
+            string page=totalRows>visRows?$"  ·  {firstRow+1}–{Math.Min(totalRows,firstRow+visRows)}/{totalRows}"+(firstRow>0?" ▲":"")+(firstRow+visRows<totalRows?" ▼":""):"";
             // Bottom yellow/orange payment bar.
             UiBox(x,y+kh-84,kw,84,new Color(.16f,.16f,.19f,1),12);
-            UiLabel(Scaled(x+22,y+kh-68,360,24),menuPadUsed?Say("A 담기 · X 빼기 · Y 매장/포장 · B 닫기","A Add · X Remove · Y Option · B Close"):Say("선택 수량: ","Items: ")+ShopUiCount()+Say("개",""),menuLabel,UiMuted);
+            UiLabel(Scaled(x+22,y+kh-68,360,24),(menuPadUsed?Say("A 담기 · X 빼기 · Y 매장/포장 · B 닫기","A Add · X Remove · Y Option · B Close"):Say("선택 수량: ","Items: ")+ShopUiCount()+Say("개",""))+page,menuLabel,UiMuted);
             UiLabel(Scaled(x+22,y+kh-40,260,30),Won(ShopUiTotal()),menuCard,gold);
             UiBox(x+kw-210,y+kh-66,190,48,accent,10);UiMiddle(Scaled(x+kw-210,y+kh-66,190,48),menuPadUsed?Say("결제하기 (RB)","PAY (RB)"):Say("결제하기","PAY NOW"),menuCard,Color.white);
             if(UiClick(x+kw-210,y+kh-66,190,48,out _))ShopUiCheckout(false);
@@ -417,15 +433,17 @@ namespace VectorLab.Research
             Color bg=new Color(.95f,.97f,.99f,1),blue=new Color(.12f,.45f,.86f,1),ink=new Color(.10f,.14f,.20f,1),muted=new Color(.42f,.48f,.56f,1);
             UiBox(x,y,kw,kh,bg,12);
             UiBox(x,y,kw,54,Color.white,12);
-            UiBox(x+18,y+12,110,30,blue,7);UiLabel(Scaled(x+18,y+12,110,30),"EasyPay",menuValue,Color.white);
+            UiBox(x+18,y+12,110,30,blue,7);UiLabel(Scaled(x+18,y+12,110,30),Say("이지페이","EasyPay"),menuValue,Color.white);
             UiLabel(Scaled(x+140,y+13,kw-260,28),shopUiTitle,menuCard,ink);
             UiBox(x+kw-96,y+12,80,30,new Color(.88f,.90f,.93f,1),7);UiMiddle(Scaled(x+kw-96,y+12,80,30),Say("닫기","Close"),menuLabel,ink);
             if(UiClick(x+kw-96,y+12,80,30,out _)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return;}
-            // Left: clean vertical menu list.
+            // Left: scrollable vertical menu list.
             float lx=x+18,ly=y+68,lw=kw*.57f-18;
-            for(int i=0;i<shopUiItems.Length;i++)
+            int vis=Math.Max(1,Mathf.FloorToInt((y+kh-24-ly)/58f));
+            int first=Math.Max(0,Math.Min(Math.Max(0,shopUiItems.Length-vis),shopUiCursor-vis+1));
+            for(int i=first;i<shopUiItems.Length&&i<first+vis;i++)
             {
-                float cy=ly+i*58;if(cy+52>y+kh-16)break;
+                float cy=ly+(i-first)*58;
                 bool sel=i==shopUiCursor;int cnt=shopUiCounts[i];
                 UiBox(lx,cy,lw,50,sel?new Color(.86f,.93f,1f,1):Color.white,9);
                 UiBox(lx+8,cy+10,8,30,cnt>0?blue:new Color(.78f,.84f,.90f,1),4);
@@ -433,6 +451,11 @@ namespace VectorLab.Research
                 UiLabel(Scaled(lx+lw-130,cy+13,78,24),Won(shopUiItems[i].Won),menuRight,muted);
                 UiBox(lx+lw-42,cy+10,32,30,blue,7);UiLabel(Scaled(lx+lw-42,cy+10,32,30),cnt>0?"×"+cnt:"+",menuValue,Color.white);
                 if(UiPoints(lx,cy,lw,50))shopUiCursor=i;if(UiClick(lx,cy,lw,50,out bool rc)){shopUiCursor=i;ShopUiAdd(i,1);}else if(rc){shopUiCursor=i;ShopUiAdd(i,-1);}
+            }
+            if(shopUiItems.Length>vis)
+            {
+                string pageText=$"{first+1}–{Math.Min(shopUiItems.Length,first+vis)} / {shopUiItems.Length}"+(first>0?" ▲":"")+(first+vis<shopUiItems.Length?" ▼":"");
+                UiLabel(Scaled(lx,y+kh-22,lw,18),pageText,stateStyle,muted);
             }
             // Right: white paper receipt panel.
             float rx=x+kw*.59f,ry=y+68,rw=kw*.41f-18,rh=kh-86;
@@ -465,7 +488,7 @@ namespace VectorLab.Research
             Color bg=new Color(.95f,.93f,.88f,1),green=new Color(.11f,.32f,.23f,1),gold=new Color(.76f,.58f,.24f,1),ink=new Color(.14f,.17f,.15f,1);
             UiBox(x,y,kw,kh,bg,12);
             UiBox(x,y,kw,56,green,12);
-            UiLabel(Scaled(x+20,y+12,kw-160,32),"SmartTouch  |  "+shopUiTitle,menuCard,new Color(.96f,.94f,.88f,1));
+            UiLabel(Scaled(x+20,y+12,kw-160,32),Say("스마트터치","SmartTouch")+"  |  "+shopUiTitle,menuCard,new Color(.96f,.94f,.88f,1));
             UiBox(x+kw-98,y+12,82,32,new Color(1,1,1,.14f),8);UiMiddle(Scaled(x+kw-98,y+12,82,32),Say("종료","Exit"),menuLabel,Color.white);
             if(UiClick(x+kw-98,y+12,82,32,out _)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return;}
             // 3-step progress indicator bar.
@@ -478,11 +501,15 @@ namespace VectorLab.Research
                 UiMiddle(Scaled(x+20+s*(sw+8),sy,sw,28),steps[s],menuLabel,active?Color.white:ink);
                 if(s==0&&shopUiIsOrder&&UiClick(x+20,sy,sw,28,out _)){shopUiToGo=!shopUiToGo;FootNoise(FootSound.Kind.Soft,.1f);}
             }
-            // 3-column warm cream cards.
+            // 3-column scrollable warm cream cards.
             float cw=(kw-60)/3f,ch=96,gy=sy+40;
-            for(int i=0;i<shopUiItems.Length;i++)
+            int visRows=Math.Max(1,Mathf.FloorToInt((y+kh-96-gy)/(ch+10)));
+            int totalRows=(shopUiItems.Length+2)/3;
+            int firstRow=Math.Max(0,Math.Min(Math.Max(0,totalRows-visRows),shopUiCursor/3-visRows+1));
+            for(int i=firstRow*3;i<shopUiItems.Length;i++)
             {
-                float cx=x+20+(i%3)*(cw+10),cy=gy+(i/3)*(ch+10);if(cy+ch>y+kh-96)break;
+                int row=i/3-firstRow;if(row>=visRows)break;
+                float cx=x+20+(i%3)*(cw+10),cy=gy+row*(ch+10);
                 bool sel=i==shopUiCursor;int cnt=shopUiCounts[i];
                 UiBox(cx,cy,cw,ch,sel?Color.white:new Color(.99f,.98f,.95f,1),10);
                 if(sel)UiBox(cx,cy,cw,5,gold,2);

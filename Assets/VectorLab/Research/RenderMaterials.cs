@@ -8,6 +8,11 @@ namespace VectorLab.Research
     // runtime materials work in HDRP, URP and the Built-in pipeline.
     public static class RenderMaterials
     {
+        // Screen-relative HDR values shared by the player's car and traffic.
+        // Keep the green and blue channels low so highlights stay red in bloom.
+        public const float RunningLamp=.60f,BrakeLamp=8f;
+        public static Color RearLamp(float level)=>new Color(level,level*.022f,level*.010f);
+        public static readonly Color AmberLamp=new Color(11f,3.05f,.035f);
         public static bool IsHdrp
         {
             get

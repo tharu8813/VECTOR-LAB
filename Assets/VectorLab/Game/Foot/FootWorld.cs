@@ -52,11 +52,16 @@ namespace VectorLab.Research
         public bool City;
         public void Gather(TrafficVector at,Hull own)
         {
-            Car=own;Hulls.Clear();if(Below)return;bool storeys=SpatialCityParking.Inside(at.X,at.Z,8)&&Life!=null;double here=storeys?Ground(at.X,at.Z):0;
+            Car=own;Hulls.Clear();if(Below)return;
+            bool tunnel=SpatialCityScenery.NearUnderpass(at.X,at.Z,12);
+            bool storeys=tunnel||Life!=null&&Ground(at.X,at.Z)>2||SpatialCityParking.Inside(at.X,at.Z,8)&&Life!=null;
+            double here=storeys?Ground(at.X,at.Z):0;
             OtherStorey=storeys&&Math.Abs(own.Y-here)>1.7;if(!OtherStorey)Hulls.Add(own);if(Life==null)return;
             foreach(var car in Life.Cars)
             {
-                CityLife.Pose(car,Life.Alpha,out var p,out double heading,out var v);if((p-at).SquareLength>144||storeys&&Math.Abs(car.Ground-here)>1.7)continue;
+                CityLife.Pose(car,Life.Alpha,out var p,out double heading,out var v);if((p-at).SquareLength>144)continue;
+                double floor=tunnel?SpatialCity.TrafficHeight(p.X,car.Ground,p.Z,out _,out _):car.Ground;
+                if(storeys&&Math.Abs(floor-here)>1.7)continue;
                 Hulls.Add(new Hull{At=p,Velocity=car.Parked?default:v,Heading=heading,HalfLength=car.Body.Length*.5,HalfWidth=car.Body.Width*.5,Spin=car.Parked?0:car.Loose?car.Spin:car.Body.YawRate});
             }
         }
@@ -98,7 +103,7 @@ namespace VectorLab.Research
         public List<StaticBoxContact> Solids(TrafficVector p,double r,double y)
         {
             solids.Clear();foreach(var b in Boxes)if(InTheWay(b,y))solids.Add(b);
-            House?.Solids(p.X,p.Z,(float)r+.05f,y,solids);bool tower=Life!=null&&SpatialCityTower.Near(p.X,p.Z,1);if(tower)SpatialCityTower.Solids(p.X,p.Z,(float)r+.05f,y,solids);if(City||Life!=null)SpatialCityEntrances.Solids(p.X,p.Z,(float)r+.05f,y,solids);if(Field==null)return solids;
+            House?.Solids(p.X,p.Z,(float)r+.05f,y,solids);bool tower=Life!=null&&SpatialCityTower.Near(p.X,p.Z,1);if(tower)SpatialCityTower.Solids(p.X,p.Z,(float)r+.05f,y,solids);if(City||Life!=null){SpatialCityEntrances.Solids(p.X,p.Z,(float)r+.05f,y,solids);SpatialCityScenery.OverpassLiftSolids(p.X,p.Z,(float)r+.05f,y,solids);}if(Field==null)return solids;
             int n=Field.Select(p.X,p.Z,(float)r+.05f,near);for(int i=0;i<n;i++)if(InTheWay(Field.Box(near[i]),y)&&(House==null||!House.Is(Field.Box(near[i])))&&!(tower&&SpatialCityTower.Opens(Field.Box(near[i]))))solids.Add(Field.Box(near[i]));
             return solids;
         }

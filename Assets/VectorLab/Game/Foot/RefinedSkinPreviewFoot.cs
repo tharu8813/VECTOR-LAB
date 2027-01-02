@@ -70,6 +70,7 @@ namespace VectorLab.Research
             bool pressed=!FootSwapping&&(KeyPressed(DriveKey.Foot)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.Foot));
             if(!OnFoot&&boardWay==0){bool asked=pressed||placeScript;placeScript=false;if(UpdateDriveThru(asked))pressed=false;}if(pressed&&!OnFoot){pressed=false;AskFoot();}
             if(!OnFoot||boardWay!=0){fuelTrigger=false;return;}
+            if(UseOverpassLift(pressed))pressed=false;
             // Nothing is done in mid-air.
             if(foot.InAir){pressed=false;}
             if(footScript.HasValue){if(footCamera.First)foot.Face=ViewHeading;footWish=footScript.Value.Wish;footRun=footScript.Value.Run;if(UpdateBus(placeScript)){placeScript=false;return;}if(UpdateLids(placeScript)){placeScript=false;UpdateFuel(false);return;}UpdateFuel(false);UpdatePlaces(placeScript);placeScript=false;return;}
@@ -84,7 +85,7 @@ namespace VectorLab.Research
             if(ahead==0&&side==0){if((strideRest+=Time.unscaledDeltaTime)>.35f)footStride=false;}else strideRest=0;footRun|=footStride;
             var way=footCamera.Forward*ahead+footCamera.Right*side;float length=way.magnitude;if(length>1)way/=length;footWish=new TrafficVector(way.x,way.z);
             if(UpdateDispatchFoot(pressed))return;if(UpdateBus(pressed))return;if(UpdateLids(pressed))UpdateFuel(false);else if(!UpdateFuel(pressed)&&!UpdatePlaces(pressed)&&pressed)AskFoot();if(PlacesHold||TrunkBusy)return;
-            if(approach<=0&&!fuelVisit.Busy&&!fuelVisit.Choosing)
+            if(approach<=0&&!fuelVisit.Busy&&!fuelVisit.Choosing&&!InShop&&!ShopUiOpen&&!PhoneOut)
             {
                 if(footCamera.First&&!footCamera.Scope.HasValue)foot.Face=ViewHeading;
                 // With both hands full one stays on the ground.
@@ -182,20 +183,24 @@ namespace VectorLab.Research
         // The height the player walks at: in the car park it tells which storey carries them.
         private double footY;
         private double FootLevel(double x,double z)
-        {if(BusAboard)return BusModel.Under(x,z);double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=TownFloor(x,z);return double.IsNaN(inside)?OpenLevel(x,z):inside;}
+        {if(BusAboard)return BusModel.Under(x,z);
+            if(OnFoot&&CityActive){double bridge=SpatialCityScenery.BridgeFloor(x,footY,z);if(!double.IsNaN(bridge))return bridge;}
+            double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=TownFloor(x,z);return double.IsNaN(inside)?OpenLevel(x,z):inside;}
         // Down in the stairs of the underground, or up on the terraces of the great places.
         private double TownFloor(double x,double z){double below=SpatialCityEntrances.Floor(x,footY,z);return double.IsNaN(below)&&footY>-.5?SpatialCityScenery.RaisedFloor(x,footY,z):below;}
         private double OpenLevel(double x,double z)=>track?.Terrain!=null?track.Terrain.Height(x,footY,z,out _,out _):spatialSession?.Road!=null?spatialSession.Road.At(new Vector3((float)x,0,(float)z)).Point.y:0;
         // As it is drawn: the kerbs of the town are steps.
         private double FootGround(double x,double z)
-        {if(BusAboard)return BusModel.Under(x,z);double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=TownFloor(x,z);return double.IsNaN(inside)?OpenGround(x,z):inside;}
+        {if(BusAboard)return BusModel.Under(x,z);
+            if(OnFoot&&CityActive){double bridge=SpatialCityScenery.BridgeFloor(x,footY,z);if(!double.IsNaN(bridge))return bridge;}
+            double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=TownFloor(x,z);return double.IsNaN(inside)?OpenGround(x,z):inside;}
         // What the view is held above. Under the town there is no street to climb to when it gets out over the tracks.
         private Func<double,double,double> eyeGround;
         private double EyeGround(double x,double z)
         {
             if(!Below||BusAboard)return FootGround(x,z);double inside=indoor!=null?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&CityActive)inside=TownFloor(x,z);return double.IsNaN(inside)?footY:inside;
         }
-        private double OpenGround(double x,double z)=>CityActive&&!OuterLand.Beyond(x,z)&&!SpatialCityParking.Inside(x,z)&&!SpatialCityHill.Around(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):OpenLevel(x,z);
+        private double OpenGround(double x,double z)=>CityActive&&SpatialCityScenery.InUnderpass(x,z)?OpenLevel(x,z):CityActive&&!OuterLand.Beyond(x,z)&&!SpatialCityParking.Inside(x,z)&&!SpatialCityHill.Around(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):OpenLevel(x,z);
         private bool LeaveCar(bool boarding=false)
         {
             ReadyFootWorld();if(!FootPlayer.TryLeave(footWorld,out foot))return false;
@@ -216,7 +221,7 @@ namespace VectorLab.Research
             if(!OnFoot||!foot.CanEnter(footWorld))return;
             EndWalk();FootNoise(FootSound.Kind.Door,.5f);cameraOrbit.Center();cameraSnap=true;
         }
-        private void EndWalk(){LeaveBus();ReleaseVenues();umbrellaUsed=null;foot=null;footScript=null;cityLife?.OffFoot();boardWay=0;boardHeld=false;approach=0;footView?.Hide();ReleasePlaces();footView?.Hand(null);footView?.Press(null);if(footView!=null){footView.Seat=0;footView.Tin(null,null,false);}}
+        private void EndWalk(){activeOverpassLift=null;overpassRodeAt=double.NaN;overpassLiftText=null;overpassLiftTells=false;HumLift(0);LeaveBus();ReleaseVenues();umbrellaUsed=null;foot=null;footScript=null;cityLife?.OffFoot();boardWay=0;boardHeld=false;approach=0;footView?.Hide();ReleasePlaces();footView?.Hand(null);footView?.Press(null);if(footView!=null){footView.Seat=0;footView.Tin(null,null,false);}}
         // With the map or the car.
         private void ReleaseFoot()
         {
@@ -226,14 +231,105 @@ namespace VectorLab.Research
 
         // ---- With every tick of the drive ----
 
+        // Realistic pedestrian overpass elevators (matching Hansan Tower's lift workflow).
+        private SpatialCityScenery.OverpassLift activeOverpassLift;
+        private double overpassRodeAt=double.NaN;
+        private string overpassLiftText;
+        private bool overpassLiftTells;
+        private bool InOverpassLift=>OnFoot&&CityActive&&activeOverpassLift!=null&&activeOverpassLift.Inside(foot.Position.X,footY,foot.Position.Z);
+        private void StepOverpassLifts(float dt)
+        {
+            overpassLiftText=null;overpassLiftTells=false;
+            if(!CityActive||!SpatialCity.Seoul)return;
+            var lifts=SpatialCityScenery.OverpassLifts;
+            if(lifts.Count==0)return;
+            SpatialCityScenery.OverpassLift aboard=null;
+            foreach(var lift in lifts)
+            {
+                bool held=OnFoot&&!BusAboard&&!RidingCar&&lift.Doorway(foot.Position.X,footY,foot.Position.Z,foot.Heading,foot.Speed);
+                lift.Step(dt,held);
+                bool inside=OnFoot&&!BusAboard&&!RidingCar&&lift.Inside(foot.Position.X,footY,foot.Position.Z);
+                bool near=inside||OnFoot&&!BusAboard&&!RidingCar&&lift.NearCallButton(foot.Position.X,footY,foot.Position.Z,out _);
+                if(lift.Came&&near)FootNoise(FootSound.Kind.Bell,.35f);
+                if(lift.Left&&near)FootNoise(FootSound.Kind.Click,.25f);
+                if(inside)aboard=lift;
+            }
+            activeOverpassLift=aboard;
+            if(aboard!=null)
+            {
+                HumLift((float)Math.Abs(aboard.Speed/SpatialCityScenery.OverpassLift.Most),aboard.Center+Vector3.up*(float)(aboard.Rise+1.5));
+                if(aboard.Moves)
+                {
+                    overpassLiftTells=true;
+                    overpassLiftText=(aboard.Goal==1?Say("육교(2층)로 올라가는 중","Going up to the bridge"):Say("지상(1층)으로 내려가는 중","Going down to the street"))+"  ·  "+aboard.Rise.ToString("F1",CultureInfo.InvariantCulture)+" m";
+                }
+            }
+            else if(!InTower)HumLift(0);
+        }
+        private void RideOverpassLift()
+        {
+            if(activeOverpassLift==null||!InOverpassLift){overpassRodeAt=double.NaN;return;}
+            double now=activeOverpassLift.Rise;
+            if(!double.IsNaN(overpassRodeAt)&&now!=overpassRodeAt)
+            {
+                float up=(float)(now-overpassRodeAt);
+                footY=SpatialCityScenery.Base+now;
+                footView.Carry(up);footCamera.Carry(up);
+            }
+            overpassRodeAt=now;
+        }
+        private bool UseOverpassLift(bool pressed)
+        {
+            overpassLiftText=null;overpassLiftTells=false;
+            if(!OnFoot||!CityActive||!SpatialCity.Seoul||BusAboard||RidingCar||inRoom>=0||foot.State!=FootPlayer.Doing.Upright||foot.InAir||InShop||PhoneOut||fuelVisit.Busy)return false;
+            var lifts=SpatialCityScenery.OverpassLifts;
+            foreach(var lift in lifts)
+            {
+                if(lift.Inside(foot.Position.X,footY,foot.Position.Z))
+                {
+                    if(lift.Moves)
+                    {
+                        overpassLiftTells=true;
+                        overpassLiftText=(lift.Goal==1?Say("육교(2층)로 올라가는 중","Going up to the bridge"):Say("지상(1층)으로 내려가는 중","Going down to the street"))+"  ·  "+lift.Rise.ToString("F1",CultureInfo.InvariantCulture)+" m";
+                        return true;
+                    }
+                    int to=1-lift.Here;
+                    if(lift.Goal==to){overpassLiftText=Say("문이 닫힙니다","The doors are closing");overpassLiftTells=true;}
+                    else
+                    {
+                        overpassLiftText=to==1?Say("육교(2층)로 올라가기","Go up to the bridge (2F)"):Say("지상(1층)으로 내려가기","Go down to the street (1F)");
+                        if(pressed){lift.Press(to);FootNoise(FootSound.Kind.Click,.25f);}
+                    }
+                    return true;
+                }
+                if(lift.NearCallButton(foot.Position.X,footY,foot.Position.Z,out int floor))
+                {
+                    if(lift.Here==floor&&lift.Passes)return false;
+                    if(lift.Moves||lift.Goal!=lift.Here)
+                    {
+                        overpassLiftText=Say("엘리베이터가 오고 있습니다","The lift is on its way")+"  ·  "+lift.Rise.ToString("F1",CultureInfo.InvariantCulture)+" m";
+                        overpassLiftTells=true;
+                    }
+                    else
+                    {
+                        overpassLiftText=Say("엘리베이터 부르기","Call the lift");
+                        if(pressed){lift.Press(floor);FootNoise(FootSound.Kind.Click,.25f);}
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private void StepFoot()
         {
             StepWounds();if(foot==null)return;
+            StepOverpassLifts((float)FootPlayer.Dt);
             if(RidingCar){StepRidingCar();return;}
             foot.OwnMass=spatialSession.Rig.SprungMass;footWorld.Gather(BusAboard?FootMap:foot.Position,FootWorld.Of(spatialSession));
             if(foot.Steps==null&&footView!=null)foot.Steps=footView.Steps();
             foot.Flesh??=(who,ground)=>footView==null||Riding||BusAboard?null:footView.Flesh(who.Position.X,double.IsNaN(ground)?FootLevel(who.Position.X,who.Position.Z):ground,who.Position.Z,who.Heading);foot.Wetness=weather.Wetness;
-            if(BusAboard)StepBus();else if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView&&seatOn==null){int came=foot.Landings;foot.Step(footWish,footRun,footWorld);if(foot.Landings!=came){footTread=(int)Math.Floor(foot.Stride*2+.04);footLed=false;FootNoise(SoftGround(foot.Position)?FootSound.Kind.Soft:FootSound.Kind.Hard,.5f);}}else if(foot.InAir)foot.Lift=foot.LiftBefore=0;footY=FootLevel(foot.Position.X,foot.Position.Z);if(Below)cityLife?.OffFoot();else if(BusAboard)cityLife?.InBus(FootMap);else cityLife?.OnFoot(foot.Position,foot.Velocity);
+            if(BusAboard)StepBus();else if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView&&seatOn==null){int came=foot.Landings;foot.Step(footWish,footRun,footWorld);if(foot.Landings!=came){footTread=(int)Math.Floor(foot.Stride*2+.04);footLed=false;FootNoise(SoftGround(foot.Position)?FootSound.Kind.Soft:FootSound.Kind.Hard,.5f);}}else if(foot.InAir)foot.Lift=foot.LiftBefore=0;footY=FootLevel(foot.Position.X,foot.Position.Z);if(Below||!BusAboard&&!double.IsNaN(SpatialCityScenery.BridgeFloor(foot.Position.X,footY,foot.Position.Z))&&footY>1.9)cityLife?.OffFoot();else if(BusAboard)cityLife?.InBus(FootMap);else cityLife?.OnFoot(foot.Position,foot.Velocity);
             // In the first and last steps the feet of the recording are heard, else those of the round.
             bool led=foot.Steps!=null&&foot.Steps.Busy;int tread=led?foot.Steps.Treads:(int)Math.Floor(foot.Stride*2+.04);if(led!=footLed){footLed=led;footTread=tread;return;}
             if(tread==footTread)return;footTread=tread;if(foot.InAir)return;
@@ -285,7 +381,7 @@ namespace VectorLab.Research
                 double rel=Math.IEEERemainder(heading-camHeading,2*Math.PI)*180/Math.PI;
                 if(Math.Abs(rel)<105){lookYaw=rel;lookPitch=Mathf.Clamp(footCamera.Pitch*.45f,-14,14);}
             }
-            RideLift();HoldPhone();footView.Body=foot.Body;float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,UmbrellaOut,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise,foot.Steps,a,lookYaw,lookPitch,lift,foot.Dip);LayNozzle(dt);CarryPhone();
+            RideLift();RideOverpassLift();HoldPhone();footView.Body=foot.Body;float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,UmbrellaOut,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise,foot.Steps,a,lookYaw,lookPitch,lift,foot.Dip);LayNozzle(dt);CarryPhone();
             // Down, the view stays over the hips, wherever the feet are.
             var at=new Vector3((float)p.X,body-.55f*(float)lying,(float)p.Z);if(foot.Flesh!=null){float k=(float)Math.Min(1,lying);at.x+=(footView.Hip.x-at.x)*k;at.z+=(footView.Hip.z-at.z)*k;}
             ShopView(dt);footCamera.Step(dt,at,foot.State==FootPlayer.Doing.Upright?heading:Math.PI*.5-footCamera.Yaw*Math.PI/180,speed,footSight,eyeGround,footView.Eyes);
@@ -322,12 +418,24 @@ namespace VectorLab.Research
         private void DrawFoot(float w,float h,float left)
         {
             DrawWounds(w,h);DrawToast(w*.5f,h-150);
+            if(overpassLiftText!=null)
+            {
+                if(overpassLiftTells)Tell(w,h,overpassLiftText);
+                else
+                {
+                    string liftKey=menuPadUsed?MenuText.PadButton(gameSettings.PadButton(PadAction.Foot),PlayerKorean):MenuText.KeyLabel(gameSettings.Key(DriveKey.Foot),PlayerKorean);
+                    float cap=Mathf.Max(26,menuKey.CalcSize(UiContent(liftKey)).x/menuScale+14),width=cap+menuLabel.CalcSize(UiContent(overpassLiftText)).x/menuScale*.86f+44;
+                    UiBox(w*.5f-width*.5f,h-96,width,40,UiPanel,10);
+                    UiKey(w*.5f-width*.5f+14,h-88,liftKey,overpassLiftText);
+                }
+                return;
+            }
             if(lidNear>=0&&DrawLids(w,h))return;if(DrawFuelStation(w,h)){DrawCarMark(w,h);return;}
             if(boardWay!=0)return;if(DrawDispatchPrompt(w,h)){DrawCarMark(w,h);return;}if(DrawBusPrompt(w,h)){DrawCarMark(w,h);return;}if(DrawPlaces(w,h)){if(!InShop)DrawCarMark(w,h);return;}
             if(foot.State==FootPlayer.Doing.Upright&&!FootSwapping&&approach<=0&&foot.CanEnter(footWorld))
             {
                 string key=menuPadUsed?MenuText.PadButton(gameSettings.PadButton(PadAction.Foot),PlayerKorean):MenuText.KeyLabel(gameSettings.Key(DriveKey.Foot),PlayerKorean),text=PlayerText("FootEnter");
-                float cap=Mathf.Max(26,menuKey.CalcSize(new GUIContent(key)).x/menuScale+14),width=cap+menuLabel.CalcSize(new GUIContent(text)).x/menuScale*.86f+40;
+                float cap=Mathf.Max(26,menuKey.CalcSize(UiContent(key)).x/menuScale+14),width=cap+menuLabel.CalcSize(UiContent(text)).x/menuScale*.86f+40;
                 UiBox(w*.5f-width*.5f,h-96,width,40,UiPanel,10);UiKey(w*.5f-width*.5f+14,h-88,key,text);
             }
             DrawCarMark(w,h);

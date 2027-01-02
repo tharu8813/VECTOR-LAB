@@ -69,6 +69,60 @@ namespace VectorLab.Research
             return new SpatialDrivingRoadPreset.SurfaceMesh(vertices.ToArray(),normals.ToArray(),triangles.ToArray(),Array.Empty<int>(),uv.ToArray());
         }
 #if UNITY_5_3_OR_NEWER
+        public sealed class Packed
+        {
+            public byte[] Vertices;
+            public int VertexCount,Stride;
+            public bool Plain,Within,Layered;
+            public Bounds Bounds;
+            public int[] Triangles;
+        }
+        // Pure-C# vertex packing and bounds calculation safe to run on background threads.
+        public static Packed Pack(SpatialDrivingRoadPreset.SurfaceMesh data)
+        {
+            var at=data.Vertices;var normals=data.Normals;var uv=data.Uv??Project(at,normals);int n=at.Length;
+            bool layered=false,within=true,plain=true;
+            foreach(var u in uv){if(u.z!=0){layered=true;within=false;}if(!(u.x>=0&&u.x<=1&&u.y>=0&&u.y<=1))within=false;}
+            var ways=System.Buffers.ArrayPool<Vector3>.Shared.Rent(n);
+            try
+            {
+                Vector3 lo=n>0?at[0]:Vector3.zero,hi=lo;
+                for(int i=0;i<n;i++)
+                {
+                    var p=at[i];
+                    if(p.x<lo.x)lo.x=p.x;else if(p.x>hi.x)hi.x=p.x;
+                    if(p.y<lo.y)lo.y=p.y;else if(p.y>hi.y)hi.y=p.y;
+                    if(p.z<lo.z)lo.z=p.z;else if(p.z>hi.z)hi.z=p.z;
+                    var q=normals[i];float most=Math.Max(Math.Abs(q.x),Math.Max(Math.Abs(q.y),Math.Abs(q.z)));if(most>1)q=q.normalized;ways[i]=q;
+                    plain=plain&&Whole(q.x)&&Whole(q.y)&&Whole(q.z);
+                }
+                int size=12+(plain?4:8)+4+(within?4:8)+(layered?4:0);
+                var all=new byte[n*size];int o=0;
+                for(int i=0;i<n;i++)
+                {
+                    Real(all,ref o,at[i].x);Real(all,ref o,at[i].y);Real(all,ref o,at[i].z);var q=ways[i];
+                    if(plain){all[o++]=Byte(q.x);all[o++]=Byte(q.y);all[o++]=Byte(q.z);o++;}
+                    else{Short(all,ref o,q.x);Short(all,ref o,q.y);Short(all,ref o,q.z);o+=2;}
+                    var t=Along(normals[i],out float w);all[o++]=Byte(t.x);all[o++]=Byte(t.y);all[o++]=Byte(t.z);all[o++]=Byte(w);
+                    if(within){Share(all,ref o,uv[i].x);Share(all,ref o,uv[i].y);}else{Real(all,ref o,uv[i].x);Real(all,ref o,uv[i].y);}
+                    if(layered)Real(all,ref o,uv[i].z);
+                }
+                var bounds=new Bounds((lo+hi)*.5f,hi-lo);
+                return new Packed{Vertices=all,VertexCount=n,Stride=size,Plain=plain,Within=within,Layered=layered,Bounds=bounds,Triangles=data.High};
+            }
+            finally{System.Buffers.ArrayPool<Vector3>.Shared.Return(ways);}
+        }
+        public static void ApplyPacked(Mesh mesh,Packed packed)
+        {
+            var place=new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3);
+            var normal=new VertexAttributeDescriptor(VertexAttribute.Normal,packed.Plain?VertexAttributeFormat.SNorm8:VertexAttributeFormat.SNorm16,4);
+            var along=new VertexAttributeDescriptor(VertexAttribute.Tangent,VertexAttributeFormat.SNorm8,4);
+            var picture=new VertexAttributeDescriptor(VertexAttribute.TexCoord0,packed.Within?VertexAttributeFormat.UNorm16:VertexAttributeFormat.Float32,packed.Layered?3:2);
+            mesh.SetVertexBufferParams(packed.VertexCount,place,normal,along,picture);
+            mesh.SetVertexBufferData(packed.Vertices,0,0,packed.Vertices.Length);
+            mesh.SetTriangles(packed.Triangles,0,false);
+            mesh.bounds=packed.Bounds;
+        }
         public static void Dress(Mesh mesh,Vector3[] vertices,Vector3[] normals,Vector3[] uv=null)
         {
             mesh.SetUVs(0,uv??Project(vertices,normals));

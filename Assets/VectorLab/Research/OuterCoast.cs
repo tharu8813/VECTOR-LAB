@@ -174,6 +174,7 @@ namespace VectorLab.Research
                         on.On(Part.Metal,See.Middle,x0+2.3f,z).Rod(new Vector3(x0+2.3f,y0-.4f,z),new Vector3(x0+2.3f,y0+5.2f,z),.09f,.06f,6);
                         on.On(Part.Lamp,See.Middle,x0+2.3f,z).Box(x0+1.95f,x0+2.65f,y0+5.1f,y0+5.3f,z-.25f,z+.25f,true);
                         on.On(Part.Wood,See.Near,x0+1.5f,z+4).Box(x0+1.1f,x0+1.9f,y0+.42f,y0+.52f,z+2.5f,z+5.5f,true);
+                        foreach(float bz in new[]{z+2.85f,z+5.15f})on.On(Part.Metal,See.Near,x0+1.5f,bz).Box(x0+1.18f,x0+1.82f,y0-.05f,y0+.42f,bz-.06f,bz+.06f,true);
                     }
                 }
                 // Observation deck & pergola jutting toward the sunset sea at z = 265.
@@ -184,11 +185,11 @@ namespace VectorLab.Research
                 foreach(float px in new[]{ox-11,ox-3})foreach(float pz in new[]{260f,270})
                     on.On(Part.Wood,See.Middle,px,pz).Rod(new Vector3(px,oy,pz),new Vector3(px,oy+3.2f,pz),.14f,.14f,8);
                 on.On(Part.White,See.Middle,ox-7,265).Box(ox-12.2f,ox-1.8f,oy+3.15f,oy+3.4f,259,271,true);
-                // Six colourful beach parasols along the sand below the promenade.
+                // Six colourful beach parasols along the dry sandy beach landward of the waterline.
                 var shades=new[]{Part.Blue,Part.Red,Part.Orange,Part.RoofGreen,Part.Blue,Part.Red};
                 for(int k=0;k<6;k++)
                 {
-                    float pz=200+k*24,px=(float)OuterLand.ShoreX(pz)-6,py=(float)OuterLand.Rise(px,pz);
+                    float pz=200+k*24,px=(float)OuterLand.ShoreX(pz)+6,py=(float)OuterLand.Rise(px,pz);
                     on.On(Part.Wood,See.Near,px,pz).Rod(new Vector3(px,py-.2f,pz),new Vector3(px,py+2.4f,pz),.04f,.04f,6);
                     on.On(shades[k],See.Near,px,pz).Rod(new Vector3(px,py+2.05f,pz),new Vector3(px,py+2.55f,pz),1.45f,.1f,10);
                 }
@@ -218,11 +219,14 @@ namespace VectorLab.Research
                         on.On(boxColors[(r*3+c)%boxColors.Length],See.Always,sx,sz).Append(cb,pos,turn,1,1);
                     }
                 }
-                // Two rocky coastal islets with green hilltops flanking the bridge.
+                // Two layered rocky coastal islets with terraced cliffs and green hilltops flanking the bridge.
                 foreach(var (ix,iz,ir,ih) in new[]{(-1980f,340f,58f,24f),(-3160f,-360f,68f,29f)})
                 {
-                    on.On(Part.Ashlar,See.Always,ix,iz).Rod(new Vector3(ix,sea-2,iz),new Vector3(ix,sea+ih*.55f,iz),ir,ir*.72f,14);
-                    on.On(Part.Forest,See.Always,ix,iz).Rod(new Vector3(ix,sea+ih*.48f,iz),new Vector3(ix,sea+ih,iz),ir*.74f,ir*.18f,14);
+                    on.On(Part.WallGranite,See.Always,ix,iz).Rod(new Vector3(ix,sea-2.5f,iz),new Vector3(ix,sea+ih*.36f,iz),ir*1.08f,ir*.84f,12);
+                    on.On(Part.Ashlar,See.Always,ix,iz).Rod(new Vector3(ix+ir*.12f,sea+ih*.28f,iz-ir*.08f),new Vector3(ix+ir*.08f,sea+ih*.64f,iz-ir*.06f),ir*.76f,ir*.50f,11);
+                    on.On(Part.Forest,See.Always,ix,iz).Rod(new Vector3(ix+ir*.08f,sea+ih*.56f,iz-ir*.06f),new Vector3(ix+ir*.05f,sea+ih,iz-ir*.04f),ir*.58f,ir*.14f,12);
+                    on.On(Part.WallGranite,See.Always,ix,iz).Rod(new Vector3(ix-ir*.52f,sea-2,iz+ir*.34f),new Vector3(ix-ir*.48f,sea+ih*.42f,iz+ir*.32f),ir*.48f,ir*.26f,9);
+                    on.On(Part.Forest,See.Always,ix,iz).Rod(new Vector3(ix-ir*.48f,sea+ih*.36f,iz+ir*.32f),new Vector3(ix-ir*.46f,sea+ih*.66f,iz+ir*.30f),ir*.34f,ir*.08f,9);
                 }
             }
 

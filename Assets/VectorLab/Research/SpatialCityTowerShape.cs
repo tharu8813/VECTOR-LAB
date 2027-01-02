@@ -23,8 +23,8 @@ namespace VectorLab.Research
 
             // ---- The hall ----
             Drum(-1,.5f,13,13,Part.Trim);Ring(.5f,2.6f,13,Part.Trim);Drum(-.05f,.06f,13.05f,13.05f,Part.Lamp);
-            // Slim fins before the joints of the glass, and a beam over it.
-            for(int i=0;i<36;i++){double a=gate+(i+.5)*Math.PI/18;var p=At(a,11.62,.5f);var n=(At(a,1)-At(a,0));bars.Add((p,p+Vector3.up*4.1f,.055f,.055f,Part.Dark,6));if(i%3==1)bars.Add((At(a,13.3,.5f),At(a,13.3,4.7f),.12f,.12f,Part.LineWhite,10));}
+            // Slim fins before the joints of the glass, and 12 grounded exterior columns with colliders.
+            for(int i=0;i<36;i++){double a=gate+(i+.5)*Math.PI/18;var p=At(a,11.62,.5f);bars.Add((p,p+Vector3.up*4.1f,.055f,.055f,Part.Dark,6));if(i%3==1){var col=At(a,13.3,-.5f);bars.Add((col,At(a,13.3,4.7f),.12f,.12f,Part.LineWhite,10));poles.Add(new StaticBoxContact(col+new Vector3(-.16f,0,-.16f),col+new Vector3(.16f,4.7f,.16f)));}}
             Drum(4.28f,4.62f,11.55f,11.55f,Part.Dark);
             Slab(SpatialCityTower.Eaves,5.02f,9.2f,SpatialCityTower.EavesWide,Part.LineWhite,Part.Trim,Part.Wood);Ring(4.605f,12.2f,12.42f,Part.Lamp,false);for(int i=0;i<36;i++){double a=gate+(i+.5)*Math.PI/18;bars.Add((At(a,13.75,4.56f),At(a,13.75,4.63f),.09f,.09f,Part.Lamp,8));}
             // The storey over it: glass behind upright boards, and a garden on its roof.
@@ -62,8 +62,8 @@ namespace VectorLab.Research
                 {double a=gate+(i+.5)*Math.PI/2,b=a+Math.PI/2;var p=At(a,Leg(y),y);var q=At(a,Leg(e),e);bars.Add((p,q,.13f,.13f,paint,6));bars.Add((p,At(b,Leg(e),e),.05f,.05f,paint,4));bars.Add((At(b,Leg(y),y),q,.05f,.05f,paint,4));bars.Add((q,At(b,Leg(e),e),.07f,.07f,paint,4));}
             }
             Drum(108.5f,135.5f,.22f,.18f,Part.Metal,8);Drum(135.4f,135.7f,1.0f,1.0f,Part.Metal,16);for(int k=0;k<6;k++)Drum(135.6f+k*3.5f,139.1f+k*3.5f,.44f-k*.055f,.385f-k*.055f,k%2==0?Part.LineWhite:Part.Red,12);
-            // Red lamps against aircraft.
-            foreach(float y in new[]{121.7f,135.9f,156.7f})for(int i=0;i<(y>150?1:4);i++)bits.Add((y>150?top+Vector3.up*y:At(gate+(i+.5)*Math.PI/2,Leg(Math.Min(y,135.5f))+.12f,y),Vector3.one*(y>150?.6f:.36f),Part.Red));
+            // Illuminated aviation warning beacons against aircraft.
+            foreach(float y in new[]{121.7f,135.9f,156.7f})for(int i=0;i<(y>150?1:4);i++){var bp=y>150?top+Vector3.up*y:At(gate+(i+.5)*Math.PI/2,Leg(Math.Min(y,135.5f))+.12f,y);bits.Add((bp,Vector3.one*(y>150?.56f:.32f),Part.Red));bits.Add((bp+Vector3.up*(y>150?.28f:.16f),Vector3.one*(y>150?.44f:.26f),Part.Lamp));}
             // Solid as walls round the hall; people walk through the one before the door.
             for(int i=0;i<16;i++){double a=gate+i*Math.PI/8;var way=new Vector3((float)-Math.Sin(a),0,(float)Math.Cos(a));poles.Add(StaticBoxContact.Turned(At(a,12.4,2),new Vector3(2.7f,3,.45f),way));}
             TowerDoorway(top,gate);

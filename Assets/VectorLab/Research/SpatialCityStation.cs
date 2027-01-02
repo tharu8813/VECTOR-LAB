@@ -199,6 +199,16 @@ namespace VectorLab.Research
             sheets.Add((x0,x1,mz-17.5f,mz+17.5f,Base+.008f,Part.Road));
             // Concrete under the roof.
             sheets.Add((261,280,mz-10.5f,mz+10.5f,Base+.014f,Part.Yard));
+            // Keep the turning aprons clear. Short white corners mark the three
+            // vehicle bays, yellow hatching keeps feet clear of island ends.
+            foreach(float lane in new[]{264.1f,270.7f,277.3f})
+            foreach(float sign in new[]{-1f,1f})
+            foreach(float side in new[]{-1f,1f})
+            {
+                float edge=lane+side*1.52f,end=mz+sign*7.55f;
+                sheets.Add((edge-.05f,edge+.05f,end-1.05f,end+1.05f,Base+.024f,Part.LineWhite));
+                sheets.Add((edge-.34f-side*.29f,edge+.34f-side*.29f,end-.05f,end+.05f,Base+.024f,Part.LineWhite));
+            }
             // Low walls towards the neighbours, a hedge at the street between the two ways.
             Slab(x0-.2f,x0,0,1.7f,mz-17.5f,mz+17.5f,Part.Wall,true);Slab(x0,x1-1,0,1.7f,mz-17.7f,mz-17.5f,Part.Wall,true);Slab(x0,x1-1,0,1.7f,mz+17.5f,mz+17.7f,Part.Wall,true);
             float wa=(float)SpatialCityStation.Ways[1]+4.6f,wb=(float)SpatialCityStation.Ways[0]-4.6f;
@@ -207,9 +217,32 @@ namespace VectorLab.Research
             foreach(float x in new[]{274f,267.4f})
             {
                 Slab(x-.55f,x+.55f,0,.16f,mz-7.4f,mz+7.4f,Part.Curb,true);
+                foreach(float side in new[]{-1f,1f})
+                {
+                    float edge=x+side*.58f;
+                    sheets.Add((edge-.045f,edge+.045f,mz-7.45f,mz+7.45f,Base+.026f,Part.LineYellow));
+                }
                 foreach(float s in new[]{-1f,1f})
                 {
+                    float nozzle=mz+s*4.5f;
+                    int number=(x>270?1:3)+(s<0?1:0);
+                    // Suspended identification panels, readable on either approach.
+                    foreach(float offset in new[]{-.52f,.52f})
+                        Slab(x+offset-.035f,x+offset+.035f,4.38f,5.1f,nozzle-.04f,nozzle+.04f,Part.Metal,false);
+                    Slab(x-.75f,x+.75f,3.32f,4.42f,nozzle-.09f,nozzle+.09f,Part.Dark,false);
+                    Slab(x-.76f,x+.76f,3.31f,3.43f,nozzle-.10f,nozzle+.10f,Part.Red,false);
+                    foreach(float face in new[]{-1f,1f})
+                        Digits(number.ToString(),new Vector3(x,Base+3.92f,nozzle+face*.105f),new Vector3(-face,0,0),.62f);
+                    for(int k=0;k<4;k++)
+                    {
+                        float stripe=mz+s*(7.65f+k*.32f);
+                        sheets.Add((x-.57f+k*.10f,x+.57f-k*.10f,stripe-.075f,stripe+.075f,Base+.026f,Part.LineYellow));
+                    }
                     Slab(x-.19f,x+.19f,.16f,5.1f,mz+s*1.6f-.19f,mz+s*1.6f+.19f,Part.Trim,true);
+                    float post=mz+s*1.6f;
+                    Slab(x-.21f,x+.21f,.16f,1.1f,post-.21f,post+.21f,Part.Dark,false);
+                    Slab(x-.202f,x+.202f,2.3f,2.55f,post-.202f,post+.202f,Part.Red,false);
+                    Slab(x-.203f,x+.203f,2.55f,2.62f,post-.203f,post+.203f,Part.Lamp,false);
                     // Hoops keep bumpers off the pumps.
                     foreach(float w in new[]{-.42f,.42f})bars.Add((new Vector3(x+w,Base+.1f,mz+s*7.1f),new Vector3(x+w,Base+.95f,mz+s*7.1f),.045f,.045f,Part.Metal,10));
                     bars.Add((new Vector3(x-.42f,Base+.95f,mz+s*7.1f),new Vector3(x+.42f,Base+.95f,mz+s*7.1f),.045f,.045f,Part.Metal,10));poles.Add(new StaticBoxContact(new Vector3(x-.47f,-.5f,mz+s*7.1f-.05f),new Vector3(x+.47f,Base+1,mz+s*7.1f+.05f)));
@@ -217,16 +250,104 @@ namespace VectorLab.Research
                 for(float z=mz-7.5f;z<mz+8;z+=5)foreach(float w in new[]{-1.9f,1.9f})bits.Add((new Vector3(x+w,Base+5.07f,z),new Vector3(.62f,.05f,1.25f),Part.Lamp));
             }
             Slab(261,280.4f,5.1f,5.35f,mz-10.5f,mz+10.5f,Part.Trim,false);
-            void Band(float a,float b,float c,float d){Slab(a,b,5.0f,5.95f,c,d,Part.Trim,false);Slab(a-.02f,b+.02f,5.18f,5.42f,c-.02f,d+.02f,Part.Red,false);}
+            void Band(float a,float b,float c,float d)
+            {
+                Slab(a,b,5,5.95f,c,d,Part.Dark,false);
+                Slab(a-.03f,b+.03f,5.22f,5.72f,c-.03f,d+.03f,Part.Red,false);
+                Slab(a-.02f,b+.02f,5.10f,5.17f,c-.02f,d+.02f,Part.Lamp,false);
+                Slab(a-.04f,b+.04f,5.89f,6.01f,c-.04f,d+.04f,Part.Trim,false);
+            }
             Band(260.9f,261.1f,mz-10.6f,mz+10.6f);Band(280.3f,280.5f,mz-10.6f,mz+10.6f);Band(261.1f,280.3f,mz-10.6f,mz-10.4f);Band(261.1f,280.3f,mz+10.4f,mz+10.6f);
             // The pumps themselves are drawn by CityView.
             for(int i=0;i<SpatialCityStation.Each;i++){var p=SpatialCityStation.Pumps[i]-SpatialCityStation.Sites[0].Move(0,0,0);poles.Add(new StaticBoxContact(new Vector3(p.x-.31f,-.5f,p.z-.6f),new Vector3(p.x+.31f,Base+2.3f,p.z+.6f)));}
             Workshop(mz);
-            // Shop with a glass front.
-            Slab(253,258.6f,0,3.5f,mz-7,mz+7,Part.Trim,true);Slab(258.6f,258.68f,.12f,2.75f,mz-6.4f,mz+6.4f,Part.Glass,false);
-            for(float z=mz-6.4f;z<mz+6.5f;z+=1.6f)Slab(258.6f,258.74f,0,2.8f,z-.035f,z+.035f,Part.Metal,false);
-            Slab(258.6f,259.7f,2.85f,3.3f,mz-6.9f,mz+6.9f,Part.Red,false);for(float z=mz-5.5f;z<mz+6;z+=2.75f)bits.Add((new Vector3(259.2f,Base+2.83f,z),new Vector3(.4f,.03f,1.1f),Part.Lamp));
+            StationMarket(mz);
+            StationBoundary(mz,x1);
             Prices(x1-4.4f,mz+16.2f);
+        }
+        private static void StationMarket(float m)
+        {
+            // A recessed display behind the original shop collision plane.
+            Slab(253,257.6f,0,3.75f,m-7,m+7,Part.Trim,true);
+            Slab(257.6f,258.65f,0,.32f,m-7,m+7,Part.Dark,true);
+            Slab(258.63f,258.66f,.32f,2.78f,m-6.4f,m+6.4f,Part.ShopGlass,false);
+            poles.Add(new StaticBoxContact(new Vector3(257.6f,Base+.3f,m-7),new Vector3(258.68f,Base+3.75f,m+7)));
+            Slab(257.61f,257.65f,.3f,2.75f,m-6.4f,m+6.4f,Part.Dark,false);
+            foreach(int side in new[]{-1,1})
+            {
+                float z=m+side*6.7f;
+                Slab(257.6f,258.78f,0,3.55f,z-.3f,z+.3f,Part.Ashlar,false);
+                Slab(258.78f,258.82f,.45f,2.56f,z-.04f,z+.04f,Part.Lamp,false);
+                float center=m+side*4;
+                for(int row=0;row<3;row++)
+                {
+                    float y=.54f+row*.49f;
+                    Slab(257.7f,258.32f,y,y+.06f,center-2.3f,center+2.3f,Part.Wood,false);
+                    for(int j=0;j<9;j++)
+                    {
+                        float item=center-2+j*.5f;
+                        int kind=(j*5+row*3+side+1)%7;
+                        Part color=kind<2?Part.Red:kind<4?Part.Blue:kind<6?Part.LineWhite:Part.LineYellow;
+                        Slab(257.96f,258.26f,y+.06f,y+.27f+kind*.022f,item-.19f,item+.19f,color,false);
+                    }
+                }
+                Slab(257.75f,258.42f,2.64f,2.7f,center-2.28f,center+2.28f,Part.Lamp,false);
+                foreach(float y in new[]{.85f,1.50f})
+                    Slab(258.66f,258.81f,y,y+.04f,m+side*.13f-.026f,m+side*.13f+.026f,Part.Metal,false);
+                Rod(new Vector3(258.8f,Base+.82f,m+side*.13f),new Vector3(258.8f,Base+1.56f,m+side*.13f),.026f,.026f,Part.Metal);
+            }
+            for(int i=-4;i<=4;i++)
+            {
+                float z=m+i*1.6f;
+                Slab(258.62f,258.74f,0,2.8f,z-.042f,z+.042f,Part.Metal,false);
+            }
+            Slab(258.67f,258.7f,1.07f,1.13f,m-6.4f,m+6.4f,Part.Red,false);
+            Slab(257.6f,259.78f,2.77f,3.8f,m-7.1f,m+7.1f,Part.Dark,false);
+            Slab(259.78f,259.82f,2.94f,3.66f,m-7,m+7,Part.Red,false);
+            Slab(259.78f,259.84f,2.81f,2.87f,m-7,m+7,Part.Lamp,false);
+            Slab(252.9f,259.87f,3.8f,3.91f,m-7.15f,m+7.15f,Part.Metal,false);
+            for(int i=-2;i<=2;i++)Slab(259,259.38f,2.73f,2.78f,m+i*2.7f-.63f,m+i*2.7f+.63f,Part.Lamp,false);
+            sheets.Add((258.75f,260.6f,m-6.85f,m+6.85f,Base+.023f,Part.Plaza));
+            sheets.Add((258.76f,259.82f,m-1.49f,m+1.49f,Base+.033f,Part.Dark));
+        }
+        private static void StationBoundary(float m,float front)
+        {
+            foreach(int side in new[]{-1,1})
+            {
+                float z=m+side*17.38f;
+                for(float x=261.8f;x<front-2;x+=5.6f)
+                {
+                    Slab(x-.12f,x+.12f,.22f,1.86f,z-.12f,z+.12f,Part.Ashlar,false);
+                    Slab(x-.16f,x+.16f,1.72f,1.86f,z-.15f,z+.15f,Part.Lamp,false);
+                    Slab(x-.18f,x+.18f,1.86f,1.92f,z-.17f,z+.17f,Part.Dark,false);
+                }
+                // Low illuminated markers stay inside the planted median.
+                float cx=front-.89f,cz=m+side*6.7f;
+                Slab(cx-.32f,cx+.32f,.34f,1.48f,cz-.16f,cz+.16f,Part.Dark,false);
+                Slab(cx-.33f,cx+.33f,1.22f,1.38f,cz-.17f,cz+.17f,side>0?Part.Blue:Part.Red,false);
+                Slab(cx-.34f,cx+.34f,1.4f,1.45f,cz-.18f,cz+.18f,Part.Lamp,false);
+                for(int i=0;i<7;i++)
+                {
+                    float a=front-1.45f+i*.23f;
+                    sheets.Add((a,a+.13f,m+side*12-2.8f,m+side*12+2.8f,Base+.028f,Part.LineWhite));
+                }
+            }
+            // Covered air and vacuum point on the rear apron, complete with air & vacuum units and night lighting.
+            float rear=m-17.16f;
+            foreach(float x in new[]{261.45f,266.35f})
+                Slab(x-.08f,x+.08f,0,2.57f,rear-.09f,rear+.09f,Part.Metal,true);
+            Slab(261.2f,266.6f,2.56f,2.75f,rear-.24f,rear+1.33f,Part.Dark,false);
+            Slab(261.2f,266.6f,2.58f,2.71f,rear+1.33f,rear+1.37f,Part.Red,false);
+            Slab(261.55f,266.25f,2.52f,2.56f,rear+.72f,rear+.83f,Part.Lamp,false);
+            foreach(var (ux,tone) in new[]{(262.85f,Part.Blue),(264.95f,Part.Red)})
+            {
+                Slab(ux-.36f,ux+.36f,0,1.42f,rear-.04f,rear+.54f,tone,true);
+                Slab(ux-.26f,ux+.26f,.92f,1.26f,rear+.54f,rear+.58f,Part.Dark,false);
+                Slab(ux-.20f,ux+.20f,1.28f,1.38f,rear+.54f,rear+.58f,Part.Lamp,false);
+                bars.Add((new Vector3(ux+.34f,Base+1.15f,rear+.25f),new Vector3(ux+.42f,Base+.45f,rear+.45f),.03f,.03f,Part.Dark,6));
+            }
+            sheets.Add((261.25f,266.55f,rear-.1f,rear+1.53f,Base+.025f,Part.Yard));
+            lanterns.Add(new Lantern(new Vector3(266.5f,Base,m),Vector3.left,4.6f,1.5f));
         }
         // Beside the shop: a hall open to the street, straight ahead of the way in, where cars are mended.
         public const float HallHigh=Base+4.1f;
@@ -247,6 +368,54 @@ namespace VectorLab.Research
             Slab(x0+.3f,x0+.75f,.9f,1.12f,z0+1.4f,z0+2,Part.Red,false);
             for(int k=0;k<4;k++)bars.Add((new Vector3(x0+.62f,Base+k*.2f,z1-.75f),new Vector3(x0+.62f,Base+k*.2f+.19f,z1-.75f),.33f,.33f,Part.Dark,16));
             foreach(float z in new[]{z0+.55f,z1-.55f}){Slab(SpatialCityStation.ShopX-.16f,SpatialCityStation.ShopX+.16f,0,3.2f,z-.14f,z+.14f,Part.Red,true);Slab(SpatialCityStation.ShopX-.22f,SpatialCityStation.ShopX+.22f,0,.05f,z-.22f,z+.22f,Part.Metal,false);}
+            // Frame the open service door. Keep the lift and mechanic's route clear.
+            Slab(x1+.01f,x1+.36f,4.3f,4.46f,z0-.18f,z1+.18f,Part.Dark,false);
+            Slab(x1+.12f,x1+.32f,3.28f,3.35f,z0,z1,Part.Lamp,false);
+            foreach(int side in new[]{-1,1})
+            {
+                float z=mz+12+side*3.48f;
+                Slab(x1-.12f,x1+.14f,0,3.35f,z-.12f,z+.12f,Part.Dark,false);
+                for(int i=0;i<4;i++)
+                    Slab(x1+.14f,x1+.16f,.18f+i*.29f,.32f+i*.29f,z-.12f,z+.12f,Part.LineYellow,false);
+                float wall=z-side*.10f;
+                Slab(x0+.2f,x1-.13f,.05f,.95f,wall-.02f,wall+.02f,Part.Dark,false);
+                Slab(x0+.2f,x1-.13f,1,1.13f,wall-.025f,wall+.025f,Part.Red,false);
+                for(int k=0;k<4;k++)
+                {
+                    float beam=x0+1.4f+k*1.92f;
+                    Slab(beam-.06f,beam+.06f,1.13f,4.06f,wall-.06f,wall+.06f,Part.Metal,false);
+                }
+                float rail=mz+12+side*1.12f;
+                sheets.Add((253.6f,260.4f,rail-.09f,rail+.09f,Base+.028f,Part.Dark));
+                for(int k=0;k<5;k++)
+                    sheets.Add((260.9f+k*.85f,261.38f+k*.85f,rail-.055f,rail+.055f,Base+.026f,Part.LineWhite));
+            }
+            // Drawer units under the worktop, task light, sockets and spanners.
+            foreach(float center in new[]{z0+1.68f,z0+3.87f})
+            {
+                Slab(252.51f,252.96f,.09f,.81f,center-.47f,center+.47f,Part.Red,false);
+                for(int i=0;i<4;i++)Slab(252.96f,253,.19f+i*.16f,.22f+i*.16f,center-.37f,center+.37f,Part.Metal,false);
+            }
+            Slab(252.42f,252.84f,2.36f,2.45f,z0+.93f,z1-2.55f,Part.Dark,false);
+            Slab(252.65f,252.81f,2.33f,2.36f,z0+1,z1-2.65f,Part.Lamp,false);
+            for(int i=0;i<8;i++)
+            {
+                float z=z0+1.28f+i*.32f,y=1.45f+(i%3)*.25f;
+                Rod(new Vector3(252.51f,Base+y+.20f,z+.03f),new Vector3(252.51f,Base+y+.20f,z+.031f)+Vector3.right*.035f,.059f,.059f,Part.Metal);
+                Slab(252.49f,252.54f,y-.04f,y+.05f,z-.012f,z+.073f,i%2==0?Part.Red:Part.Blue,false);
+            }
+            // Service stock behind the lift along the far wall.
+            for(int tier=0;tier<3;tier++)
+            {
+                float y=.26f+tier*.65f;
+                Slab(252.45f,252.98f,y,y+.07f,z1-2.38f,z1-1.25f,Part.Metal,false);
+                for(int i=0;i<4;i++)
+                {
+                    float z=z1-2.23f+i*.25f;
+                    Slab(252.56f,252.91f,y+.07f,y+.44f,z-.10f,z+.10f,tier==1?Part.Blue:Part.LineYellow,false);
+                    Slab(252.68f,252.83f,y+.44f,y+.49f,z-.06f,z+.06f,Part.Dark,false);
+                }
+            }
         }
         // Lit figures of seven strokes. Way points to the right as they are read.
         private static void Digits(string text,Vector3 middle,Vector3 way,float tall)=>Figures(text,tall,.82f,(x,y,w,h)=>bits.Add((middle+way*x+Vector3.up*y,new Vector3(Math.Abs(way.x)*w+.006f,h,Math.Abs(way.z)*w+.006f),Part.Lamp)));
@@ -265,10 +434,20 @@ namespace VectorLab.Research
         private static void Prices(float x,float z)
         {
             Slab(x-1.05f,x+1.05f,0,5.4f,z-.16f,z+.16f,Part.Trim,true);Slab(x-1.07f,x+1.07f,4.5f,5.42f,z-.18f,z+.18f,Part.Red,false);
+            Slab(x-1.14f,x+1.14f,0,.39f,z-.27f,z+.27f,Part.Ashlar,false);
+            Slab(x-1.11f,x+1.11f,5.42f,5.55f,z-.22f,z+.22f,Part.Dark,false);
+            Slab(x-1.07f,x+1.07f,4.42f,4.5f,z-.19f,z+.19f,Part.Lamp,false);
+            foreach(int side in new[]{-1,1})
+            {
+                float edge=x+side*1.03f;
+                Slab(edge-.055f,edge+.055f,.39f,4.42f,z-.2f,z+.2f,Part.Dark,false);
+                Digits("24",new Vector3(x,Base+.91f,z+side*.18f),new Vector3(-side,0,0),.52f);
+            }
             string[] rows={FuelVisit.Price.ToString("#,0",System.Globalization.CultureInfo.InvariantCulture),"1,558","1,945"};
             for(int k=0;k<rows.Length;k++)
             {
                 float y=3.85f-k*1.0f;Slab(x-.95f,x+.95f,y-.38f,y+.38f,z-.175f,z+.175f,Part.Dark,false);
+                Slab(x-.94f,x+.94f,y-.44f,y-.38f,z-.178f,z+.178f,k==0?Part.LineYellow:k==1?Part.Blue:Part.Red,false);
                 foreach(float s in new[]{-1f,1f})Digits(rows[k],new Vector3(x,Base+y,z+s*.18f),new Vector3(-s,0,0),.5f);
             }
         }

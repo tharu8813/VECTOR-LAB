@@ -284,24 +284,24 @@ namespace VectorLab.Research
                 p.Turning*=1-.6f*h;float most=p.Turning.magnitude;if(most>25)p.Turning*=25/most;
                 heart=p.Place+p.Turn.Apply(p.Middle)+p.Speed*h;
                 float angle=p.Turning.magnitude*h;if(angle>1e-7f)p.Turn=Rotated(p.Turning.normalized,angle,p.Turn);
-                var lift=Vector3.zero;
+                var groundLift=Vector3.zero;var otherLift=Vector3.zero;
                 for(int k=0;k<Corners;k++)
                 {
                     var r=p.Turn.Apply(p.Points[k]-p.Middle);var at=heart+r;
                     var ground=Ground(at,out var n);float deep=Vector3.Dot(ground-at,n);
-                    if(deep>0){Meet(n,Vector3.zero,friction);if(deep>lift.y)lift=n*deep;touched=true;}
+                    if(deep>0){Meet(n,Vector3.zero,friction);if(deep>groundLift.y)groundLift=n*deep;touched=true;}
                     for(int b=0;b<boxes;b++)
                     {
                         var box=field!=null?field.Box(near[b]):session.Rig.Obstacle(b);
                         if(box==null||!Inside(at,box.Min,box.Max,out n,out deep))continue;
-                        Meet(n,Vector3.zero,friction);lift+=n*Math.Min(deep,.04f);
+                        Meet(n,Vector3.zero,friction);otherLift+=n*Math.Min(deep,.04f);
                     }
                     // The hull of the car and the cabin on it, once clear of the opening.
                     if(p.Age<18||p.Held>0&&(p.Points[k]-p.Joint).sqrMagnitude<.16f)continue;
                     var local=frame.Back(at-origin);
                     if(!Inside(local,new Vector3(-.84f,.2f,tail),new Vector3(.84f,.86f,nose),out n,out deep)&&
                         !Inside(local,new Vector3(-.62f,.8f,-1.7f),new Vector3(.62f,1.28f,.7f),out n,out deep))continue;
-                    n=frame.Apply(n);Meet(n,speed+Vector3.Cross(turned,at-middle),.15f);lift+=n*Math.Min(deep,.006f);leaning=true;
+                    n=frame.Apply(n);Meet(n,speed+Vector3.Cross(turned,at-middle),.15f);otherLift+=n*Math.Min(deep,.006f);leaning=true;
 
                     void Meet(Vector3 normal,Vector3 other,float grip)
                     {
@@ -328,7 +328,7 @@ namespace VectorLab.Research
                         p.Speed+=kick;p.Turning+=Vector3.Cross(arm,kick)/inertia;p.Turning*=1-3f*h;leaning=true;
                     }
                 }
-                p.Place=heart+lift*.6f-p.Turn.Apply(p.Middle);
+                p.Place=heart+(groundLift+otherLift)*.6f-p.Turn.Apply(p.Middle);
             }
             if(!(p.Place.sqrMagnitude<1e12f))throw new InvalidOperationException("Nonfinite car panel");
             // Whatever it leans on may drive away.

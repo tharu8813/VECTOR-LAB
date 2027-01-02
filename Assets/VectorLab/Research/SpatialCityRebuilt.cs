@@ -49,17 +49,22 @@ namespace VectorLab.Research
             var office=new[]{Part.WallGranite,Part.WallLongTile,Part.WallStucco,Part.WallWhiteTile,Part.WallPlaster,Part.WallBrownTile};
             // Nobody builds forty floors of brick.
             var tower=new[]{Part.WallGranite,Part.WallWhiteTile,Part.WallLongTile,Part.WallGranite,Part.WallStucco};
+            const float cell=64;var grid=new Dictionary<(int,int),List<(Building H,Part P)>>();
             foreach(var h in houses)
             {
                 if(!h.Solid||h.Venue!=null||h.Style==Style.Glass||h.Style==Style.Apartment)continue;
                 var list=h.Shape==Shape.Tower||h.Floors>14?tower:h.Style==Style.Brick?brick:h.Style==Style.Tile?tile:office;int first=h.Seed/7%list.Length;var part=list[first];
+                int cx0=(int)Math.Floor((h.X0-3)/cell),cx1=(int)Math.Floor((h.X1+3)/cell),cz0=(int)Math.Floor((h.Z0-3)/cell),cz1=(int)Math.Floor((h.Z1+3)/cell);
                 for(int k=0;k<list.Length;k++)
                 {
                     part=list[(first+k)%list.Length];bool taken=false;
-                    foreach(var other in walls)if(other.Value==part&&other.Key.X1>h.X0-3&&other.Key.X0<h.X1+3&&other.Key.Z1>h.Z0-3&&other.Key.Z0<h.Z1+3){taken=true;break;}
+                    for(int cx=cx0;cx<=cx1&&!taken;cx++)for(int cz=cz0;cz<=cz1&&!taken;cz++)if(grid.TryGetValue((cx,cz),out var near))
+                        foreach(var other in near)if(other.P==part&&other.H.X1>h.X0-3&&other.H.X0<h.X1+3&&other.H.Z1>h.Z0-3&&other.H.Z0<h.Z1+3){taken=true;break;}
                     if(!taken)break;
                 }
                 walls.Add(h,part);
+                int hx0=(int)Math.Floor(h.X0/cell),hx1=(int)Math.Floor(h.X1/cell),hz0=(int)Math.Floor(h.Z0/cell),hz1=(int)Math.Floor(h.Z1/cell);
+                for(int cx=hx0;cx<=hx1;cx++)for(int cz=hz0;cz<=hz1;cz++){if(!grid.TryGetValue((cx,cz),out var bucket))grid.Add((cx,cz),bucket=new List<(Building,Part)>());bucket.Add((h,part));}
             }
         }
 

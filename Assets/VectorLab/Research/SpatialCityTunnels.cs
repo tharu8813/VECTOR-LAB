@@ -33,6 +33,33 @@ namespace VectorLab.Research
 
         // ---- Mountain arched tunnels (OuterLand) ----
 
+        private static Vector3 MountainPt(OuterLand.Way w,OuterTunnelSpec spec,double atS,float x)
+        {
+            float rOut=(float)w.Half+2.10f;
+            const float hWall=2.4f,hCrown=7.6f;
+            double t=Math.Sin(Math.PI*(atS-spec.From)/(spec.To-spec.From));
+            OuterLand.At(w, atS, x, out double gx, out double gz, out double roadY, out _, out _);
+            double ax = Math.Abs(x);
+            double groundY = OuterLand.Ground(gx, gz);
+            double riseY = OuterLand.Rise(gx, gz);
+            // Blend from the real mountain terrain outside back across the arch crown (never dipping into the tunnel bore, and zero sticking-out wing ears at the portals!).
+            double bridgeH = Math.Max(groundY, roadY + 11 + 54 * t * t);
+            double cover=OuterLand.Smooth(t/.35);
+            double edgeBlend=OuterLand.Smooth((56-ax)/22)*cover;
+            double h=riseY+(bridgeH-riseY)*edgeBlend;
+            if (ax < rOut + .9f)
+            {
+                double u = Math.Min(1.0, ax / (rOut + .95));
+                double archTop = roadY + hWall + (hCrown - hWall) * Math.Sqrt(Math.Max(0, 1 - u * u)) + .85;
+                double crest=archTop+.45;
+                h=crest+Math.Max(0,bridgeH-crest)*cover;
+            }
+            return new Vector3((float)gx, (float)h - .12f, (float)gz);
+        }
+
+        private const double MountainStep=6;
+        private static float[] MountainCuts(float r)=>new[]{-75f,-52,-34,-26,-20,-(r+.8f),-r*.65f,0,r*.65f,r+.8f,20,26,34,52,75};
+
         private static void OuterTunnelThings()
         {
             if (!OuterLand.Here) return;
@@ -66,24 +93,32 @@ namespace VectorLab.Research
                     var inward = new Vector3((float)dz, 0, (float)-dx).normalized;
                     lanterns.Add(new Lantern(new Vector3((float)x, (float)y, (float)z), inward, 6.4f, (float)(w.Half * .65)));
                 }
-                // Dense mountain forest planted across the towering, long north-south ridge over and flanking the 440 m tunnel.
-                for (double s = spec.From - 20; s <= spec.To + 20; s += 16)
+                // MapBuilder splits each quad along p00-p11. Sample those exact
+                // triangles for the arch; outside it the adaptive land mesh takes over.
+                var cuts=MountainCuts((float)w.Half+2.10f);
+                for(double s=spec.From+6;s<spec.To-6;s+=15)
                 {
-                    foreach (double across in new[] { -145.0, -115.0, -86.0, -60.0, -40.0, -24.0, -12.0, 2.0, 14.0, 28.0, 46.0, 68.0, 96.0, 128.0, 155.0 })
+                    for(double across=-156;across<=156;across+=13)
                     {
-                        double jx = d.Range(-5.5f, 5.5f), jz = d.Range(-5.5f, 5.5f);
-                        double ac = across + jx;
-                        OuterLand.At(w, Math.Max(10, Math.Min(w.Length - 10, s + jz)), ac, out double x, out double z, out double y, out _, out _);
-                        if (Math.Abs(ac) < w.Half + 6 && (s < spec.From + 12 || s > spec.To - 12)) continue;
-                        double tLen = Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (s - spec.From) / (spec.To - spec.From))));
-                        double shellH = Math.Abs(ac) < (w.Half + 2.5) ? 2.4 + 5.6 * Math.Sqrt(Math.Max(0, 1 - (ac / (w.Half + 2.6)) * (ac / (w.Half + 2.6)))) + 1.0 : 0;
-                        double ridge = Math.Max(OuterLand.Ground(x, z) - y, (s >= spec.From && s <= spec.To ? 10 + 58 * tLen * tLen : 0));
-                        float mound = (float)Math.Max(shellH + 1.2, ridge);
-                        if (mound < 5.0f) continue;
-                        var foot = new Vector3((float)x, (float)y + mound - .5f, (float)z);
-                        float high = d.Range(8.5f, 15.0f);
-                        var kind = d.Next() < .55 ? TreeShape.Kind.Zelkova : TreeShape.Kind.Plane;
-                        outerTrees.Add(new Planted(foot, d.Next() * 6.28f, high * d.Range(.86f, 1.18f), high, kind, d.Index(TreeShape.Shapes)));
+                        double at=s+d.Range(-5,5),ac=across+d.Range(-5,5);
+                        if(Math.Abs(ac)<w.Half+6&&(at<spec.From+16||at>spec.To-16))continue;
+                        OuterLand.At(w,at,ac,out double x,out double z,out double road,out _,out _);
+                        var foot=new Vector3((float)x,(float)OuterLand.Rise(x,z),(float)z);
+                        if(Math.Abs(ac)<75)
+                        {
+                            int i=1;while(cuts[i]<ac)i++;
+                            double a=spec.From+Math.Floor((at-spec.From)/MountainStep)*MountainStep;
+                            double b=Math.Min(spec.To,a+MountainStep);
+                            float u=(float)((at-a)/(b-a)),v=(float)((ac-cuts[i-1])/(cuts[i]-cuts[i-1]));
+                            var p00=MountainPt(w,spec,a,cuts[i-1]);var p11=MountainPt(w,spec,b,cuts[i]);
+                            var third=u>v?MountainPt(w,spec,b,cuts[i-1]):MountainPt(w,spec,a,cuts[i]);
+                            var surface=p00*(1-Math.Max(u,v))+p11*Math.Min(u,v)+third*Math.Abs(u-v);
+                            if(Math.Abs(ac)<w.Half+2.9||surface.y>foot.y)foot=surface;
+                        }
+                        if(foot.y-road<5)continue;
+                        foot.y-=.55f;
+                        // Use the same distance-dependent meshes as the woodland.
+                        trees.Add(new Tree(foot,d.Range(6.5f,TallestTree)/TreeGrowth));
                     }
                 }
             }
@@ -93,13 +128,21 @@ namespace VectorLab.Research
         {
             if (!OuterLand.Here) return;
             const int arcCuts = 12;
-            const double step = 6.0;
+            const double step = MountainStep;
             foreach (var spec in outerTunnelSpecs)
             {
                 var w = FindOuterTunnelWay(spec);
                 if (w == null) continue;
                 float rIn = (float)w.Half + 1.15f;
                 float rOut = rIn + 0.95f;
+                var xs=MountainCuts((float)w.Half+2.10f);
+                Vector3 RidgeNormal(double s,float across)
+                {
+                    var along=MountainPt(w,spec,Math.Min(spec.To,s+2),across)-MountainPt(w,spec,Math.Max(spec.From,s-2),across);
+                    var side=MountainPt(w,spec,s,across+1)-MountainPt(w,spec,s,across-1);
+                    var n=Vector3.Cross(along,side).normalized;
+                    return n.y<0?-n:n;
+                }
                 float hWall = 2.4f;
                 float hCrown = 7.6f;
 
@@ -132,8 +175,9 @@ namespace VectorLab.Research
                     float roadW = (float)w.Half + .26f;
                     on.On(Part.Dark, See.Wide, (float)mx, (float)mz).Quad(BasePt(s, -roadW, .022), BasePt(e, -roadW, .022), BasePt(e, roadW, .022), BasePt(s, roadW, .022), Vector3.up);
                     var yc = on.On(Part.LineYellow, See.Middle, (float)mx, (float)mz);
-                    foreach (float o in new[] { -.12f, .12f })
-                        yc.Quad(BasePt(s, o - .05f, .034), BasePt(e, o - .05f, .034), BasePt(e, o + .05f, .034), BasePt(s, o + .05f, .034), Vector3.up);
+                    float spacing=w.Lanes>1?.36f:.1f,paint=w.Lanes>1?.07f:.05f;
+                    foreach (float o in new[] { -spacing, spacing })
+                        yc.Quad(BasePt(s, o - paint, .034), BasePt(e, o - paint, .034), BasePt(e, o + paint, .034), BasePt(s, o + paint, .034), Vector3.up);
                     var wc = on.On(Part.LineWhite, See.Middle, (float)mx, (float)mz);
                     foreach (int side in new[] { -1, 1 })
                     {
@@ -214,40 +258,15 @@ namespace VectorLab.Research
                         lamp.Quad(RingPt(s, rIn - .06f, ang - dAng, 0), RingPt(e, rIn - .06f, ang - dAng, 0), RingPt(e, rIn - .06f, ang + dAng, 0), RingPt(s, rIn - .06f, ang + dAng, 0), Vector3.down);
                     }
 
-                    // Massive forested mountain slope bridging seamlessly over the concrete arch into the surrounding 74m mountain range!
-                    double t0 = Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (s - spec.From) / (spec.To - spec.From))));
-                    double t1 = Math.Sin(Math.PI * Math.Max(0, Math.Min(1, (e - spec.From) / (spec.To - spec.From))));
-                    var hill = on.On(Part.Grass, See.Wide, (float)mx, (float)mz);
-                    float[] xs = { -75, -52, -34, -20, -(rOut + .8f), -rOut * .65f, 0, rOut * .65f, rOut + .8f, 20, 34, 52, 75 };
-                    Vector3 MountainPt(double atS, float x, double t)
-                    {
-                        OuterLand.At(w, atS, x, out double gx, out double gz, out double roadY, out _, out _);
-                        double ax = Math.Abs(x);
-                        double groundY = OuterLand.Ground(gx, gz);
-                        double riseY = OuterLand.Rise(gx, gz);
-                        // Blend from the real mountain terrain outside back across the arch crown (never dipping into the tunnel bore, and zero sticking-out wing ears at the portals!).
-                        double bridgeH = Math.Max(groundY, roadY + 11 + 54 * t * t);
-                        double edgeBlend = OuterLand.Smooth(1 - (ax - rOut - .8) / 24.0) * OuterLand.Smooth(t / .18);
-                        double h = ax > 38 ? riseY : (ax > rOut + .8f ? riseY + (bridgeH - riseY) * edgeBlend : bridgeH);
-                        if (ax < rOut + .9f)
-                        {
-                            double u = Math.Min(1.0, ax / (rOut + .95));
-                            double archTop = roadY + hWall + (hCrown - hWall) * Math.Sqrt(Math.Max(0, 1 - u * u)) + .85;
-                            double portalCap = archTop + .45 + 48 * t * (1 - u * u * .35);
-                            h = Math.Max(archTop + .40, Math.Min(h, portalCap));
-                        }
-                        return new Vector3((float)gx, (float)h - .15f, (float)gz);
-                    }
+                    var hill = on.On(Part.Forest, See.Wide, (float)mx, (float)mz);
                     for (int i = 0; i < xs.Length - 1; i++)
                     {
                         float x0 = xs[i], x1 = xs[i + 1];
-                        var p00 = MountainPt(s, x0, t0);
-                        var p01 = MountainPt(s, x1, t0);
-                        var p10 = MountainPt(e, x0, t1);
-                        var p11 = MountainPt(e, x1, t1);
-                        var n = Vector3.Cross(p10 - p00, p01 - p00).normalized;
-                        if (n.y < 0) n = -n;
-                        hill.Quad(p00, p10, p11, p01, n);
+                        var p00 = MountainPt(w,spec,s,x0);
+                        var p01 = MountainPt(w,spec,s,x1);
+                        var p10 = MountainPt(w,spec,e,x0);
+                        var p11 = MountainPt(w,spec,e,x1);
+                        hill.Smooth(p00,p10,p11,p01,RidgeNormal(s,x0),RidgeNormal(e,x0),RidgeNormal(e,x1),RidgeNormal(s,x1));
                     }
                 }
 
@@ -427,7 +446,7 @@ namespace VectorLab.Research
                 else if (s <= ct.BoreTo)
                 {
                     // Underground bore at -Depth when below the roof, or flush street-level park roof when above.
-                    y = yIn < -1.0 ? -ct.Depth : Base + .07;
+                    y = yIn < -1.0 ? -ct.Depth : Base + .10;
                 }
                 else
                 {
@@ -468,8 +487,57 @@ namespace VectorLab.Research
             return false;
         }
 
+        public static bool UnderpassSpan(bool alongZ, double middle, double across, out double r0, out double r1)
+        {
+            r0 = r1 = 0;
+            for (int i = 0; i < cityTunnels.Count; i++)
+            {
+                var ct = cityTunnels[i];
+                var l = ct.Link;
+                if (l.AlongZ != alongZ) continue;
+                if (Math.Abs((middle + across) - l.At) <= ct.Half + .2)
+                {
+                    r0 = ct.RampFrom - .5;
+                    r1 = ct.RampTo + .5;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // True when a vehicle is inside either the 440m Eastern mountain tunnel or a sunken urban underpass bore (auto-headlights!).
-        public static bool InTunnel(double x, double z)
+        // Signed distance to the nearer portal, in metres. The lateral offset
+        // is positive towards the listener's right, even on the return trip.
+        internal static double TunnelSound(Vector3 ear,Vector3 right,out double width,out double offset)
+        {
+            width=offset=0;
+            foreach(var ct in cityTunnels)
+            {
+                var l=ct.Link;
+                double side=l.AlongZ?ear.x-l.At:ear.z-l.At;
+                double s=l.AlongZ?ear.z:ear.x;
+                double depth=Math.Min(s-ct.BoreFrom,ct.BoreTo-s);
+                if(depth<=-12||Math.Abs(side)>ct.Half+.5||ear.y>=-.25)continue;
+                width=ct.Half;offset=side*(l.AlongZ?right.x:right.z);
+                return OuterLand.Smooth((depth+12)/24);
+            }
+            if(OuterLand.Here&&OuterLand.Find(ear.x,ear.z,out var way,out double at,out double across))
+            foreach(var spec in outerTunnelSpecs)
+            {
+                if(way!=FindOuterTunnelWay(spec)||Math.Abs(across)>way.Half+2)continue;
+                double depth=Math.Min(at-spec.From,spec.To-at);
+                if(depth<=-15)continue;
+                OuterLand.At(way,at,0,out _,out _,out double floor,out double tx,out double tz);
+                if(ear.y>floor+8.2)continue;
+                width=way.Half+1.15;offset=across*(tx*right.z-tz*right.x);
+                return OuterLand.Smooth((depth+15)/35);
+            }
+            return 0;
+        }
+
+        public static bool InTunnel(double x, double z) => InTunnel(x, double.NegativeInfinity, z);
+
+        public static bool InTunnel(double x, double y, double z)
         {
             for (int i = 0; i < cityTunnels.Count; i++)
             {
@@ -477,13 +545,20 @@ namespace VectorLab.Research
                 var l = ct.Link;
                 double ac = l.AlongZ ? x - l.At : z - l.At;
                 double s = l.AlongZ ? z : x;
-                if (Math.Abs(ac) <= ct.Half + .5 && s >= ct.BoreFrom - 8 && s <= ct.BoreTo + 8) return true;
+                if (Math.Abs(ac) <= ct.Half + .5 && s >= ct.BoreFrom - 8 && s <= ct.BoreTo + 8 && y < -0.25) return true;
             }
             if (OuterLand.Here && x > 2600 && x < 3300 && Math.Abs(z - 40) < 160 && OuterLand.Find(x, z, out var w, out double os, out double left))
             {
                 foreach (var spec in outerTunnelSpecs)
                     if (w.Name == spec.WayName && w.Kind == spec.Kind && os >= spec.From - 12 && os <= spec.To + 12 && Math.Abs(left) <= w.Half + 2)
+                    {
+                        if (!double.IsNegativeInfinity(y))
+                        {
+                            OuterLand.At(w, os, 0, out _, out _, out double floor, out _, out _);
+                            if (y > floor + 8.2) continue;
+                        }
                         return true;
+                    }
             }
             return false;
         }
@@ -532,15 +607,30 @@ namespace VectorLab.Research
                 double half = SpatialCity.Half(l.Kind);
                 const double depth = 5.2;
                 cityTunnels.Add(new CityTunnel(l, r0, b0, b1, r1, half, depth));
+                void AddTunnelSolid(double ac0, double ac1, float y0, float y1, double al0, double al1)
+                {
+                    if (ac0 > ac1) (ac0, ac1) = (ac1, ac0);
+                    if (al0 > al1) (al0, al1) = (al1, al0);
+                    poles.Add(l.AlongZ
+                        ? new StaticBoxContact(new Vector3((float)(l.At + ac0), y0, (float)al0), new Vector3((float)(l.At + ac1), y1, (float)al1))
+                        : new StaticBoxContact(new Vector3((float)al0, y0, (float)(l.At + ac0)), new Vector3((float)al1, y1, (float)(l.At + ac1))));
+                }
                 // Sunken retaining parapet walls outside the road kerb so cars stay cleanly inside the underpass.
                 foreach (int side in new[] { -1, 1 })
                 {
-                    float a0 = (float)(l.At + side * (half + .08)), a1 = (float)(l.At + side * (half + .65));
-                    if (a0 > a1) (a0, a1) = (a1, a0);
-                    poles.Add(l.AlongZ
-                        ? new StaticBoxContact(new Vector3(a0, -(float)depth - .5f, (float)r0), new Vector3(a1, Base + .95f, (float)r1))
-                        : new StaticBoxContact(new Vector3((float)r0, -(float)depth - .5f, a0), new Vector3((float)r1, Base + .95f, a1)));
+                    double a=side*(half+.08), b=side*(half+.65);
+                    AddTunnelSolid(a,b,-(float)depth-.5f,Base,r0,r1);
+                    AddTunnelSolid(a,b,Base,Base+1.4f,r0,b0);
+                    AddTunnelSolid(a,b,Base,Base+1.4f,b1,r1);
                 }
+                foreach(double end in new[]{b0+.65,b1-.65})
+                    AddTunnelSolid(-half-.5,half+.5,Base,Base+1.25f,end-.16,end+.16);
+                // Central concrete median & pillars inside the twin-bore underpass so vehicles cannot pass through them.
+                AddTunnelSolid(-.20, .20, -(float)depth - .5f, Base, b0 - 4, b1 + 4);
+                // Approach height-limit gantry support posts aligned with visual gantry at r0 - 3.8 / r1 + 3.8.
+                foreach (double endAl in new[] { r0 - 3.8, r1 + 3.8 })
+                    foreach (int side in new[] { -1, 1 })
+                        AddTunnelSolid(side * (half + .24), side * (half + .56), -.5f, Base + 5.2f, endAl - .20, endAl + .20);
                 // Remove any sidewalk trees that would clip into the sunken retaining parapet.
                 trees.RemoveAll(t =>
                 {
@@ -548,20 +638,38 @@ namespace VectorLab.Research
                     double al = l.AlongZ ? t.Foot.z : t.Foot.x;
                     return ac < half + 3.2 && al > r0 - 4 && al < r1 + 4;
                 });
-                // Interior ceiling lights inside the sunken underground bores.
-                for (double s = b0 + 8; s <= b1 - 8; s += 16)
+                TunnelParkBays(half,b0,b1,(side,ac,s,index)=>
                 {
+                    AddTunnelSolid(ac-1.3,ac+1.3,Base+.08f,Base+.55f,s-1.35,s+1.35);
+                    AddTunnelSolid(side*2.05,side*2.65,Base+.08f,Base+.92f,s-1,s+1);
+                    var root=l.AlongZ?new Vector3((float)(l.At+ac),Base+.51f,(float)s)
+                        :new Vector3((float)s,Base+.51f,(float)(l.At+ac));
+                    PlantAt(root,4.6f+(index%3)*.65f);
+                });
+                // Interior ceiling lights inside the sunken underground bores and approach ramps.
+                for (double s = r0 + 10; s <= r1 - 10; s += 16)
+                {
+                    double floorH = Math.Min(0, -(s < b0 ? depth * (s - r0) / Math.Max(1, b0 - r0) : s > b1 ? depth * (r1 - s) / Math.Max(1, r1 - b1) : depth));
                     foreach (int side in new[] { -1, 1 })
                     {
                         double footAc = side * (half + .55);
                         float x = (float)(l.AlongZ ? l.At + footAc : s), z = (float)(l.AlongZ ? s : l.At + footAc);
                         var inward = l.AlongZ ? new Vector3(-side, 0, 0) : new Vector3(0, 0, -side);
-                        lanterns.Add(new Lantern(new Vector3(x, -(float)depth, z), inward, (float)depth - .6f, (float)(half * .5)));
+                        lanterns.Add(new Lantern(new Vector3(x, (float)floorH, z), inward, (float)depth - .6f, (float)(half * .5)));
                     }
                 }
             }
             Register(pickZ);
             Register(pickX);
+        }
+
+        // Leave the middle clear for a continuous path between both sidewalks.
+        private static void TunnelParkBays(double half,double start,double end,Action<int,double,double,int> place)
+        {
+            double mid=(start+end)*.5;
+            for(int i=0;mid+5+i*8.5<end-3;i++)
+                foreach(int direction in new[]{-1,1})foreach(int side in new[]{-1,1})
+                    place(side,side*(half*.61),mid+direction*(5+i*8.5),i+(side>0?1:0));
         }
 
         private static void DrawCityTunnels(Func<Part, float, float, MapBuilder> on)
@@ -600,9 +708,9 @@ namespace VectorLab.Research
                 var dryRoad = on(Part.Dark, mx, mz);
                 var yLine = on(Part.LineYellow, mx, mz);
                 var wLine = on(Part.LineWhite, mx, mz);
-                for (double s = r0; s < r1 - .01; s += step)
+                for (double s = r0,e; s < r1 - .01; s = e)
                 {
-                    double e = Math.Min(r1, s + step);
+                    e = Math.Min(s<b0?b0:s<b1?b1:r1, s + step);
                     float y0 = RoadY(s), y1 = RoadY(e);
                     var p00 = Pt(-half, s, y0); var p01 = Pt(half, s, y0);
                     var p10 = Pt(-half, e, y1); var p11 = Pt(half, e, y1);
@@ -632,7 +740,8 @@ namespace VectorLab.Research
                     foreach (int side in new[] { -1, 1 })
                     {
                         double wIn = side * (half + .02), wOut = side * (half + .58);
-                        float topWall = Base + .82f;
+                        bool deck=s>=b0&&s<b1;
+                        float topWall = deck?Base:Base + .82f;
                         var nIn = l.AlongZ ? new Vector3(-side, 0, 0) : new Vector3(0, 0, -side);
                         var wall = on(Part.White, mx, mz);
                         if ((side > 0) == l.AlongZ) wall.Quad(Pt(wIn, s, y0 - .2f), Pt(wIn, e, y1 - .2f), Pt(wIn, e, topWall), Pt(wIn, s, topWall), nIn);
@@ -642,6 +751,7 @@ namespace VectorLab.Research
                         if ((side > 0) == l.AlongZ) strip.Quad(Pt(wIn - side * .015, s, y0 + .32f), Pt(wIn - side * .015, e, y1 + .32f), Pt(wIn - side * .015, e, y1 + .46f), Pt(wIn - side * .015, s, y0 + .46f), nIn);
                         else strip.Quad(Pt(wIn - side * .015, s, y0 + .32f), Pt(wIn - side * .015, s, y0 + .46f), Pt(wIn - side * .015, e, y1 + .46f), Pt(wIn - side * .015, e, y1 + .32f), nIn);
                         // Concrete parapet cap along street edge + sleek steel/glass pedestrian safety rail on top of the parapet.
+                        if(deck)continue;
                         BoxT(Part.Curb, wIn, wOut, Base, topWall, s, e, true);
                         double railAc = side * (half + .30);
                         BoxT(Part.Metal, railAc - .04, railAc + .04, topWall + .52f, topWall + .58f, s, e, true);
@@ -678,27 +788,45 @@ namespace VectorLab.Research
                 BoxT(Part.Dark, -(half + .05), half + .05, ceilY - .06f, ceilY + .06f, b0, b1, true);
                 BoxT(Part.Curb, -(half + .58), half + .58, ceilY + .06f, Base + .06f, b0, b1, true);
                 BoxT(Part.Grass, -(half - .4), half - .4, Base + .06f, Base + .08f, b0 + .8, b1 - .8, true);
-                // Central granite stone pedestrian promenade & wooden benches on the flush park deck above the tunnel.
-                BoxT(Part.Plaza, -1.6, 1.6, Base + .075f, Base + .10f, b0 + 1.2, b1 - 1.2, true);
-                BoxT(Part.Ashlar, -(half - .2), half - .2, Base + .06f, Base + .34f, b0 + .5, b0 + .85, true);
-                BoxT(Part.Ashlar, -(half - .2), half - .2, Base + .06f, Base + .34f, b1 - .85, b1 - .5, true);
-                for (double s = b0 + 5; s <= b1 - 5; s += 9.5)
+                // Cross-axis plaza and a tree-lined walk. Keep both street entrances level.
+                double mid=(b0+b1)*.5;
+                BoxT(Part.Plaza,-1.75,1.75,Base+.08f,Base+.10f,b0+.8,b1-.8,true);
+                foreach(int side in new[]{-1,1})
                 {
-                    foreach (int side in new[] { -1, 1 })
-                    {
-                        // Layered bush/shrub planters with granite borders.
-                        double ac = side * (half * .54);
-                        BoxT(Part.Ashlar, ac - 1.5, ac + 1.5, Base + .08f, Base + .45f, s - 1.5, s + 1.5, true);
-                        BoxT(Part.Leaves, ac - 1.3, ac + 1.3, Base + .42f, Base + 1.55f, s - 1.3, s + 1.3, true);
-                        // Wooden park bench facing the central stone promenade.
-                        double bc = side * 2.25;
-                        BoxT(Part.Wood, bc - .25, bc + .25, Base + .42f, Base + .50f, s - .85, s + .85, true);
-                        BoxT(Part.Wood, bc + side * .20, bc + side * .28, Base + .50f, Base + .88f, s - .85, s + .85, true);
-                        foreach (double leg in new[] { s - .65, s + .65 })
-                            BoxT(Part.Metal, bc - .22, bc + .22, Base + .08f, Base + .42f, leg - .04, leg + .04, true);
-                    }
+                    BoxT(Part.Plaza,side*1.75,side*(half+.6),Base+.06f,Base+.10f,mid-2,mid+2,true);
+                    BoxT(Part.Ashlar,side*1.75,side*1.91,Base+.08f,Base+.105f,b0+1,b1-1,true);
+                    BoxT(Part.Wood,side*1.91,side*3.05,Base+.08f,Base+.095f,b0+1,mid-2,true);
+                    BoxT(Part.Wood,side*1.91,side*3.05,Base+.08f,Base+.095f,mid+2,b1-1,true);
                 }
-
+                foreach(double end in new[]{b0+.65,b1-.65})
+                {
+                    BoxT(Part.Ashlar,-half-.5,half+.5,Base+.06f,Base+.48f,end-.16,end+.16,true);
+                    BoxT(Part.ShopGlass,-half-.5,half+.5,Base+.48f,Base+1.2f,end-.025,end+.025,true);
+                    BoxT(Part.Metal,-half-.5,half+.5,Base+1.2f,Base+1.25f,end-.06,end+.06,true);
+                    for(double a=-half;a<=half;a+=1.8)
+                        BoxT(Part.Metal,a-.035,a+.035,Base+.48f,Base+1.2f,end-.05,end+.05,true);
+                }
+                TunnelParkBays(half,ct.BoreFrom,ct.BoreTo,(side,ac,s,index)=>
+                {
+                    BoxT(Part.Ashlar,ac-1.3,ac+1.3,Base+.08f,Base+.55f,s-1.35,s+1.35,true);
+                    BoxT(Part.Soil,ac-1.16,ac+1.16,Base+.54f,Base+.56f,s-1.21,s+1.21,true);
+                    foreach(int corner in new[]{-1,1})
+                    {
+                        double shrub=ac+corner*.76;
+                        BoxT(Part.Leaves,shrub-.34,shrub+.34,Base+.55f,Base+.89f,s-.92,s+.92,true);
+                    }
+                    double seat=side*2.35;
+                    for(int j=-2;j<=2;j++)
+                        BoxT(Part.Wood,seat+j*.115-.05,seat+j*.115+.05,Base+.48f,Base+.55f,s-1,s+1,true);
+                    for(int j=0;j<3;j++)
+                        BoxT(Part.Wood,seat+side*.23,seat+side*.29,Base+.6f+j*.115f,Base+.69f+j*.115f,s-1,s+1,true);
+                    foreach(double leg in new[]{s-.78,s+.78})
+                    {
+                        BoxT(Part.Metal,seat-.24,seat+.24,Base+.09f,Base+.48f,leg-.045,leg+.045,true);
+                        BoxT(Part.Metal,seat+side*.21,seat+side*.26,Base+.48f,Base+.9f,leg-.04,leg+.04,true);
+                    }
+                    BoxT(Part.Lamp,seat-side*.21,seat-side*.24,Base+.41f,Base+.48f,s-.73,s+.73,true);
+                });
                 // 4. Dual rows of glowing ceiling strip lights in both underground bores.
                 foreach (int side in new[] { -1, 1 })
                 {

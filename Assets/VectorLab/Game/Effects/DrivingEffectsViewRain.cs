@@ -50,8 +50,9 @@ namespace VectorLab.Game
             drops.Material.SetVector(OffsetId,new Vector4(Wrapped((fellX-eye.x)/Box.x),Wrapped((fellY-eye.y)/Box.y),Wrapped((fellZ-eye.z)/Box.z),0));
             drops.Material.SetVector(StreakId,(Fall-pass)*.016f);
             // None falls under a roof.
-            var roofs=RainShelter.Places;for(int i=0;i<roofs.Count;i++){var q=roofs[i];var m=rainParent.TransformPoint(q.Middle);var a=rainParent.TransformDirection(q.Along);roofAt[i]=new Vector4(m.x,m.y,m.z,q.Wide);roofWay[i]=new Vector4(a.x,a.z,0,q.Deep);}
-            drops.Material.SetVectorArray(RoofId,roofAt);drops.Material.SetVectorArray(RoofWayId,roofWay);drops.Material.SetFloat(RoofsId,roofs.Count);
+            rain=Mathf.Clamp01(rain);
+            var roofs=RainShelter.Places;int roofCount=Mathf.Min(roofs.Count,RainShelter.Most);for(int i=0;i<roofCount;i++){var q=roofs[i];var m=rainParent.TransformPoint(q.Middle);var a=rainParent.TransformDirection(q.Along);roofAt[i]=new Vector4(m.x,m.y,m.z,q.Wide);roofWay[i]=new Vector4(a.x,a.z,0,q.Deep);}
+            drops.Material.SetVectorArray(RoofId,roofAt);drops.Material.SetVectorArray(RoofWayId,roofWay);drops.Material.SetFloat(RoofsId,roofCount);
             // Weak rain has fewer drops, each as strong as ever.
             drops.Show(Mathf.CeilToInt(Drops*rain)*6);int shown=Mathf.CeilToInt(Rings*rain);
             var road=effects.Road;var local=rainParent.InverseTransformPoint(eye);var ahead=rainParent.InverseTransformDirection(camera.transform.forward);

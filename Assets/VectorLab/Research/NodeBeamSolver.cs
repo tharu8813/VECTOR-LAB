@@ -1480,7 +1480,10 @@ namespace VectorLab.Research
                 }
                 if (la < .5f * originalLengths[joint.Spec.LeftBeam] ||
                     lc < .5f * originalLengths[joint.Spec.RightBeam])
+                {
+                    if (ContinueThroughSevereDamage) continue;
                     throw new InvalidOperationException("Active bending joint collapsed; reset required.");
+                }
                 Vector3 u,v;
                 // The collapse guard above is unchanged. For tiny lengths
                 // the axial fallback direction is not equivalent; use original math.
@@ -1544,14 +1547,30 @@ namespace VectorLab.Research
                 else velocities[i] += forces[i] * (h / nodes[i].Mass);
                 if (!continuousSelfContact && selfContact != null && nodes[i].Radius > 0 &&
                     velocities[i].magnitude * h > .5f * nodes[i].Radius)
-                    throw new InvalidOperationException("Self-contact travel exceeds half radius; reset and use smaller substeps.");
+                {
+                    if (ContinueThroughSevereDamage)
+                    {
+                        float cap = (.48f * nodes[i].Radius) / h;
+                        float mag = velocities[i].magnitude;
+                        if (mag > 1e-6f && Finite(mag)) velocities[i] *= cap / mag;
+                        else velocities[i] = Vector3.zero;
+                    }
+                    else throw new InvalidOperationException("Self-contact travel exceeds half radius; reset and use smaller substeps.");
+                }
                 if (!continuousSelfContact&&!continuousFaceContact&&!velocityRestingContact)
                 {
                     if (continuousStaticContact) DriftWithStaticSweep(i, h);
                     else Move(i, velocities[i] * h);
                 }
                 if (!Finite(positions[i]) || !Finite(velocities[i]))
-                    throw new InvalidOperationException("Non-finite integration state; reset required.");
+                {
+                    if (ContinueThroughSevereDamage)
+                    {
+                        if (!Finite(velocities[i])) velocities[i] = Vector3.zero;
+                        if (!Finite(positions[i])) positions[i] = Vector3.zero;
+                    }
+                    else throw new InvalidOperationException("Non-finite integration state; reset required.");
+                }
             }
             if(velocityRestingContact)
             {
@@ -2856,6 +2875,18 @@ namespace VectorLab.Research
                 sum += .5 * crushSpecs[i].TensionStiffness * extension * extension;
             }
             return sum + BendingEnergy() + TwistEnergy();
+        }
+
+        public void ClampRunawayVelocities(float maxSpeed)
+        {
+            float maxSq = maxSpeed * maxSpeed;
+            for (int i = 0; i < velocities.Length; i++)
+            {
+                var v = velocities[i];
+                if (!Finite(v)) { velocities[i] = Vector3.zero; continue; }
+                float sq = v.sqrMagnitude;
+                if (sq > maxSq) velocities[i] = v * (maxSpeed / Mathf.Sqrt(sq));
+            }
         }
 
         private static long PairKey(int a, int b) => ((long)Math.Min(a, b) << 32) | (uint)Math.Max(a, b);

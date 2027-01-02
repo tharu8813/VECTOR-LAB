@@ -187,9 +187,37 @@ namespace VectorLab
             Debug.Log("VECTOR LAB STREET ON FOOT PASS | "+all);
         }
 
+        // Hold a pedestrian at the kerb after the initial permission to go.
+        private static void DelayedDeparture()
+        {
+            var life=Empty(42);
+            foreach(var c in SpatialCity.Crossings)for(int arm=0;arm<4;arm++)
+            {
+                var at=life.CrosswalkAt(c,arm);if(at==null||!at.Signalled)continue;
+                var p=life.Send(c,arm,true,1);
+                bool released=false,blocked=false;
+                for(int i=0;i<40*240;i++)
+                {
+                    if(released&&!blocked){p.Position=p.Before=at.A;p.Velocity=default;}
+                    bool closed=life.WalkSignal(c,arm%2==0)!=CityLife.Walk.Go;
+                    life.Step();
+                    if(!released){released=p.Path.Count==1&&p.Doing==CityLife.Doing.Cross;continue;}
+                    if(!blocked&&closed)
+                    {
+                        Require(p.Path.Count>=2&&p.Path[0].Gate,"Delayed walker must recheck the light");
+                        blocked=true;
+                    }
+                    if(blocked&&TrafficVector.Dot(p.Position-at.A,at.Way)>at.Length*.75)return;
+                }
+                throw new InvalidOperationException("Delayed walker did not resume on the next green");
+            }
+            throw new InvalidOperationException("No signal for delayed departure check");
+        }
+
         // The whole town for six minutes, somewhere in the middle of it.
         public static void People()
         {
+            DelayedDeparture();
             var life=new CityLife(100,260,21);life.Player.Position=Nowhere;int together=0,starts=0,mute=0,apart=0;var state=new CityLife.Doing[life.People.Count];var left=new double[life.People.Count];var right=new double[life.People.Count];var on=new Crosswalk[life.People.Count];
             var tick=new Dictionary<int,int>();double fastest=0;int still=0;
             for(int i=0;i<40*360;i++)

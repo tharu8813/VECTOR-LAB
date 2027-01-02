@@ -31,16 +31,28 @@ namespace VectorLab.Research
         private static Rect FinderPlace(float w,float h){float tall=h*.84f,wide=Mathf.Min(tall*4/3,w*.80f);tall=wide*.75f;return new Rect((w-wide)*.5f,(h-tall)*.5f,wide,tall);}
         private System.Collections.IEnumerator Shoot()
         {
-            phoneTakes=true;yield return null;yield return new WaitForEndOfFrame();var part=FinderPlace(Screen.width/menuScale,Screen.height/menuScale);int x=Mathf.RoundToInt(part.x*menuScale),y=Mathf.RoundToInt(Screen.height-part.yMax*menuScale),w=Mathf.RoundToInt(part.width*menuScale),h=Mathf.RoundToInt(part.height*menuScale);
-            var t=new Texture2D(w,h,TextureFormat.RGB24,false){name="Photo",wrapMode=TextureWrapMode.Clamp};var was=RenderTexture.active;RenderTexture.active=null;t.ReadPixels(new Rect(x,y,w,h),0,0);t.Apply();RenderTexture.active=was;phoneTakes=false;phoneFlash=motion.Now;PhoneSound("Shutter",.34f);
-            var photo=new PhonePhoto{Picture=t,Taken=PhoneDate+"  "+PhoneTime};string folder=PhotoFolder;if(folder!=null)try{Directory.CreateDirectory(folder);photo.File=Path.Combine(folder,"photo-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff",System.Globalization.CultureInfo.InvariantCulture)+".jpg");File.WriteAllBytes(photo.File,t.EncodeToJPG(90));}catch(Exception e) when(e is IOException||e is UnauthorizedAccessException){photo.File=null;}
-            phonePhotos.Insert(0,photo);while(phonePhotos.Count>MostPhotos)Forgets(phonePhotos.Count-1);
+            phoneTakes=true;
+            try
+            {
+                yield return null;yield return new WaitForEndOfFrame();
+                if(!phoneShoots||!PhoneOut)yield break;
+                var part=FinderPlace(Screen.width/menuScale,Screen.height/menuScale);
+                int x=Mathf.Clamp(Mathf.RoundToInt(part.x*menuScale),0,Mathf.Max(0,Screen.width-1));
+                int y=Mathf.Clamp(Mathf.RoundToInt(Screen.height-part.yMax*menuScale),0,Mathf.Max(0,Screen.height-1));
+                int w=Mathf.Clamp(Mathf.RoundToInt(part.width*menuScale),0,Screen.width-x);
+                int h=Mathf.Clamp(Mathf.RoundToInt(part.height*menuScale),0,Screen.height-y);
+                if(w<2||h<2)yield break;
+                var t=new Texture2D(w,h,TextureFormat.RGB24,false){name="Photo",wrapMode=TextureWrapMode.Clamp};var was=RenderTexture.active;RenderTexture.active=null;t.ReadPixels(new Rect(x,y,w,h),0,0);t.Apply();RenderTexture.active=was;phoneFlash=motion.Now;PhoneSound("Shutter",.34f);
+                var photo=new PhonePhoto{Picture=t,Taken=PhoneDate+"  "+PhoneTime};string folder=PhotoFolder;if(folder!=null)try{Directory.CreateDirectory(folder);photo.File=Path.Combine(folder,"photo-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff",System.Globalization.CultureInfo.InvariantCulture)+".jpg");File.WriteAllBytes(photo.File,t.EncodeToJPG(90));}catch(Exception e) when(e is IOException||e is UnauthorizedAccessException){photo.File=null;}
+                phonePhotos.Insert(0,photo);while(phonePhotos.Count>MostPhotos)Forgets(phonePhotos.Count-1);
+            }
+            finally{phoneTakes=false;}
         }
         private void Forgets(int i){var p=phonePhotos[i];phonePhotos.RemoveAt(i);if(p.Picture!=null)Destroy(p.Picture);if(p.File!=null)try{File.Delete(p.File);}catch(Exception e) when(e is IOException||e is UnauthorizedAccessException){}}
         private void LoadPhotos()
         {
             if(photosRead)return;photosRead=true;string folder=PhotoFolder;if(folder==null||!Directory.Exists(folder))return;var files=Directory.GetFiles(folder,"photo-*.jpg");Array.Sort(files,StringComparer.Ordinal);
-            for(int i=files.Length-1;i>=0&&phonePhotos.Count<MostPhotos;i--)try{var t=new Texture2D(2,2,TextureFormat.RGB24,false){name="Photo",wrapMode=TextureWrapMode.Clamp};if(t.LoadImage(File.ReadAllBytes(files[i])))phonePhotos.Add(new PhonePhoto{Picture=t,File=files[i],Taken=File.GetLastWriteTime(files[i]).ToString("yyyy-MM-dd  HH:mm",System.Globalization.CultureInfo.InvariantCulture)});else Destroy(t);}catch(Exception e) when(e is IOException||e is UnauthorizedAccessException){}
+            for(int i=files.Length-1;i>=0&&phonePhotos.Count<MostPhotos;i--)try{byte[] bytes=File.ReadAllBytes(files[i]);string taken=File.GetLastWriteTime(files[i]).ToString("yyyy-MM-dd  HH:mm",System.Globalization.CultureInfo.InvariantCulture);var t=new Texture2D(2,2,TextureFormat.RGB24,false){name="Photo",wrapMode=TextureWrapMode.Clamp};if(t.LoadImage(bytes))phonePhotos.Add(new PhonePhoto{Picture=t,File=files[i],Taken=taken});else Destroy(t);}catch(Exception e) when(e is IOException||e is UnauthorizedAccessException){}
         }
         private void ReleasePhotos(){foreach(var p in phonePhotos)if(p.Picture!=null)Destroy(p.Picture);phonePhotos.Clear();photosRead=false;}
 

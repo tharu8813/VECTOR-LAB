@@ -43,7 +43,7 @@ namespace VectorLab.Research
             trips=new TrafficRandom(seed+500);for(int i=0;i<Cars.Count;i++)Cars[i].Who=i*37+11;
             for(int i=0;i<MostOut;i++){var p=new Person{Side=trips.Next(),Pace=trips.Range(1.2,1.6),Look=i,Stride=trips.Next(),Margin=1.5,Doing=Doing.Aboard,Even=true};Aboard(p,i);People.Add(p);}
         }
-        private void Aboard(Person p,int number){Quit(p);p.Roams=130;p.Doing=Doing.Aboard;p.Ride=null;p.Boarding=p.BoardingBefore=-1;p.Quits=p.AtDoor=false;p.Leaving=p.Returning=p.Carries=p.Buys=p.Fetches=false;p.Velocity=default;p.Path.Clear();p.Act=Act.None;p.Seat=p.SeatBefore=0;p.Lying=0;p.Position=p.Before=Away(80+number);p.On=null;}
+        private void Aboard(Person p,int number){Quit(p);p.Hired=false;p.Roams=130;p.Doing=Doing.Aboard;p.Ride=null;p.Boarding=p.BoardingBefore=-1;p.Quits=p.AtDoor=false;p.Leaving=p.Returning=p.Carries=p.Buys=p.Fetches=false;p.Velocity=default;p.Path.Clear();p.Act=Act.None;p.Seat=p.SeatBefore=0;p.Lying=0;p.Position=p.Before=Away(80+number);p.On=null;}
         private void Aboard(Person p){if(p.Slot>=0)Register(p,false);Leave(p);if(p.Ride!=null)p.Ride.Out=null;Aboard(p,People.IndexOf(p)%40);}
 
         // A place in the frame of the car, x to the right and z ahead.
@@ -57,7 +57,7 @@ namespace VectorLab.Research
             {
                 if(car.Out!=null||car.Loose||car.Body.Driver==null||car.Bus!=null||car.Unit!=null||car.Called)continue;var e=car.Body.Driver.Errand;
                 if(e==null||e.Now!=TrafficErrand.Phase.Stay||e.Asked||World.Time<e.Until-e.Stay+1.2)continue;
-                if(!Clear(car,9))continue;e.Asked=true;if(trips.Next()<(e.Purpose=="Kerb"?.15:0)||car.Crumpled)continue;
+                if(!Clear(car,9))continue;e.Asked=true;if(trips.Next()<(Equals(e.Purpose,"Kerb")?.15:0)||car.Crumpled)continue;
                 Person p=null;foreach(var q in People)if(Spare(q)){p=q;break;}
                 if(p==null)continue;
                 p.Look=car.Who;p.Ride=car;car.Out=p;p.Left=car.Body.Position;p.Leaving=true;p.Returning=false;p.Boarding=p.BoardingBefore=0;p.Lost=0;p.Path.Clear();e.Until=double.PositiveInfinity;
@@ -85,7 +85,7 @@ namespace VectorLab.Research
         private bool Errands(Person p,TrafficErrand e)
         {
             var car=p.Ride;double wide=car.Body.Width*.5;
-            if(e.Purpose=="Fuel")
+            if(Equals(e.Purpose,"Fuel"))
             {
                 // The pump is on the right: at the filler, until the tank is full, then to pay and back.
                 Round(p,car,wide+.55,false);var facing=TrafficVector.FromAngle(car.Body.Heading).Left.Angle;

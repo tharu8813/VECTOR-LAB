@@ -206,6 +206,7 @@ namespace VectorLab.Game.Menu
                 case "AutoScale":{var p=Settings.OwnPicture();p.AutoScale=!p.AutoScale;break;}
                 case "AntiAliasing":{var p=Settings.OwnPicture();p.AntiAliasing=(AntiAliasing)(((int)p.AntiAliasing+direction+4)%4);break;}
                 case "Shadows":{var p=Settings.OwnPicture();p.Shadows=(DetailLevel)(((int)p.Shadows+direction+4)%4);break;}
+                case "Anisotropy":{var p=Settings.OwnPicture();p.Anisotropy=(AnisotropyLevel)(((int)p.Anisotropy+direction+5)%5);break;}
                 case "Textures":{var p=Settings.OwnPicture();p.Textures=(DetailLevel)(1+((int)p.Textures-1+direction+3)%3);break;}
                 case "Grass":{var p=Settings.OwnPicture();p.Grass=(DetailLevel)(((int)p.Grass+direction+4)%4);break;}
                 case "BounceLight":{var p=Settings.OwnPicture();p.BounceLight=(DetailLevel)(((int)p.BounceLight+direction+4)%4);break;}
@@ -443,6 +444,7 @@ namespace VectorLab.Game.Menu
                     Add("Distance",Text("Distance"),RowKind.Slider,Percent(own.Distance),fraction:(own.Distance-GraphicsOptions.MinDistance)/DistanceSpan);
                     Add("Shadows",Text("Shadows"),RowKind.Choice,Level(own.Shadows));
                     Add("Textures",Text("Textures"),RowKind.Choice,Level(own.Textures));
+                    Add("Anisotropy",Text("Anisotropy"),RowKind.Choice,own.AnisotropySamples==0?Text("Off"):own.AnisotropySamples+"x");
                     Add("Grass",Text("Grass"),RowKind.Choice,Level(own.Grass));
                     Add("BounceLight",Text("BounceLight"),RowKind.Choice,Level(own.BounceLight));
                     Add("Surroundings",Text("Surroundings"),RowKind.Choice,Level(own.Surroundings));

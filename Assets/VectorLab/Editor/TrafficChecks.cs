@@ -15,8 +15,33 @@ namespace VectorLab
 
         // ---- data, routing and lookup ----
 
+        private static void CheckMerge()
+        {
+            var b=new RoadNetworkBuilder();
+            int junction=b.Node(0,0,IntersectionControl.Priority);
+            b.Connect(b.Node(0,-150),junction,12);
+            b.Connect(b.Node(-200,0),junction,18,2,1);
+            b.Connect(junction,b.Node(200,0),18,2,1);
+            var n=b.Build();
+            var turn=n.Lanes.Find(l=>l.IsConnector&&l.Turn==TurnKind.Right&&l.RoadPriority==0);
+            var exit=n.Lanes[turn.Successors[0]];
+            Require(exit.Right<0&&exit.Left>=0,"Right turn must join the outside lane");
+            var straight=n.Lanes.Find(l=>l.IsConnector&&l.Turn==TurnKind.Straight&&l.Successors.Contains(exit.Id));
+            var approach=n.Lanes[turn.Predecessors[0]];
+            var main=n.Lanes[straight.Predecessors[0]];
+            var w=new TrafficWorld(n,5);
+            var me=w.AddCar(approach.Id,approach.Length-4,0,new DriverPersonality(),exit.Id);
+            var fast=w.AddCar(main.Id,main.Length-32,16,new DriverPersonality(),exit.Id);
+            fast.NextConnector=straight.Id;
+            WaitReason Check()=>w.Arbiter.Evaluate(me,turn.Id,1,2,6,out _);
+            Require(Check()==WaitReason.Priority,"Yield to through traffic");
+            w.Release(fast);fast.Position=new TrafficVector(-10000,-10000);
+            Require(Check()==WaitReason.None,"Accept clear merge");
+        }
+
         public static void Network()
         {
+            CheckMerge();
             var n=TrafficTestNetworks.Blocks();int signalled=0,unsignalled=0,neighbours=0,left=0;
             foreach(var x in n.Intersections)
             {
@@ -181,6 +206,92 @@ namespace VectorLab
         }
 
         // A normal driver behind a slow one passes on the left and returns to the right.
+        public static void Bends()
+        {
+            var points=new List<TrafficVector>();
+            double heading=0;
+            var p=new TrafficVector(0,0);
+            for(int i=0;i<650;i++)
+            {
+                points.Add(p);
+                if(i>=100&&i<420)heading+=((i-100)/80%2==0?1:-1)/110.0;
+                p+=new TrafficVector(Math.Cos(heading),Math.Sin(heading));
+            }
+            foreach(bool alert in new[]{false,true})
+            {
+                var network=new RoadNetwork();
+                var lane=network.AddLane(25,points.ToArray());
+                var bend=network.AddLane(25,lane.End,p,p+new TrafficVector(10,-20),p+new TrafficVector(0,-20));
+                var back=network.AddLane(25,bend.End,new TrafficVector(-20,bend.End.Z));
+                var join=network.AddLane(25,back.End,back.End+new TrafficVector(-10,0),new TrafficVector(-10,0),lane.Start);
+                bend.Intersection=network.AddIntersection(p,10,IntersectionControl.None).Id;
+                join.Intersection=network.AddIntersection(lane.Start,10,IntersectionControl.None).Id;
+                network.Link(lane,bend);
+                network.Link(bend,back);
+                network.Link(back,join);
+                network.Link(join,lane);
+                network.Complete();
+                var world=new TrafficWorld(network,3);
+                var car=world.AddCar(lane.Id,10,23,new DriverPersonality());
+                car.Driver.Alert=alert;
+                double peak=0;
+                while(world.Time<50&&car.LaneDistance<470)
+                {
+                    world.Step();
+                    lane.Project(car.Position,out double offset);
+                    peak=Math.Max(peak,Math.Abs(offset));
+                }
+                Console.WriteLine(F($"Bends alert={alert} peak={peak:F3} m travel={car.LaneDistance:F1}"));
+                Require(car.LaneDistance>=470&&peak<.30,"Lost lane on alternating bends");
+            }
+        }
+
+        public static void ExternalLanes()
+        {
+            var roads=TrafficTestNetworks.Blocks();
+            var world=new TrafficWorld(roads,3);
+            var car=world.AddExternal(default,0,0);
+            int cases=0;
+            foreach(var path in roads.Lanes)
+            for(int k=0;k<=10;k++)
+            foreach(double shift in new[]{-2.21,-1.0,0,1.0,2.21})
+            {
+                double s=path.Length*k/10;
+                var dir=path.DirectionAt(s);
+                car.Position=path.PointAt(s)+dir.Left*shift;car.Heading=dir.Angle;
+                world.Step();
+                int expected=-1;double best=2.2,distance=0,offset=0;
+                foreach(var lane in roads.Lanes)
+                {
+                    if(!lane.Near(car.Position,best))continue;
+                    double along=lane.Project(car.Position,out double side);
+                    if(along<0||along>lane.Length||Math.Abs(side)>=best||TrafficVector.Dot(lane.DirectionAt(along),car.Forward)<.7)continue;
+                    expected=lane.Id;best=Math.Abs(side);distance=along;offset=side;
+                }
+                Require(car.Lane==expected && (expected<0||car.LaneDistance==distance&&car.LaneOffset==offset),"external lane projection differs");
+                cases++;
+            }
+            Console.WriteLine("VECTOR LAB EXTERNAL LANES PASS | "+cases);
+        }
+
+        public static void HornAfterImpact()
+        {
+            var n=TrafficTestNetworks.Highway(1500);
+            var road=n.Lanes.Find(l=>l.Right>=0&&!l.IsConnector);
+            var world=new TrafficWorld(n,3);
+            var driver=world.AddCar(road.Id,40,10,new DriverPersonality{Politeness=.8});
+            world.Release(driver);
+            driver.Position=new TrafficVector(-10000,-10000);
+            world.Step();
+            Require(driver.Lane==-1,"released vehicle still on road");
+            driver.Driver.Hear();
+            Require(driver.Driver.ManualLaneChange==0,"off-road horn scheduled a lane change");
+            var onRoad=world.AddCar(road.Id,40,10,new DriverPersonality{Politeness=.8});
+            onRoad.Driver.Hear();
+            Require(onRoad.Driver.ManualLaneChange==-1,"on-road driver did not yield");
+            Console.WriteLine("VECTOR LAB HORN AFTER IMPACT PASS");
+        }
+
         public static void Overtake()
         {
             var n=TrafficTestNetworks.Highway(1500);var world=new TrafficWorld(n,3);

@@ -151,7 +151,7 @@ namespace VectorLab.Research
         private void Visitors()
         {
             if(strolls==null)return;double far=(You-Peak).Length;if(ground==null&&far<900)ground=Survey();
-            if(!awake&&far<480&&ground!=null){awake=true;int n=0;foreach(var p in guests)if(p.Cab==null&&n++<Wanted)Placed(p);}
+            if(!awake&&far<480&&ground!=null&&ground.IsCompleted&&!ground.IsFaulted){awake=true;int n=0;foreach(var p in guests)if(p.Cab==null&&n++<Wanted)Placed(p);}
             else if(awake&&far>560){awake=false;foreach(var p in guests.ToArray()){if(p.Cab!=null)Release(p.Cab);Sleeps(p);}}
             LiftHeld=false;if(awake)foreach(var p in guests)if(p.Lifts==2||p.Lifts==4){SpatialCityTower.Local(p.Position.X,p.Position.Z,out float a,out float b);LiftHeld|=Math.Abs(a)<SpatialCityTower.Gap+.3f&&b<-SpatialCityTower.Car+.35f&&b>-SpatialCityTower.Core-.6f;}
             if(awake&&World.Time>LiftDriven)
@@ -189,7 +189,12 @@ namespace VectorLab.Research
             var goal=p.Path[0];var to=goal.P-p.Position;double left=to.Length;if(left<p.Closest-.05){p.Closest=left;p.Moved=World.Time;}
             if(goal.Gate&&(left<.4||p.Arrived>=0))
             {
-                if(!Decide(p,goal)){p.Doing=Doing.Wait;p.Moved=World.Time;Walkers(p,default);Turn(p,(p.Path[1].P-p.Position).Angle);Register(p,true,true);return;}
+                if(!Decide(p,goal))
+                {
+                    p.Doing=Doing.Wait;p.Moved=World.Time;Walkers(p,default);Turn(p,(p.Path[1].P-p.Position).Angle);Register(p,true,true);
+                    if(!p.Within&&Threat(p,out var step)){p.Doing=Doing.Dodge;Walkers(p,step);Firm(p,default);Stands_(p);}
+                    return;
+                }
                 p.Path.RemoveAt(0);p.Closest=1e9;p.Moved=World.Time;p.Doing=Doing.Cross;Register(p,true);return;
             }
             bool last=goal.Do!=Act.None;if(left<(last?.12:goal.Gate?.4:.3)||World.Time>p.Moved+7&&left<1.2)
@@ -198,9 +203,19 @@ namespace VectorLab.Research
             }
             // Held up for long: something else then.
             if(World.Time>p.Moved+14&&!goal.OnRoad){p.Moved=World.Time;p.Closest=1e9;if(p.Cab!=null)Release(p.Cab);Drops(p);p.Path.Clear();return;}
-            p.Doing=goal.OnRoad?Doing.Cross:Doing.Walk;if(p.Zone<2)LookRound(p);double pace=PaceOf(p);if(last)pace=Math.Min(pace,.35+left*1.6);var wish=to*(1/Math.Max(left,1e-6))*pace;if(goal.OnRoad){wish*=1.15;if(p.On!=null&&Hold(p))wish=default;}
+            p.Doing=goal.OnRoad?Doing.Cross:Doing.Walk;
+            if(p.Zone<2&&!p.Within)
+            {
+                LookRound(p);
+                if(Threat(p,out var away))
+                {
+                    p.Doing=Doing.Dodge;Around(Player,p,ref away);Walkers(p,away);Firm(p,default);Beside(Player,p);Stands_(p);Register(p,true);return;
+                }
+            }
+            double pace=PaceOf(p);if(last)pace=Math.Min(pace,.35+left*1.6);var wish=to*(1/Math.Max(left,1e-6))*pace;if(goal.OnRoad){wish*=1.15;if(p.On!=null&&Hold(p))wish=default;}
+            if(p.Zone<2&&!p.Within)Around(Player,p,ref wish);
             var aside=Aside(p,wish);if(p.Path.Count>0&&goal.Into==0&&!goal.OnRoad&&!GroundOf(p.Zone).Free(p.Position+(wish+aside).Normalized*.3)&&GroundOf(p.Zone).Free(p.Position))aside=default;
-            Walkers(p,wish+aside);Stands_(p);Register(p,goal.OnRoad);
+            Walkers(p,wish+aside);if(p.Zone<2&&!p.Within)Beside(Player,p);Stands_(p);Register(p,goal.OnRoad);
         }
         // Past the others on the same floor, and past the player.
         private TrafficVector Aside(Person p,TrafficVector wish)

@@ -38,7 +38,7 @@ namespace VectorLab.Research
             for(int w=0;w<2;w++){Tube(Steps+1,Rubber.GetLength(0));Tube(Arm.GetLength(0),Bar.GetLength(0));Tube(Clip.GetLength(0),Bar.GetLength(0));Tube(4,Round);}
             vertices=new Vector3[count];
             mesh=new Mesh{name="Car wipers"};mesh.MarkDynamic();mesh.vertices=vertices;mesh.SetTriangles(indices,0);
-            item=new GameObject("Car wipers");item.transform.SetParent(pane,false);
+            item=new GameObject("Car wipers"){layer=CarView.Layer};item.transform.SetParent(pane,false);
             item.AddComponent<MeshFilter>().sharedMesh=mesh;var renderer=item.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }

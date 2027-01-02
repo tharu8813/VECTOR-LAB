@@ -190,8 +190,8 @@ namespace VectorLab.Research
             });
             Work(mx,back,true,on=>{var h=new Face(on,new Vector3(mx,Base,back-deep),3);for(int k=0;k<520;k++){float a=(k%2==0?-1:1)*(8.0f+(float)Math.Abs(Math.Sin(k*3.7))*1.0f),y=.4f+(float)Math.Abs(Math.Sin(k*1.31))*4.6f;var at=h.P(a,y,.06f);on(Part.Forest).Disc(at,new Vector3((float)Math.Sin(k)*.7f,.3f,1).normalized,.16f,6);}});
             Named(CityBoard.Hall,3,back+.38f,mx,tall+1.4f,8);Box(mx-4.15f,mx+4.15f,tall+.3f,tall+2.5f,back+.05f,back+.36f,Part.Dark);
-            // What is solid: all but the hall.
-            float f0=o1+5.2f;poles.Add(new StaticBoxContact(new Vector3(mx-wing,-.5f,f0),new Vector3(mx+wing,Base+44,back-deep)));foreach(int e in new[]{-1,1})poles.Add(new StaticBoxContact(new Vector3(e<0?mx-wing:mx+lobby,-.5f,back-deep),new Vector3(e<0?mx-lobby:mx+wing,Base+44,back)));poles.Add(new StaticBoxContact(new Vector3(mx-lobby,Base+tall-.3f,back-deep),new Vector3(mx+lobby,Base+40,back)));
+            // What is solid: all but the hall (aligned to the ground-level glass profile at o1 + 7.0f).
+            float f0=o1+7.0f;poles.Add(new StaticBoxContact(new Vector3(mx-wing,-.5f,f0),new Vector3(mx+wing,Base+44,back-deep)));foreach(int e in new[]{-1,1})poles.Add(new StaticBoxContact(new Vector3(e<0?mx-wing:mx+lobby,-.5f,back-deep),new Vector3(e<0?mx-lobby:mx+wing,Base+44,back)));poles.Add(new StaticBoxContact(new Vector3(mx-lobby,Base+tall-.3f,back-deep),new Vector3(mx+lobby,Base+40,back)));
             foreach(int e in new[]{-1,1})poles.Add(new StaticBoxContact(new Vector3(e<0?mx-lobby:mx+3,-.5f,back-.1f),new Vector3(e<0?mx-3:mx+lobby,Base+tall,back+.1f)));foreach(float a in new[]{-10f,-5f,5f,10f})poles.Add(new StaticBoxContact(new Vector3(mx+a-.34f,-.5f,back-3.54f),new Vector3(mx+a+.34f,Base+tall,back-2.86f)));poles.Add(new StaticBoxContact(new Vector3(mx-3.5f,-.5f,back-7),new Vector3(mx+3.5f,Base+1.12f,back-6)));foreach(int e in new[]{-1,1})poles.Add(new StaticBoxContact(new Vector3(mx+e*11.6f-1.1f,-.5f,back-5.6f),new Vector3(mx+e*11.6f+1.1f,Base+.46f,back-5.05f)));
             foreach(int e in new[]{-1,1})Shine(mx+e*7,tall-.5f,back-4,mx+e*7,0,back-4.4f,520,14,150,Pale,true);
         }
@@ -218,6 +218,8 @@ namespace VectorLab.Research
             });
             Named(CityBoard.Admiral,2,az-2.18f,mx,6.6f,3.3f);foreach(int i in new[]{-1,1})Shine(mx+i*4.4f,.8f,az-4.6f,mx,13,az,5200,26,60,Pale);
             Ground_(mx-9,mx+9,az-19,az-5,Part.WallGranite,.018f);for(int i=0;i<7;i++)for(int k=0;k<5;k++){float x=mx-7.5f+i*2.5f,z=az-17+k*2.6f;Jet(x,z,.03f,1.3f+((i*3+k*5)%4)*.45f,.26f);Work(x,z,true,on=>on(Part.Metal).Disc(new Vector3(x,Base+.024f,z),Vector3.up,.16f,12));}
+            // Subtle night uplighting across the Gwangdeokmun floor fountain.
+            foreach(int i in new[]{-1,1})Shine(mx+i*5,.4f,az-12,mx+i*2,3.5f,az-12,1800,16,80,Pale);
             // Water runs beside the way in a shallow bed, the years of the kings cut in stone along it.
             foreach(float x in new[]{x0+7.2f,s1-7.6f}){float a=az+8,b=kz-9;Ground_(x-.35f,x+.35f,a,b,Part.Water,.022f);foreach(float e in new[]{-.55f,.35f})Slab(x+e,x+e+.2f,0,.07f,a,b,Part.Ashlar,false);}
             // Beds and trees to both sides, benches between them, lamps, flags of the city and boards.
@@ -230,7 +232,10 @@ namespace VectorLab.Research
         // The theatre: wide steps, tall columns under a roof with coffers, and behind them a front of doors and lattice with light inside.
         private static void Theatre(float t0,float t1,float front,float back)
         {
-            const float floor=2.2f,high=19;float mz=(t0+t1)*.5f,half=(t1-t0)*.5f,rim=front-5,wall=front+1.5f;Plinth(rim,back,t0,t1,0,floor);Stair(t0+4,t1-4,rim,1,0,floor);poles.Add(new StaticBoxContact(new Vector3(wall,-.5f,t0+1),new Vector3(back,Base+high+3,t1-1)));
+            const float floor=2.2f,high=19;float mz=(t0+t1)*.5f,half=(t1-t0)*.5f,rim=front-5,wall=front+1.5f;Plinth(rim,back,t0,t1,0,floor);Stair(t0+4,t1-4,rim,1,0,floor);
+            // Safety guardrails along the unstaircased 2.2m terrace wings and north/south edges.
+            foreach(int e in new[]{-1,1}){float zEdge=e<0?t0+.12f:t1-.12f;Box(rim+.1f,wall,floor,floor+1.05f,zEdge-.06f,zEdge+.06f,Part.Metal);Box(rim+.06f,rim+.18f,floor,floor+1.05f,e<0?t0+.12f:t1-4,e<0?t0+4:t1-.12f,Part.Metal);}
+            poles.Add(new StaticBoxContact(new Vector3(wall,-.5f,t0+1),new Vector3(back,Base+high+3,t1-1)));
             const int bays=8;float w=(2*half-4)/bays;for(int k=0;k<=bays;k++){float z=t0+2+k*w;poles.Add(new StaticBoxContact(new Vector3(front-3.25f,-.5f,z-.62f),new Vector3(front-2.0f,Base+high,z+.62f)));}
             Work((front+back)*.5f,mz,false,on=>
             {
@@ -255,7 +260,8 @@ namespace VectorLab.Research
                 }
                 b.Box(Part.Trim,half-2.5f,half-1.0f,floor,high,-.9f,.10f);b.Box(Part.Trim,-half+1,-half+2,floor,high,-.9f,.10f);
                 foreach(int k in new[]{1,3,4,6}){float a=-half+2+(k+.5f)*w;f.Picture(Part.Boards,BannerPatch(k%4),a-1.15f,a+1.15f,high-8.6f,high-1.7f,.1f);f.On(Part.Dark).Quad(f.P(a-1.15f,high-8.6f,.09f),f.P(a-1.15f,high-1.7f,.09f),f.P(a+1.15f,high-1.7f,.09f),f.P(a+1.15f,high-8.6f,.09f),f.N*-1);foreach(float y in new[]{high-8.6f,high-1.7f})f.Rod(Part.Metal,f.P(a-1.25f,y,.1f),f.P(a+1.25f,y,.1f),.045f,.045f,6);}
-                for(int k=0;k<4;k++){float a=(k-1.5f)*1.9f+(k<2?-14:14);f.Picture(Part.Boards,PosterPatch(k),a-.7f,a+.7f,.35f,1.95f,2.44f);f.Box(Part.Dark,a-.78f,a+.78f,.28f,2.02f,2.39f,2.43f);}
+                // Place performance posters on the unstepped flanking plinth walls outside the grand staircase.
+                for(int k=0;k<4;k++){float a=(k<2?-half+1.2f+k*1.6f:half-2.8f+(k-2)*1.6f);f.Picture(Part.Boards,PosterPatch(k),a-.7f,a+.7f,.35f,1.95f,2.44f);f.Box(Part.Dark,a-.78f,a+.78f,.28f,2.02f,2.39f,2.43f);}
             });
             Named(CityBoard.Theatre,0,front-4.62f,mz,20.35f,8);foreach(int i in new[]{-1,1}){Shine(front-1,floor+.3f,mz+i*8,front-1,high,mz+i*11,3600,24,130);Shine(front-1,floor+.3f,mz+i*19,front-1,high,mz+i*18,3600,24,130);Light(rim-7.5f,mz+i*25.4f,Vector3.left);}
         }

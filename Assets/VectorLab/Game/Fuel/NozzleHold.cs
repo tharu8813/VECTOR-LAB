@@ -25,7 +25,7 @@ namespace VectorLab.Research
         // With the end of the spout so far beyond the mouth of the neck.
         public static Pose In(Vector3 mouth,Vector3 way,float deep)
         {
-            double a=Bend*Math.PI/180;float c=(float)Math.Cos(a),s=(float)Math.Sin(a);var up=(Vector3.up-way*way.y).normalized;var p=new Pose{Forward=way*c+up*s,Up=up*c-way*s};p.At=mouth+way*deep-p.Point(Tip);return p;
+            double a=Bend*Math.PI/180;float c=(float)Math.Cos(a),s=(float)Math.Sin(a);var rawUp=Vector3.up-way*way.y;var up=rawUp.sqrMagnitude>1e-4f?rawUp.normalized:Vector3.Cross(way,Vector3.right).normalized;var p=new Pose{Forward=way*c+up*s,Up=up*c-way*s};p.At=mouth+way*deep-p.Point(Tip);return p;
         }
         // On the way about, in the frame of who carries it: before the right hip, the spout up.
         public static readonly Vector3 CarryBar=new Vector3(.255f,.985f,.255f),CarryForward=new Vector3(0,.80f,.60f),CarryDown=new Vector3(0,-.60f,.80f);

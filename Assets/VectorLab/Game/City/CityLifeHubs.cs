@@ -27,7 +27,7 @@ namespace VectorLab.Research
             public bool Hub;
             internal int HubId;
             internal HubSpot_ HubSpot;
-            internal double HubMoved, HubClosest;
+            internal double HubMoved, HubClosest, HubLane;
         }
         private sealed class HubZone_
         {
@@ -406,7 +406,8 @@ namespace VectorLab.Research
                     double t = hubRand.Next();
                     var load = t < .25 ? Load.Pack : t < .45 ? Load.Cup : t < .62 ? Load.Bag : Load.None;
                     int dir = k % 2 == 0 ? 1 : -1;
-                    var start = OverpassPt(at, mid, half, alongZ, dir * (half + 1.47), 1.65 + 11.2 + 2.0);
+                    double lane = (k - 2) * .3;
+                    var start = OverpassPt(at, mid, half, alongZ, dir * (half + 1.47), 1.65 + 11.2 + 2.0 + lane);
                     var p = new Person
                     {
                         Side = hubRand.Next(),
@@ -416,6 +417,7 @@ namespace VectorLab.Research
                         Margin = hubRand.Range(1.0, 1.8),
                         Hub = true,
                         HubId = 100 + idx,
+                        HubLane = lane,
                         Load = load,
                         Doing = Doing.Walk,
                         Position = start,
@@ -438,8 +440,10 @@ namespace VectorLab.Research
         private void BuildOverpassLeg(Person p, int idx, int fromSide)
         {
             if (!SpatialCityScenery.OverpassInfo(idx, out double at, out double mid, out double half, out bool alongZ)) return;
-            double laneOff = (p.Look % 3 - 1) * .45;
-            double stairAc = half + 1.47, footAl = 1.65 + 11.2 + 1.6, topAl = 1.65;
+            // Right of travel reverses on the opposite flight and when the road axes swap.
+            double right = alongZ ? .55 : -.55;
+            double laneOff = fromSide * right + p.HubLane;
+            double stairAc = half + 1.48 - fromSide * right, footAl = 1.65 + 11.2 + 1.6 + p.HubLane, topAl = 1.12 + p.HubLane;
             var pFootA = OverpassPt(at, mid, half, alongZ, fromSide * stairAc, footAl);
             var pTopA = OverpassPt(at, mid, half, alongZ, fromSide * stairAc, topAl);
             var pBridgeA = OverpassPt(at, mid, half, alongZ, fromSide * (half + .5), laneOff);
@@ -470,8 +474,6 @@ namespace VectorLab.Research
         {
             int idx = p.HubId - 100;
             if (!SpatialCityScenery.OverpassInfo(idx, out double at, out double mid, out double half, out bool alongZ)) return;
-            var center = alongZ ? new TrafficVector(at, mid) : new TrafficVector(mid, at);
-            if ((You - center).Length > 280) { p.Velocity = default; return; }
             if (p.Path.Count == 0)
             {
                 double curAc = (alongZ ? p.Position.X : p.Position.Z) - at;
@@ -494,13 +496,18 @@ namespace VectorLab.Research
             p.Doing = Doing.Walk;
             double pace = PaceOf(p);
             double rise = SpatialCityScenery.OverpassHeight(idx, p.Position.X, p.Position.Z);
-            // Slightly slower, natural stair-climbing cadence on the 24-step flights.
+            // Slightly slower, natural stair-climbing cadence on the 32-step flights.
             if (rise > .15 && rise < 5.05) pace *= .74;
             if (last) pace = Math.Min(pace, .35 + left * 1.5);
             var wish = to * (1 / Math.Max(left, 1e-6)) * pace;
-            Walkers(p, wish);
+            // Keep following the route out of view, but skip local avoidance far away.
+            var aside = (You-p.Position).SquareLength>280*280 ? default : HubAside(p, wish);
+            double aLen = aside.Length;
+            if (aLen > .32) aside *= .32 / aLen;
+            Walkers(p, wish + aside);
             p.Depth = SpatialCityScenery.OverpassHeight(idx, p.Position.X, p.Position.Z);
             p.Within = false;
+            HubElbows(p);
             Register(p, false);
         }
 
@@ -652,7 +659,21 @@ namespace VectorLab.Research
 
             p.Doing = Doing.Walk;
             // React to nearby vehicles and horns when outdoors (e.g. airport curbside or Gwanghwamun crosswalk).
-            if (!p.Within) LookRound(p);
+            if (!p.Within)
+            {
+                LookRound(p);
+                if (Threat(p, out var away))
+                {
+                    p.Doing = Doing.Dodge;
+                    Around(Player, p, ref away);
+                    Walkers(p, away);
+                    Firm(p, default);
+                    Beside(Player, p);
+                    zone.PlaceHeight(p);
+                    Register(p, true);
+                    return;
+                }
+            }
             // Glance toward nearby walking player for natural life-like awareness.
             if (footOut && (footAt - p.Position).SquareLength < 25)
             {
@@ -664,12 +685,14 @@ namespace VectorLab.Research
             if (p.Runner && !p.Within && wetness < .4 && p.Load == Load.None && !last) pace = Math.Max(pace, 2.35 + p.Look % 5 * .08);
             if (last) pace = Math.Min(pace, .35 + left * 1.6);
             var wish = to * (1 / Math.Max(left, 1e-6)) * pace;
+            if (!p.Within) Around(Player, p, ref wish);
             var aside = HubAside(p, wish);
             var grid = zone.Grid.Result;
             if (!grid.Free(p.Position + (wish + aside).Normalized * .35) && grid.Free(p.Position)) aside = default;
             Walkers(p, wish + aside);
+            if (!p.Within) Beside(Player, p);
             zone.PlaceHeight(p);
-            Register(p, false);
+            Register(p, !p.Within && InStreet(p));
         }
 
         private TrafficVector HubAside(Person p, TrafficVector wish)
@@ -687,12 +710,36 @@ namespace VectorLab.Research
             foreach (int id in close)
             {
                 var o = People[id];
-                if (o == p || o.Doing == Doing.Aboard) continue;
+                if (o == p || o.Doing == Doing.Aboard || Math.Abs(o.Depth - p.Depth) > .8) continue;
                 Past(o.Position, .92);
             }
             if (footOut && (footAt - p.Position).SquareLength < 2.25) Past(footAt, 1.05);
             double a = aside.Length;
             return a > .6 ? aside * (.6 / a) : aside;
+        }
+
+        private void HubElbows(Person p)
+        {
+            crowd.Query(p.Position, .9, close);
+            var push = default(TrafficVector);
+            foreach (int id in close)
+            {
+                var other = People[id];
+                if (other == p || other.Doing == Doing.Aboard || Math.Abs(other.Depth - p.Depth) > .8) continue;
+                var gap = p.Position - other.Position;
+                double d = gap.Length;
+                if (d < .52 && d > 1e-4) push += gap * ((.52 - d) * .8 / d);
+            }
+            double length = push.Length;
+            if (length > 2.5 * Dt) push *= 2.5 * Dt / length;
+            p.Position += push;
+            // Remove only the blocked part of this step, never accelerate from a push.
+            if (length > 1e-6)
+            {
+                var normal = push.Normalized;
+                double closing = -TrafficVector.Dot(p.Velocity, normal);
+                if (closing > 0) p.Velocity += normal * Math.Min(closing, length / Dt);
+            }
         }
 
         private void PickHubNext(HubZone_ zone, Person p)
@@ -715,7 +762,16 @@ namespace VectorLab.Research
             }
             if (pick == null) return;
             var way = grid.Find(p.Position, pick.P);
-            if (way == null || way.Count == 0) return;
+            if (way == null || way.Count == 0)
+            {
+                if (!grid.Free(p.Position))
+                {
+                    p.HubSpot = pick;
+                    pick.By = p;
+                    p.Path.Add(new Goal { P = pick.P, Do = pick.Do, Facing = pick.Facing, Stay = hubRand.Range(pick.From, pick.To) });
+                }
+                return;
+            }
             p.HubSpot = pick;
             pick.By = p;
             foreach (var q in way) p.Path.Add(new Goal { P = q });

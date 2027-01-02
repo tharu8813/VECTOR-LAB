@@ -46,7 +46,7 @@ namespace VectorLab.Research
             {
                 if(!rig.Ready)continue;
                 Pose(car,Alpha,out var p,out double heading,out var v);double speed=TrafficVector.Dot(v,TrafficVector.FromAngle(heading));
-                rig.Put(car,p.X,SpatialCity.Height(p.X,car.Ground,p.Z,out _,out _),p.Z,heading,car.Parked?0:speed);car.Rig=rig;car.Body.Bodied=true;active.Add(rig);if(car.Parked)rig.Off();return true;
+                rig.Put(car,p.X,SpatialCity.TrafficHeight(p.X,car.Ground,p.Z,out _,out _),p.Z,heading,car.Parked?0:speed);car.Rig=rig;car.Body.Bodied=true;active.Add(rig);if(car.Parked)rig.Off();return true;
             }
             return false;
         }
@@ -65,7 +65,7 @@ namespace VectorLab.Research
         {
             var rig=car.Rig;var b=car.Body;b.Position=new TrafficVector(rig.Center.x,rig.Center.z);b.Heading=rig.Heading;b.YawRate=rig.YawRate;b.Acceleration=TrafficMath.Clamp(rig.Acceleration,-12,12);
             b.Backs=!car.Loose&&b.Control.Back&&rig.Speed<.05;b.Speed=car.Loose?new TrafficVector(rig.Velocity.x,rig.Velocity.z).Length:b.Backs?Math.Max(0,-rig.Speed):Math.Max(0,rig.Speed);b.SteerAngle=rig.Session.Steering*-Math.PI/180;
-            car.Velocity=new TrafficVector(rig.Velocity.x,rig.Velocity.z);car.Spin=rig.YawRate;car.Ground=SpatialCityParking.Inside(b.Position.X,b.Position.Z)?SpatialCity.Height(b.Position.X,rig.Center.y-.5,b.Position.Z,out _,out _):SpatialCityHill.Rise(b.Position.X,b.Position.Z);
+            car.Velocity=new TrafficVector(rig.Velocity.x,rig.Velocity.z);car.Spin=rig.YawRate;car.Ground=(SpatialCityParking.Inside(b.Position.X,b.Position.Z)||SpatialCityScenery.InUnderpass(b.Position.X,b.Position.Z))?SpatialCity.TrafficHeight(b.Position.X,rig.Center.y-.5,b.Position.Z,out _,out _):SpatialCityHill.Rise(b.Position.X,b.Position.Z);
         }
         private readonly List<(double Score,Car Car)> wish=new List<(double,Car)>();
         private double playerY;
@@ -104,7 +104,7 @@ namespace VectorLab.Research
                 {
                     var car=Cars[k];if(car.Loose!=(pass==0))continue;
                     double rx=car.Body.Position.X-c.x,rz=car.Body.Position.Z-c.z;if(rx*rx+rz*rz>90+car.Body.Length*2||!takes(car))continue;
-                    double ground=SpatialCity.Height(car.Body.Position.X,car.Ground,car.Body.Position.Z,out _,out _);if(ground>1&&Math.Abs(c.y-.5-ground)>1.7||c.y>2.5&&ground<1)continue;float up=(float)ground;
+                    double ground=SpatialCity.TrafficHeight(car.Body.Position.X,car.Ground,car.Body.Position.Z,out _,out _);if(ground>1&&Math.Abs(c.y-.5-ground)>1.7||c.y>2.5&&ground<1)continue;float up=(float)ground;
                     Pose(car,Alpha,out var p,out double heading,out var v);double dx=p.X-c.x,dz=p.Z-c.z;if(dx*dx+dz*dz>(car.Bus!=null?90:49))continue;
                     Outline(car,out double front,out double rear,out double left,out double right);double cosine=Math.Cos(heading),sine=Math.Sin(heading);
                     // The middle of what is left of it.

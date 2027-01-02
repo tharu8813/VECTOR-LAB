@@ -106,7 +106,7 @@ namespace VectorLab.Research
             UiLabel(Scaled(f.x+BagEdge,f.y+14,300,44),choiceTitle,menuHeading,UiText);
             // What one has besides: money, and how one is.
             float x=f.xMax-BagEdge;void Fact(string name,string value,Color color)
-            {float wide=Mathf.Max(menuCard.CalcSize(new GUIContent(value)).x,stateLeft.CalcSize(new GUIContent(name)).x)/menuScale;x-=wide;UiLabel(Scaled(x,f.y+12,wide,20),name,stateLeft,UiMuted);UiLabel(Scaled(x,f.y+31,wide,28),value,menuCard,color);x-=28;}
+            {float wide=Mathf.Max(menuCard.CalcSize(UiContent(value)).x,stateLeft.CalcSize(UiContent(name)).x)/menuScale;x-=wide;UiLabel(Scaled(x,f.y+12,wide,20),name,stateLeft,UiMuted);UiLabel(Scaled(x,f.y+31,wide,28),value,menuCard,color);x-=28;}
             Fact(Say("현금","Cash"),Won(wallet.Cash),UiText);Fact(Say("계좌","Account"),Won(wallet.Account),UiText);if(OnFoot)Fact(Say("몸 상태","Condition"),WoundName(),wounds.Now==Wounds.Grade.None?UiGood:wounds.Now==Wounds.Grade.Light?UiCaution:UiSerious);
             int count=bagItems.Count,rows=Math.Max(BagRows,(count+BagGrid.Columns-1)/BagGrid.Columns);
             for(int i=bagTop*BagGrid.Columns;i<(bagTop+BagRows)*BagGrid.Columns;i++)
@@ -115,8 +115,8 @@ namespace VectorLab.Research
                 var (item,many)=bagItems[i];bool here=i==choice;float lit=motion.To("bagCell",i,here?1:0,18,0);UiBox(c.x,c.y,c.width,c.height,new Color(1,1,1,Mathf.Lerp(.055f,.13f,lit)),9);
                 float size=Mathf.Min(c.width-16,c.height-34)*Mathf.Lerp(1,1.06f,lit);DrawItem(item,c.x+(c.width-size)*.5f,c.y+6+(c.height-34-size)*.5f,size);
                 UiLabel(Scaled(c.x+6,c.yMax-26,c.width-12,22),Fit(item.Name(PlayerKorean),stateStyle,c.width-12),stateStyle,here?UiText:UiMuted);
-                if(many>1){string text="×"+many;float wide=stateStyle.CalcSize(new GUIContent(text)).x/menuScale+12;UiBox(c.xMax-wide-6,c.y+6,wide,20,new Color(UiInk.r,UiInk.g,UiInk.b,.85f),10);UiLabel(Scaled(c.xMax-wide-6,c.y+6,wide,19),text,stateStyle,UiText);}
-                if(umbrellaUsed==item){string text=Say("사용 중","In use");float wide=stateStyle.CalcSize(new GUIContent(text)).x/menuScale+14;UiBox(c.x+6,c.y+6,wide,20,UiMark,10);UiLabel(Scaled(c.x+6,c.y+6,wide,19),text,stateStyle,UiInk);}
+                if(many>1){string text="×"+many;float wide=stateStyle.CalcSize(UiContent(text)).x/menuScale+12;UiBox(c.xMax-wide-6,c.y+6,wide,20,new Color(UiInk.r,UiInk.g,UiInk.b,.85f),10);UiLabel(Scaled(c.xMax-wide-6,c.y+6,wide,19),text,stateStyle,UiText);}
+                if(umbrellaUsed==item){string text=Say("사용 중","In use");float wide=stateStyle.CalcSize(UiContent(text)).x/menuScale+14;UiBox(c.x+6,c.y+6,wide,20,UiMark,10);UiLabel(Scaled(c.x+6,c.y+6,wide,19),text,stateStyle,UiInk);}
                 if(here)UiOutline(c.x,c.y,c.width,c.height,UiMark,9,2);
             }
             // How far down one is, once there is more than fits.

@@ -70,7 +70,7 @@ namespace VectorLab.Research
             for(int c=0;c+1<at.Count;c++)
             {
                 float t0=at[c],t1=at[c+1];
-                Vector3 L(float inset,float y,float t){var u=p(inset,y);u=u+(q(inset,y)-u)*t;double k=y<=0?0:SpatialCityStation.Way(u.x,u.z);if(k>0)u.y=Math.Max(0,(float)SpatialCityStation.Lowered(u.x,u.z,SpatialCity.CurbHeight)+(y-Base));return u;}
+                Vector3 L(float inset,float y,float t){var u=p(inset,y);u=u+(q(inset,y)-u)*t;double k=inset<0||y<Base-.05f?0:SpatialCityStation.Way(u.x,u.z);if(k>0)u.y=Math.Max(0,(float)SpatialCityStation.Lowered(u.x,u.z,SpatialCity.CurbHeight)+(y-Base));return u;}
                 void Lay(Part part,float a,float b,float y){var m=L(a,y,(t0+t1)*.5f);on(part,m.x,m.z).Quad(L(a,y,t0),L(b,y,t0),L(b,y,t1),L(a,y,t1),Vector3.up);}
                 // Chamfered granite kerb nose catches daylight instead of reading as a razor-sharp 90° box edge.
                 const float bevel=.025f;float curbTop=Base+.004f,curbLip=curbTop-bevel;

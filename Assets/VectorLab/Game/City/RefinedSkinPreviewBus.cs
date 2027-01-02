@@ -16,7 +16,31 @@ namespace VectorLab.Research
         private CityLife.BusRun busRide;private BusPart busPart;
         private readonly List<Vector2> busWay=new List<Vector2>();
         private double busSeat,busPace;private float busPress=-1;private Vector2 busPlace;private bool busSits,busSaid;private int busNext=-1;
+        private BusStops.Stop busStopMenuStop;private int busStopPick;
         private bool BusAboard=>busRide!=null;
+        private void SyncBusStopSelection(BusStops.Stop stop)
+        {
+            if(stop==busStopMenuStop)return;
+            busStopMenuStop=stop;busStopPick=0;
+            if(stop==null||stop.Lines.Count<=1||cityLife==null)return;
+            // Default to the bus line arriving soonest at this stop.
+            double bestDue=double.PositiveInfinity;
+            for(int i=0;i<stop.Lines.Count;i++)
+            {
+                int id=stop.Lines[i];if(id<0||id>=BusStops.Lines.Length)continue;
+                var l=BusStops.Lines[id];double due=cityLife.Due(l,l.Index(stop),out _);
+                double score=due<0?-1:due;
+                if(score<bestDue){bestDue=score;busStopPick=i;}
+            }
+        }
+        private BusStops.Line SelectedBusStopLine(BusStops.Stop stop)
+        {
+            if(stop==null||stop.Lines.Count==0)return null;
+            SyncBusStopSelection(stop);
+            int idx=Mathf.Clamp(busStopPick,0,stop.Lines.Count-1);
+            int lineId=stop.Lines[idx];
+            return lineId>=0&&lineId<BusStops.Lines.Length?BusStops.Lines[lineId]:null;
+        }
         // How they looked before they got in, and how far the picture is from the bus just now, a share of what it could be.
         private bool busEyes;private float busFree=1,busLeaf=1;
         // The bus whose front door stands open before them.
@@ -30,6 +54,7 @@ namespace VectorLab.Research
         {
             if(!BusAboard)
             {
+                SyncBusStopSelection(PlayerBusStop());
                 if(!pressed||foot.State!=FootPlayer.Doing.Upright||trayAt==TrayAt.Hands||cartOut||PlacesHold)return false;var run=BusDoor();if(run==null)return false;GetOn(run);return true;
             }
             bool wants=footWish.Length>.4;footWish=default;footRun=false;var bus=busRide;
@@ -110,7 +135,7 @@ namespace VectorLab.Research
         // Out on the pavement, or the bus is gone: in the numbers of the city again.
         private void LeaveBus()
         {
-            var run=busRide;if(run==null)return;PlaceBus();var at=FootMap;double heading=HeadingMap,by=TurnIn(run);busRide=null;run.Player=false;run.PlayerSeat=-1;if(cityLife!=null)cityLife.PlayerLeaves=false;busWay.Clear();
+            var run=busRide;if(run==null)return;if(cityLife!=null&&cityLife.BusRuns.Contains(run))PlaceBus();var at=FootMap;double heading=HeadingMap,by=TurnIn(run);busRide=null;run.Player=false;run.PlayerSeat=-1;if(cityLife!=null)cityLife.PlayerLeaves=false;busWay.Clear();
             if(foot!=null){foot.Steps?.Release();foot.Steps=null;foot.Position=foot.Before=at;foot.Heading=foot.HeadingBefore=heading;foot.Speed=foot.SpeedBefore=0;foot.Velocity=default;footY=OpenLevel(at.X,at.Z);footCamera.Yaw+=(float)(by*180/Math.PI);footCamera.Put(busEyes);KeepView(.6f);}
             if(footView!=null){footView.Seat=0;footView.EyeTurn=0;footView.Hand(null);footView.Ride(transform);footView.Settle();}if(carrier!=null){carrier.localPosition=Vector3.zero;carrier.localRotation=Quaternion.identity;}
         }
@@ -120,7 +145,7 @@ namespace VectorLab.Research
             if(!BusAboard)return;if(cityLife==null||!cityLife.BusRuns.Contains(busRide)){LeaveBus();return;}
             if(carrier==null){carrier=new GameObject("Carried").transform;carrier.SetParent(transform,false);}footView?.Ride(carrier);float share=spatialPoseInterpolated?spatialRenderAlpha:1;var car=busRide.Car;
             CityLife.Pose(car,(cityLife.Tick-1+share)/CityLife.TicksPerStep,out var p,out double heading,out var v);if(car.Loose){p-=v*((1-share)/120.0);heading-=car.Spin*(1-share)/120.0;}
-            carrier.localPosition=new Vector3((float)p.X,(float)SpatialCity.Height(p.X,car.Ground,p.Z,out double sx,out double sz),(float)p.Z);if(!OuterLand.Beyond(p.X,p.Z))sx=sz=0;float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);carrier.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),(float)(sx*Math.Cos(heading)+sz*Math.Sin(heading)),(float)Math.Sin(heading)),new Vector3((float)-sx,1,(float)-sz))*Quaternion.Euler(dip,0,0);
+            carrier.localPosition=new Vector3((float)p.X,(float)SpatialCity.TrafficHeight(p.X,car.Ground,p.Z,out double sx,out double sz),(float)p.Z);if(!OuterLand.Beyond(p.X,p.Z)&&!SpatialCityScenery.InUnderpass(p.X,p.Z))sx=sz=0;float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);carrier.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),(float)(sx*Math.Cos(heading)+sz*Math.Sin(heading)),(float)Math.Sin(heading)),new Vector3((float)-sx,1,(float)-sz))*Quaternion.Euler(dip,0,0);
             // Nobody turns their head all the way round.
             if(footCamera.First&&busPart==BusPart.There){footCamera.Yaw=Mathf.Clamp(Mathf.DeltaAngle(0,footCamera.Yaw),-115,115);/* Nor do they look down their own back. */footCamera.Pitch=Mathf.Min(footCamera.Pitch,Mathf.Lerp(80,16,Mathf.InverseLerp(55,105,Mathf.Abs(footCamera.Yaw))));}
             if(footView!=null)footView.EyeTurn=footCamera.First&&busPart==BusPart.There?footCamera.Yaw:0;
@@ -147,7 +172,7 @@ namespace VectorLab.Research
             busLeaf=Mathf.MoveTowards(busLeaf,LeafSight(target,target+way*far),dt*(busLeaf>.5f?1.6f:.5f));var eye=target+way*(far*Mathf.Min(busFree,busLeaf));
             // Never into the bus itself: when a wall is close by, it is looked at from over its roof.
             float flat=new Vector2(eye.x-target.x,eye.z-target.z).magnitude,edge=BusEdge(footCamera.Yaw)+.45f;if(flat<edge)eye.y=Mathf.Max(eye.y,place.y+BusModel.High+.5f+1.6f*(1-flat/edge));
-            float ground=(float)SpatialCity.Height(eye.x,eye.z,out _,out _)+.35f;if(eye.y<ground)eye.y=ground;drivingCamera.nearClipPlane=.15f;drivingCamera.transform.position=transform.TransformPoint(eye);drivingCamera.transform.LookAt(transform.TransformPoint(target),transform.up);drivingCamera.fieldOfView=56;cameraSnap=true;BlendView();return true;
+            float ground=(float)SpatialCity.Height(eye.x,eye.y,eye.z,out _,out _)+.35f;if(eye.y<ground)eye.y=ground;drivingCamera.nearClipPlane=.15f;drivingCamera.transform.position=transform.TransformPoint(eye);drivingCamera.transform.LookAt(transform.TransformPoint(target),transform.up);drivingCamera.fieldOfView=56;cameraSnap=true;BlendView();return true;
         }
         // How far one sees from there to there before the first crown of leaves, 1: all the way.
         private static float LeafSight(Vector3 from,Vector3 to)

@@ -74,13 +74,51 @@ namespace VectorLab.Research
             }
             if(side!=0){p.Aside=side;p.AsideUntil=World.Time+1.3;}Veers(turn,free<.5?.6:1,ref wish);
         }
-        // Whatever pushes them, nobody ends up inside a tree.
+        private static bool IsBuilding(StaticBoxContact b)=>Math.Max(b.Max.x-b.Min.x,b.Max.z-b.Min.z)>=3;
+        private void EnsureLook(Person p)
+        {
+            if((p.Position-p.ThingsAt).SquareLength<.25&&p.ThingCount>0)return;
+            p.ThingsAt=p.Position;
+            float from=p.Ride!=null?(float)p.Ride.Ground:0;double y=SpatialCity.Height(p.Position.X,from,p.Position.Z,out _,out _);
+            int n=solids.Select(p.Position.X,p.Position.Z,5.4f,p.Things),kept=0;for(int i=0;i<n;i++){var b=solids.Box(p.Things[i]);if(b.Max.y>y+.3&&b.Min.y<y+1.7)p.Things[kept++]=p.Things[i];}p.ThingCount=kept;
+        }
+        internal double EscapeRoom(Person p,TrafficVector dir,double reach)
+        {
+            EnsureLook(p);
+            double free=reach;
+            for(int i=0;i<p.ThingCount;i++)
+            {
+                var b=solids.Box(p.Things[i]);
+                double x=p.Position.X-(b.Min.x+b.Max.x)*.5,z=p.Position.Z-(b.Min.z+b.Max.z)*.5,ex=(b.Max.x-b.Min.x)*.5,ez=(b.Max.z-b.Min.z)*.5,vx=dir.X,vz=dir.Z;
+                if(Math.Max(ex,ez)<.4)
+                {
+                    double r=Berth+(ex+ez)*.55,along=-(x*vx+z*vz);if(along<=0)continue;double past=x*x+z*z-along*along;if(past>=r*r)continue;free=Math.Min(free,Math.Max(0,along-Math.Sqrt(r*r-past)));continue;
+                }
+                if(b.Own!=null){var at=b.Into(new Vector3((float)x,0,(float)z));var v=b.Into(new Vector3((float)vx,0,(float)vz));x=at.x;z=at.z;vx=v.x;vz=v.z;ex=b.Own.Max.x;ez=b.Own.Max.z;}
+                ex+=Berth;ez+=Berth;double ax=Math.Abs(x)-ex,az=Math.Abs(z)-ez;
+                if(ax<0&&az<0){if(ax>az?x*vx<0:z*vz<0)return 0;continue;}
+                double t0=0,t1=free;void Cut(double q,double v,double e){if(Math.Abs(v)<1e-9){if(Math.Abs(q)>=e)t1=-1;return;}double a=(-e-q)/v,c=(e-q)/v;if(a>c)(a,c)=(c,a);t0=Math.Max(t0,a);t1=Math.Min(t1,c);}
+                Cut(x,vx,ex);Cut(z,vz,ez);if(t0<t1)free=Math.Min(free,t0);
+            }
+            return free;
+        }
+        // Whatever pushes them, nobody ends up inside a tree or clips through a building wall.
         private void Firm(Person p,in Goal goal)
         {
-            if(Lost(p)>16)return;for(int i=0;i<p.ThingCount;i++)
+            if(p.Within)return;
+            bool entering=goal.Into!=0||goal.Do==Act.Enter||goal.Do==Act.Shop;
+            bool dodge=p.Doing==Doing.Dodge;
+            if(dodge)EnsureLook(p);
+            for(int i=0;i<p.ThingCount;i++)
             {
-                var b=solids.Box(p.Things[i]);if(!InWay(p,b,goal)||!FootWorld.Touch(b,p.Position,Shoulder,out var out_,out double deep))continue;
-                p.Position+=out_*Math.Min(deep,2*Dt);double into=TrafficVector.Dot(p.Velocity,out_);if(into<0)p.Velocity-=out_*into;
+                var b=solids.Box(p.Things[i]);
+                bool wall=IsBuilding(b);
+                if(!wall&&Lost(p)>16)continue;
+                if(wall&&entering&&FootWorld.Touch(b,goal.P,.3,out _,out _))continue;
+                if(!wall&&!InWay(p,b,goal))continue;
+                if(!FootWorld.Touch(b,p.Position,Shoulder,out var out_,out double deep))continue;
+                double push=Math.Min(deep,2*Dt);
+                p.Position+=out_*push;double into=TrafficVector.Dot(p.Velocity,out_);if(into<0)p.Velocity-=out_*into;
             }
         }
         private double Lost(Person p)=>World.Time-p.LeastAt;

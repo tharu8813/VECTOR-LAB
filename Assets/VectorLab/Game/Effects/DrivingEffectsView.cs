@@ -202,7 +202,7 @@ namespace VectorLab.Game
                     case EffectParticles.Kind.Dust:color=new Vector4(.44f,.34f,.23f,p.Strength*(1-t)*Mathf.Clamp01(t*10));turn+=p.Age*.4f;break;
                     // White hot, then orange, then out.
                     case EffectParticles.Kind.Spark:color=new Vector4(7,3.4f*(1-.6f*t),1.3f*(1-t)*(1-t),p.Strength*(1-t*t));extra=p.Velocity*.024f;turn=-1;break;
-                    default:color=new Vector4(.55f+.35f*p.Strength,.68f+.3f*p.Strength,.68f+.3f*p.Strength,Mathf.Clamp01(4*(1-t))*.9f);turn=-2-p.Turn-(p.Velocity.y!=0?p.Age*9:0);break;
+                    default:color=new Vector4(.55f+.35f*p.Strength,.68f+.3f*p.Strength,.68f+.3f*p.Strength,Mathf.Clamp01(4*(1-t))*.9f);turn=-2f-(p.Turn+(p.Velocity.y!=0?p.Age*9f:0f))%12f;break;
                 }
                 for(int k=0;k<4;k++)
                     particles.Vertices[v++]=new Vertex{Position=p.Position,Extra=extra,Color=color,Data=new Vector4(k<2?-1:1,(k&1)*2-1,size,turn)};

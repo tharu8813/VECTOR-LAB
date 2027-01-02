@@ -29,7 +29,7 @@ namespace VectorLab.Research
             stands=new TrafficRandom(seed+2300);foreach(var at in TaxiStands.All)
             {
                 var r=new Standing{At=at,Lane=-1};bool good=true;for(int i=0;i<r.S.Length;i++){good&=LaneBeside(at.Row[i],at.Way,5,out int lane,out double s,out double lateral)&&(i==0||lane==r.Lane);r.Lane=lane;r.S[i]=s;r.Off+=(lateral+.2)/r.S.Length;}
-                if(!good||r.S[r.S.Length-1]<18||World.Network.Lanes[r.Lane].Length-r.S[0]<12.5||World.Network.Lanes[r.Lane].Right>=0){StandsLost+=FormattableString.Invariant($"\n{at.English}: {good} lane {r.Lane} at {r.S[0]:F0} to {r.S[r.S.Length-1]:F0} of {(r.Lane<0?0:World.Network.Lanes[r.Lane].Length):F0}");continue;}TaxiRows.Add(r);foreach(var spot in spotsOf[r.Lane])if(spot.S>r.S[r.S.Length-1]-9&&spot.S<r.S[0]+9)spot.Owned=true;
+                if(!good||r.S[r.S.Length-1]<18||World.Network.Lanes[r.Lane].Length-r.S[0]<12.5||World.Network.Lanes[r.Lane].Right>=0){StandsLost+=FormattableString.Invariant($"\n{at.English}: {good} lane {r.Lane} at {r.S[0]:F0} to {r.S[r.S.Length-1]:F0} of {(r.Lane<0?0:World.Network.Lanes[r.Lane].Length):F0}");continue;}TaxiRows.Add(r);if(spotsOf.TryGetValue(r.Lane,out var spots))foreach(var spot in spots)if(spot.S>r.S[r.S.Length-1]-9&&spot.S<r.S[0]+9)spot.Owned=true;
             }
             // Some are there already, but most are in the streets.
             int all=0,left;foreach(var c in Cars)if(Vacant(c)&&c.Body.Driver.Errand==null)all++;left=all*2/5;for(int i=0;i<3;i++)foreach(var r in TaxiRows)

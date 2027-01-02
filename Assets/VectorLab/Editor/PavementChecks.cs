@@ -24,6 +24,16 @@ namespace VectorLab
                     if(i%400==0){bool way=p.Doing==CityLife.Doing.Walk&&p.Act==CityLife.Act.None&&!p.Within&&p.Friend==null;if(way&&slow[k]==40&&(high[k]-low[k]).Length<1.2){stuck++;if(stuck<6)stood+=F($" {k} {p.Aim} at {p.Position.X:F1}/{p.Position.Z:F1}");}slow[k]=0;low[k]=high[k]=p.Position;}
                     low[k]=new TrafficVector(Math.Min(low[k].X,p.Position.X),Math.Min(low[k].Z,p.Position.Z));high[k]=new TrafficVector(Math.Max(high[k].X,p.Position.X),Math.Max(high[k].Z,p.Position.Z));
                     if(p.Within||p.Doing!=CityLife.Doing.Walk||p.Act!=CityLife.Act.None||p.Seat>0)continue;slow[k]++;
+                    // The stair volume blocks street traffic. Its upper surface is a
+                    // walkable route, so check elevation there instead of 2D overlap.
+                    if(p.Hub&&p.HubId>=100)
+                    {
+                        double rise=SpatialCityScenery.OverpassHeight(p.HubId-100,p.Position.X,p.Position.Z);
+                        Require(Math.Abs(p.Depth-rise)<.15,"Walker stays on the overpass");
+                        if(SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>0)
+                            Require(rise>5,"Overpass walker clears traffic");
+                        if(rise>0)continue;
+                    }
                     seen++;int found=field.Select(p.Position.X,p.Position.Z,.3f,near);
                     for(int q=0;q<found;q++)
                     {

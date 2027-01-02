@@ -69,6 +69,7 @@ namespace VectorLab.Research
         public SpatialForceFeedback.Sample LastForceFeedback { get; private set; }
         public void ResetForceFeedback(){forceFeedback.Reset();LastForceFeedback=default;}
         private readonly float[] ground=new float[4];
+        private readonly Vector3[] hillNormals=new Vector3[4];
         private readonly RefinedTireDrive.Command[] commands=new RefinedTireDrive.Command[4];
         // Read-only final command sent to the tire adapter, not measured wheel orientation.
         public double LastWheelSteerCommandDegrees(RefinedSuspensionSupport.Corner corner)=>commands[(int)corner].SteerDegrees;
@@ -185,7 +186,7 @@ namespace VectorLab.Research
             Rig.Put(new Vector3(Center.x,0,Center.z),(float)Math.Sin(turn),(float)Math.Cos(turn),to,way*(float)speed,(float)speed);ClearObstacleSlots();Powertrain.Engage(speed);Steering=0;CrashStop?.Reset();
         }
         // From now on the body of another kind of car: its engine, gears, brakes, tyres and air drag. Its springs follow by EaseSprings.
-        public void Become(CarSpec car){Car=Powertrain.Car=car;airDrag=.5*1.2*car.FrameDragArea;}
+        public void Become(CarSpec car){Car=Powertrain.Car=car;Powertrain.ClampGear();airDrag=.5*1.2*car.FrameDragArea;}
         public void EaseSprings(CarSpec car,float share)=>Rig.EaseSprings(car,share);
         // Up into the air as from a ramp, for checks; nose down and leaning to the right by so many radians a second.
         public void Throw(Vector3 speed,float pitch=0,float lean=0)=>Rig.Throw(speed,Vector3.Cross(Vector3.up,Heading)*pitch-Heading*lean,LocalCenter);
@@ -208,7 +209,12 @@ namespace VectorLab.Research
         public bool RoadHandling
         {
             get=>roadHandling;
-            set{roadHandling=value;Rig.TcsWholeFriction=value;Rig.FrontLateralStiffness=value?RefinedDrivingHandling.RoadFrontStiffness:1;}
+            set
+            {
+                roadHandling=value;Rig.TcsWholeFriction=value;
+                if(!value){roadDrift=false;driftReady=false;Rig.WheelspinShare=0;}
+                Rig.FrontLateralStiffness=value&&!roadDrift?RefinedDrivingHandling.RoadFrontStiffness:1;
+            }
         }
         private bool roadHandling;
         public Vector3 LastAirImpulse { get; private set; }
@@ -296,7 +302,7 @@ namespace VectorLab.Research
         }
         public void Reset()
         {
-            Rig.Reset();Harm?.Reset();CrashStop?.Reset();ClearObstacleSlots();Powertrain.Reset();Steering=0;driftReady=false;SlideDegrees=driftRate=driftHold=0;LastAirImpulse=LastLooseImpulse=Vector3.zero;Ticks=0;LastTick=default;ResetForceFeedback();
+            Rig.Reset();Harm?.Reset();CrashStop?.Reset();ClearObstacleSlots();Powertrain.Reset();Steering=0;roadDrift=false;driftReady=false;Rig.WheelspinShare=0;Rig.FrontLateralStiffness=roadHandling?RefinedDrivingHandling.RoadFrontStiffness:1;SlideDegrees=driftRate=driftHold=0;LastAirImpulse=LastLooseImpulse=Vector3.zero;Ticks=0;LastTick=default;ResetForceFeedback();
             hillHold.Reset();LastHillBrakeRequest=LastRoadSlope=0;LastParkingBrake=false;
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
             ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;FrontPermanentCrush=0;
@@ -344,16 +350,38 @@ namespace VectorLab.Research
         }
         private RefinedSpatialSuspension.Tick StepCore(Input input,float? researchRate)
         {
-            if(Harm!=null&&Harm.Power<1)input=new Input(input.ThrottlePedal*Harm.Power,input.ReversePedal*Harm.Power,input.BrakePedal,input.Steer,input.ManualGear,input.ClutchPedal,input.Starter,input.ParkingBrake);
+            if(Harm!=null&&Harm.Power<1)
+            {
+                // Engine damage only weakens the pedal that Propels the car, never the service brake.
+                double power=Math.Max(0,Math.Min(1,Harm.Power));
+                bool scaleThrottle=true,scaleReverse=true;
+                if(Powertrain.PedalReverse)scaleThrottle=false;
+                else if(Powertrain.PedalsOnly)scaleReverse=false;
+                else if(ForwardSpeed>.35f)scaleReverse=false;
+                else if(ForwardSpeed<-.35f)scaleThrottle=false;
+                input=new Input(scaleThrottle?(float)(input.ThrottlePedal*power):input.ThrottlePedal,
+                    scaleReverse?(float)(input.ReversePedal*power):input.ReversePedal,
+                    input.BrakePedal,input.Steer,input.ManualGear,input.ClutchPedal,input.Starter,input.ParkingBrake);
+            }
             if(!ValidPedal(input.ThrottlePedal)||!ValidPedal(input.ReversePedal)||!ValidPedal(input.BrakePedal)||
                 !Finite(input.Steer)||Math.Abs(input.Steer)>1||
-                (input.ManualGear.HasValue&&(!Powertrain.ManualTransmission||input.ManualGear.Value< -1||input.ManualGear.Value>6))||
+                (input.ManualGear.HasValue&&(!Powertrain.ManualTransmission||input.ManualGear.Value< -1||input.ManualGear.Value>Car.Gears))||
                 (input.ClutchPedal.HasValue&&(!ExperimentalPhysicalPowertrain||!Powertrain.ManualTransmission||
                     !Finite(input.ClutchPedal.Value)||input.ClutchPedal.Value<0||input.ClutchPedal.Value>1))||
                 (input.Starter&&!ExperimentalIgnition))
                 throw new ArgumentException("Invalid spatial driving input");
             float speed=ForwardSpeed;
-            if(!Finite(speed)||Math.Abs(speed)>300)throw new InvalidOperationException("Spatial speed outside research range");
+            if(!Finite(speed)||Math.Abs(speed)>300)
+            {
+                if(Rig.Solver.ContinueThroughSevereDamage)
+                {
+                    Rig.Solver.ClampRunawayVelocities(120f);
+                    speed=ForwardSpeed;
+                    if(!Finite(speed))speed=0f;
+                    else speed=Math.Max(-299f,Math.Min(299f,speed));
+                }
+                else throw new InvalidOperationException("Spatial speed outside research range");
+            }
             FollowOrigin();FollowObstacles();
             LastAirImpulse=RoadHandling?ApplyAirDrag():Vector3.zero;
             float previousSteering=Steering;
@@ -411,7 +439,7 @@ namespace VectorLab.Research
             LastHillBrakeRequest=LastRoadSlope=0;
             if(ExperimentalHillHold&&Road!=null)
             {
-                int support=0;bool usable=true;var normals=new Vector3[4];
+                int support=0;bool usable=true;var normals=hillNormals;
                 for(int i=0;i<4;i++)
                 {
                     var corner=(RefinedSuspensionSupport.Corner)i;
@@ -424,10 +452,14 @@ namespace VectorLab.Research
                 usable&=quality==SpatialRscRoadFrame.Quality.Ready&&Rig.BrokenGuideCount==0&&
                     (support&3)!=0&&(support&12)!=0;
                 if(usable)LastRoadSlope=-Vector3.Dot(normal,Heading);
-                double drive=!Powertrain.EngineOn?0:Powertrain.PedalsOnly?input.ThrottlePedal:Math.Max(input.ThrottlePedal,input.ReversePedal);
+                double hillBrake=input.BrakePedal,drive;
+                if(Powertrain.PedalReverse){hillBrake=Math.Max(hillBrake,input.ThrottlePedal);drive=input.ReversePedal;}
+                else if(Powertrain.PedalsOnly){hillBrake=Math.Max(hillBrake,input.ReversePedal);drive=input.ThrottlePedal;}
+                else drive=Math.Max(input.ThrottlePedal,input.ReversePedal);
+                if(!Powertrain.EngineOn)drive=0;
                 // A manual neutral/clutch-open or a shift cannot start release.
                 if(Powertrain.Gear==0||Powertrain.Shifting||(input.ClutchPedal.HasValue&&input.ClutchPedal.Value>=.95f))drive=0;
-                LastHillBrakeRequest=900*hillHold.Step(Dt,speed,LastRoadSlope,input.BrakePedal,drive,usable,parked);
+                LastHillBrakeRequest=900*hillHold.Step(Dt,speed,LastRoadSlope,hillBrake,drive,usable,parked);
             }
             else hillHold.Reset();
             bool mechanicalParking=LastParkingBrake&&Rig.ExperimentalMechanicalParking;

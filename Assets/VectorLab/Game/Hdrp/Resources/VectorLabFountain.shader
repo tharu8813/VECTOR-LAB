@@ -16,8 +16,9 @@ Shader "Hidden/VectorLab/Fountain"
         bool falls=i.uv.x>=2;float around=falls?i.uv.x-3:i.uv.x,along=i.uv.y,t=_TimeParameters.x;float3 at=GetAbsolutePositionWS(i.world);float own=floor(at.x*.7)+floor(at.z*.7)*7;
         float2 p=falls?float2(around*26+own,at.y*2.2+t*4.5):float2(around*14+own,at.y*1.6-t*6);float n=Noise(p)*.6+Noise(p*2.3+7)*.4;
         float thin=falls?smoothstep(.42,.78,n)*(.35+.65*along):smoothstep(.18,.62,n+.25*(1-along));
-        float edge=saturate(abs(dot(normalize(i.normal),normalize(-i.world)))*1.8);float a=saturate(thin*edge)*(falls?.55:.85)*smoothstep(0,.04,along);
-        float3 light=SampleSkyTexture(float3(0,1,0),0,0).rgb*GetCurrentExposureMultiplier();
+        float edge=saturate(abs(dot(SafeNormalize(i.normal),SafeNormalize(-i.world)))*1.8);float a=saturate(thin*edge)*(falls?.55:.85)*smoothstep(0,.04,along);
+        float3 light=SampleSkyTexture(float3(0,1,0),0,0).rgb*max(0,GetCurrentExposureMultiplier());
+        light=any(!isfinite(light))?0:clamp(light,0,65000);
         return float4(light*float3(1.10,1.12,1.14)*a,a);
     }
     ENDHLSL

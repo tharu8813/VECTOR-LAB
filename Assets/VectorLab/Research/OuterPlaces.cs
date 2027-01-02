@@ -10,7 +10,7 @@ namespace VectorLab.Research
         private static void OuterPlaces(){outerTrees.Clear();outerRows.Clear();LayVillages();AirportThings();CoastThings();ReservoirThings();MotorsportThings();OuterTunnelThings();OuterTrees();OuterFoil();}
         private static void OuterDraw(OuterBuild on)
         {
-            DrawVillages(on);DrawAirport(on);DrawCoast(on);DrawReservoir(on);DrawMotorsport(on);DrawOuterTunnels(on);
+            DrawVillages(on);DrawAirport(on);DrawCoast(on);DrawRiverBridge(on);DrawReservoir(on);DrawMotorsport(on);DrawOuterTunnels(on);
             // The bare bank round the reservoir.
             {
                 const int cuts=96;Vector3 B(int k,double r){double a=k*2*Math.PI/cuts,x=OuterLand.PondX+r*Math.Cos(a),z=OuterLand.PondZ+r*Math.Sin(a);return new Vector3((float)x,(float)OuterLand.Rise(x,z)+.05f,(float)z);}
@@ -83,6 +83,7 @@ namespace VectorLab.Research
                 {
                     var bdir=(o1-o0).normalized;var bmid=(o0+o1)*.5f-Vector3.Cross(Vector3.up,bdir)*.6f;
                     on.On(Part.Wood,See.Near,bmid.x,bmid.z).Box(bmid.x-.9f,bmid.x+.9f,bmid.y+.36f,bmid.y+.46f,bmid.z-.45f,bmid.z+.45f,true);
+                    foreach(float lx in new[]{bmid.x-.68f,bmid.x+.68f})on.On(Part.Metal,See.Near,lx,bmid.z).Box(lx-.06f,lx+.06f,bmid.y-.08f,bmid.y+.36f,bmid.z-.35f,bmid.z+.35f,true);
                 }
             }
             // Four wooden fishing piers extending out over the water with parasols.

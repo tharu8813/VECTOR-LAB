@@ -11,7 +11,7 @@ namespace VectorLab.Research
         public int OutRate { get; private set; }
         public int OutChannels { get; private set; }
         private IntPtr decoder;
-        private readonly IntPtr input,inputBuffer,output,outputBuffer;
+        private IntPtr input,inputBuffer,output,outputBuffer;
         private readonly int outputBytes;
         private const int Changed=unchecked((int)0xC00D6D61);
         private static readonly Guid Major=new Guid("48eba18e-f8c9-4687-bf11-0a74c9f96a8f"),Sub=new Guid("f7e34c9a-42e8-4714-b74b-cb29d72c35e5"),Audio=new Guid("73647561-0000-0010-8000-00AA00389B71"),
@@ -19,8 +19,11 @@ namespace VectorLab.Research
             ChannelKey=new Guid("37e48bf5-645e-4c5b-89de-ada9e29b696a"),BitsKey=new Guid("f2deb57f-40fa-4764-aa33-ed4f2d1ff669"),PayloadKey=new Guid("bfbabe79-7434-4d1c-94f0-72a3b9e17188"),UserData=new Guid("b6bc765f-4c3b-40a4-bd51-2535b66fe09d");
 
         [DllImport("ole32.dll")] private static extern int CoInitializeEx(IntPtr reserved,int kind);
+        [DllImport("ole32.dll")] private static extern void CoUninitialize();
         [DllImport("ole32.dll")] private static extern int CoCreateInstance(ref Guid kind,IntPtr outer,int context,ref Guid wanted,out IntPtr made);
         [DllImport("mfplat.dll")] private static extern int MFStartup(uint version,uint flags);
+        [DllImport("mfplat.dll")] private static extern int MFShutdown();
+        private bool com,mf;
         [DllImport("mfplat.dll")] private static extern int MFCreateMediaType(out IntPtr type);
         [DllImport("mfplat.dll")] private static extern int MFCreateSample(out IntPtr sample);
         [DllImport("mfplat.dll")] private static extern int MFCreateMemoryBuffer(int bytes,out IntPtr buffer);
@@ -49,9 +52,10 @@ namespace VectorLab.Research
         // On the thread that will also decode.
         public AacDecoder(int rate,int channels,int objectType=2)
         {
-            Rate=rate;Channels=channels;CoInitializeEx(IntPtr.Zero,0);Need(MFStartup(0x20070,1),"Media Foundation");
+            Rate=rate;Channels=channels;com=CoInitializeEx(IntPtr.Zero,0)>=0;
             try
             {
+                Need(MFStartup(0x20070,1),"Media Foundation");mf=true;
                 var kind=new Guid("32d186a7-218f-4c75-8876-dd77273a8999");var wanted=new Guid("bf94c121-5b05-4e6f-8000-ba598961414d");
                 Need(CoCreateInstance(ref kind,IntPtr.Zero,1,ref wanted,out decoder),"AAC decoder");
                 Need(MFCreateMediaType(out var type),"Type");
@@ -81,13 +85,16 @@ namespace VectorLab.Research
             bool found=false;
             for(int i=0;!found&&Slot<GetType>(decoder,14)(decoder,0,i,out var offer)>=0;i++)
             {
-                var k=Sub;found=Slot<GetName>(offer,10)(offer,ref k,out var form)>=0&&form==Float&&Slot<SetType>(decoder,16)(decoder,0,offer,0)>=0;
-                if(found)
+                try
                 {
-                    var number=Slot<GetNumber>(offer,7);k=RateKey;Need(number(offer,ref k,out uint hz),"Rate");k=ChannelKey;Need(number(offer,ref k,out uint n),"Channels");
-                    OutRate=(int)hz;OutChannels=(int)n;
+                    var k=Sub;found=Slot<GetName>(offer,10)(offer,ref k,out var form)>=0&&form==Float&&Slot<SetType>(decoder,16)(decoder,0,offer,0)>=0;
+                    if(found)
+                    {
+                        var number=Slot<GetNumber>(offer,7);k=RateKey;Need(number(offer,ref k,out uint hz),"Rate");k=ChannelKey;Need(number(offer,ref k,out uint n),"Channels");
+                        OutRate=(int)hz;OutChannels=(int)n;
+                    }
                 }
-                Marshal.Release(offer);
+                finally{Marshal.Release(offer);}
             }
             if(!found)throw new InvalidOperationException("No plain output");
         }
@@ -109,10 +116,11 @@ namespace VectorLab.Research
             }
             samples=fresh;return total;
         }
+        private static void Drop(ref IntPtr x){if(x!=IntPtr.Zero)Marshal.Release(x);x=IntPtr.Zero;}
         public void Dispose()
         {
-            foreach(var x in new[]{inputBuffer,input,outputBuffer,output,decoder})if(x!=IntPtr.Zero)Marshal.Release(x);
-            decoder=IntPtr.Zero;
+            Drop(ref inputBuffer);Drop(ref input);Drop(ref outputBuffer);Drop(ref output);Drop(ref decoder);
+            if(mf){MFShutdown();mf=false;}if(com){CoUninitialize();com=false;}
         }
     }
 }

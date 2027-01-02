@@ -75,7 +75,7 @@ namespace VectorLab.Research
                 }
             }
             catch(ObjectDisposedException){}
-            finally{decoder?.Dispose();}
+            finally{decoder?.Dispose();stop.Dispose();}
         }
         private void Keep(float[] samples,int count,int hz,int channels)
         {
@@ -118,7 +118,7 @@ namespace VectorLab.Research
             }
             finally{Monitor.Exit(gate);}
         }
-        public void Dispose(){condition=Condition.Off;stop.Cancel();}
+        public void Dispose(){condition=Condition.Off;try{stop.Cancel();}catch(ObjectDisposedException){}}
     }
     internal static class RadioFetch
     {

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 
 namespace VectorLab.Research
@@ -136,14 +136,19 @@ namespace VectorLab.Research
                 user=first;
             }
             var command=new Vibration{Left=low,Right=high};
-            if(XInputSetState((uint)user,ref command)==0)
+            try
             {
-                Status="Pad "+(user+1);
-                // Choose again next time, in case pads were swapped meanwhile.
-                if(low==0&&high==0)user=-1;
-                return true;
+                if(XInputSetState((uint)user,ref command)==0)
+                {
+                    Status="Pad "+(user+1);
+                    // Choose again next time, in case pads were swapped meanwhile.
+                    if(low==0&&high==0)user=-1;
+                    return true;
+                }
+                user=-1;Status="Pad disconnected";return false;
             }
-            user=-1;Status="Pad disconnected";return false;
+            catch(DllNotFoundException){user=-1;Status="XInput unavailable";return false;}
+            catch(EntryPointNotFoundException){user=-1;Status="XInput unavailable";return false;}
         }
     }
 }

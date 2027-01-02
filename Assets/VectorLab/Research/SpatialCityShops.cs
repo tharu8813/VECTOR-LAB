@@ -179,8 +179,9 @@ namespace VectorLab.Research
         }
         private static void ShopFront(ShopSpace m,Func<Part,MapBuilder> B)
         {
-            rooms.Add(m);FarRoom(m,B(Part.Shop));int side=m.Side;float inner=m.Inner,l=m.L,r=m.R;var b=B(Part.Storefront);var dice=new Dice(m.Seed*3+1);int frame=FrameOf(m.Sign);var (wall,high)=SillOf(m.Sign);
-            foreach(var p in m.Fill(true).Spots)
+            lock(rooms)rooms.Add(m);FarRoom(m,B(Part.Shop));int side=m.Side;float inner=m.Inner,l=m.L,r=m.R;var b=B(Part.Storefront);var dice=new Dice(m.Seed*3+1);int frame=FrameOf(m.Sign);var (wall,high)=SillOf(m.Sign);
+            var spots=m.Fill(true).Spots;
+            lock(guests)foreach(var p in spots)
             {
                 var at=m.At(p.X,p.Z);bool free=true;foreach(var g in guests)if((g.Position-at).sqrMagnitude<.42f)free=false;if(!free)continue;
                 var way=m.Turn(p.Way);double turn=p.Kind==TownPeople.Kind.Sit?0:dice.Range(-.3f,.3f);int look=(int)(dice.Next()*997);if(p.Staff)guests.Add(new Guest(at,Math.Atan2(way.z,way.x)+turn,look,p.Kind,true));

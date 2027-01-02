@@ -119,7 +119,7 @@ namespace VectorLab.Research
             // Its housing, and the arm to the foot on the windscreen.
             var shell=CarCabin.InnerMirror(Inner,normal,right,up,InnerWidth,InnerHeight);var made=new Mesh{name="Mirror housing",vertices=shell.Vertices,normals=shell.Normals,subMeshCount=1};owned.Add(made);
             var all=new List<int>();foreach(var g in shell.Groups)all.AddRange(g.Indices);made.SetTriangles(all,0);
-            var item=new GameObject("Mirror housing");item.transform.SetParent(under,false);item.AddComponent<MeshFilter>().sharedMesh=made;item.AddComponent<MeshRenderer>().sharedMaterial=housing;
+            var item=new GameObject("Mirror housing"){layer=CarView.Layer};item.transform.SetParent(under,false);item.AddComponent<MeshFilter>().sharedMesh=made;item.AddComponent<MeshRenderer>().sharedMaterial=housing;
         }
         private static void Follow(Face face)
         {
@@ -138,6 +138,7 @@ namespace VectorLab.Research
             foreach(var face in mirrors){face.Camera.enabled=false;if(!inside||!on){face.Seen=false;if(face.Item.activeSelf)face.Item.SetActive(false);}}
             if(tail!=null)tail.enabled=false;
             Screen(cluster,inside,clusterPicture);
+            if(!reversing)tailSeen=false;
             bool back=reversing&&tailSeen&&inside;Screen(middle,inside,back?tail.targetTexture:middlePicture);
             if(middle!=null){middle.Material.SetFloat(FlipId,back?1:0);middle.Material.SetFloat(LinesId,back?1:0);middle.Material.SetFloat(ShineId,back?1.1f:1.5f);}
             if(!inside){tailSeen=false;return;}

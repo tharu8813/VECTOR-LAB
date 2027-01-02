@@ -209,7 +209,7 @@ namespace VectorLab.Research
             Work(px,pz,false,on=>
             {
                 on(Part.Lacquer).Box(px-10.2f,px+11.2f,Base+5.02f,Base+5.5f,pz-18.2f,pz+13.6f,false);var u=CeilingPatch;for(int i=0;i<9;i++)for(int k=0;k<14;k++){float a=px-10.2f+i*21.4f/9,c=a+21.4f/9,p=pz-18.2f+k*31.8f/14,q=p+31.8f/14;on(Part.Dancheong).Quad(new Vector3(a,Base+5.02f,p),new Vector3(a,Base+5.02f,q),new Vector3(c,Base+5.02f,q),new Vector3(c,Base+5.02f,p),Vector3.down,new Vector3(u.U0,u.V0,0),new Vector3(u.U0,u.V1,0),new Vector3(u.U1,u.V1,0),new Vector3(u.U1,u.V0,0));}
-                foreach(var (side,middle,half) in Sides(px-10.1f,px+11.1f,pz-18.1f,pz+13.5f,Base)){var f=new Face(on,middle,side);f.Picture(Part.Dancheong,BeamPatch(1),-half,half,5.02f,5.5f,.115f);f.Box(Part.Lacquer,-half,half,6.3f,6.42f,-.12f,0);int n=(int)(half*2/1.05f);for(int k=0;k<=n;k++){float a=-half+2*half*k/n;f.Box(Part.Lacquer,a-.05f,a+.05f,5.5f,6.32f,-.11f,-.01f);}f.Box(Part.RoofGreen,-half,half,5.62f,6.02f,-.08f,-.04f);}
+                foreach(var (side,middle,half) in Sides(px-10.1f,px+11.1f,pz-18.1f,pz+13.5f,Base)){var f=new Face(on,middle,side);f.Picture(Part.Dancheong,BeamPatch(1),-half,half,5.02f,5.5f,.115f);f.Box(Part.Lacquer,-half,half,6.3f,6.42f,-.12f,0);int n=(int)(half*2/1.05f);for(int k=0;k<=n;k++){float a=-half+2*half*k/n;f.Box(Part.Lacquer,a-.05f,a+.05f,5.5f,6.32f,-.11f,-.01f);}f.Box(Part.Dancheong,-half,half,5.62f,6.02f,-.08f,-.04f);}
             });
             WoodHouse(px-9,px+10,pz-17,pz+12.4f,5.5f,3.7f,5,7,7.2f,3.1f,2,(side,i)=>Bay.Open,.52f,7,.24f,.55f);Board_(1,px+10.95f,pz-2.3f,8.55f,3.2f,CityBoard.Pavilion);
             foreach(int i in new[]{-1,1}){Shine(px+i*9,1.3f,pz+i*12,px,5,pz,2600,26,120);Shine(px+20,.8f,pz+i*13,px+6,8,pz,5200,34,80);}

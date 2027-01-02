@@ -30,6 +30,7 @@ namespace VectorLab.Research
             var track=call.Track;double u=call.Since(time);if(call.Id!=hearNear){hearNear=call.Id;stopBefore=-1;}
             // Compute actual 3D world position of the nearest train car (or platform edge) for directional spatial audio.
             trainAudioAt=call.Middle;
+            if(soundMuted||Application.isBatchMode||!running){QuietTrains(false);return;}
             if(!Riding)
             {
                 double bestD=1e9;int nearTrain=0;
@@ -50,7 +51,6 @@ namespace VectorLab.Research
             if(!Riding&&Now(MetroLine.Called(round))){TrainNoise(TrainSounds.Noise.Comes,.42f*gain);trainMelody=Time.unscaledTime+(float)MetroLine.Melody;if(Below)Announce(MetroSay.Comes,call.Next);}
             if(Now(.12))TrainNoise(TrainSounds.Noise.Air,(Riding?.30f:.40f)*gain);if(Now(.35))TrainNoise(TrainSounds.Noise.Bell,(Riding?.30f:.24f)*gain);if(Now(MetroLine.Opens-.05))TrainNoise(TrainSounds.Noise.Open,.62f*gain);if(Now(MetroLine.Opens-.12))TrainNoise(TrainSounds.Noise.ScreenOpen,(Riding?.12f:.50f)*gain);
             if(Now(MetroLine.Shuts-3.4)&&(Riding||Below))Announce(MetroSay.Shuts,call.Station);if(Now(MetroLine.Shuts-1.5))TrainNoise(TrainSounds.Noise.Warns,(Riding?.36f:.28f)*gain);if(Now(MetroLine.Shuts))TrainNoise(TrainSounds.Noise.Shut,.70f*gain);if(Now(MetroLine.Shuts-.85))TrainNoise(TrainSounds.Noise.ScreenShut,(Riding?.12f:.50f)*gain);if(Riding&&Now(MetroLine.Stands+.12))TrainNoise(TrainSounds.Noise.Jolt,.34f*gain);if(Now(MetroLine.Stands-.7))TrainNoise(TrainSounds.Noise.Air,.18f*gain);
-            if(soundMuted||Application.isBatchMode||!running){QuietTrains(false);return;}
             if(trainSynth==null)
             {
                 if(gain<=0)return;var g=new GameObject("Trains");g.transform.SetParent(transform,false);var source=g.AddComponent<AudioSource>();source.playOnAwake=false;source.spatialBlend=0;source.dopplerLevel=0;trainSynth=g.AddComponent<TrainSynthVoice>();source.Play();
@@ -65,10 +65,10 @@ namespace VectorLab.Research
             else{synth.Side=0;synth.Behind=0;}
             float talk=trainTalk!=null&&trainTalk.isPlaying?.72f:1;synth.Loud=gain*.85f*talk;synth.Hall=Riding?0:gain*.8f;
         }
-        private void QuietTrains(bool talk=true){if(trainSynth!=null&&trainSynth.Synth!=null){trainSynth.Synth.Loud=0;trainSynth.Synth.Hall=0;}if(talk){trainWords.Clear();trainShaped=null;if(trainTalk!=null)trainTalk.Stop();}}
+        private void QuietTrains(bool talk=true){if(trainSynth!=null&&trainSynth.Synth!=null){trainSynth.Synth.Loud=0;trainSynth.Synth.Hall=0;}if(trainOnce!=null&&trainOnce.isPlaying)trainOnce.Stop();if(talk){trainWords.Clear();trainShaped=null;if(trainTalk!=null){trainTalk.Stop();trainTalk.volume=0;}}else if(trainTalk!=null)trainTalk.volume=0;}
         private void TrainNoise(TrainSounds.Noise what,float gain)
         {
-            if(soundMuted||Application.isBatchMode)return;if(trainOnce==null){var g=new GameObject("TrainOnce");g.transform.SetParent(transform,false);trainOnce=g.AddComponent<AudioSource>();trainOnce.playOnAwake=false;trainOnce.dopplerLevel=0;PlaceTrainSource(trainOnce,trainAudioAt,Riding);}
+            if(soundMuted||Application.isBatchMode||!running)return;if(trainOnce==null){var g=new GameObject("TrainOnce");g.transform.SetParent(transform,false);trainOnce=g.AddComponent<AudioSource>();trainOnce.playOnAwake=false;trainOnce.dopplerLevel=0;PlaceTrainSource(trainOnce,trainAudioAt,Riding);}
             if(!trainClips.TryGetValue(what,out var clip)||clip==null){var data=TrainSounds.Create(what);clip=AudioClip.Create("Train "+what,data.Length,1,TrainSounds.Rate,false);clip.SetData(data,0);trainClips[what]=clip;}
             trainOnce.PlayOneShot(clip,gain);
         }
@@ -80,6 +80,7 @@ namespace VectorLab.Research
         private AudioSource trainTalk;
         private AudioClip trainWord;
         private readonly List<(string Key,bool Hall)> trainWords=new List<(string,bool)>();
+        private readonly Dictionary<string,float> trainClipLengths=new Dictionary<string,float>(32);
         private System.Threading.Tasks.Task<float[]> trainShaped;
         private string trainSays;
         private int trainRate,trainSpoken;
@@ -90,14 +91,24 @@ namespace VectorLab.Research
             bool hall=what==MetroSay.Comes||what==MetroSay.Shuts&&!Riding;trainWords.Clear();trainShaped=null;if(trainTalk!=null)trainTalk.Stop();if(soundMuted||Application.isBatchMode)return;
             foreach(string tongue in MetroLine.Tongues)
             {
-                string key=MetroLine.Said(what.ToString().ToLowerInvariant(),what==MetroSay.Shuts?0:stop,tongue);var clip=Resources.Load<AudioClip>(MetroLine.Voices+key);if(clip==null)continue;
-                room-=clip.length+TrainVoice.Tail(hall)+MetroLine.Breath;if(room<0)break;trainWords.Add((key,hall));
+                string key=MetroLine.Said(what.ToString().ToLowerInvariant(),what==MetroSay.Shuts?0:stop,tongue);
+                if(!trainClipLengths.TryGetValue(key,out float len))
+                {
+                    var clip=Resources.Load<AudioClip>(MetroLine.Voices+key);
+                    len=clip!=null?clip.length:-1f;
+                    if(clip!=null)Resources.UnloadAsset(clip);
+                    trainClipLengths[key]=len;
+                }
+                if(len<0)continue;
+                room-=len+TrainVoice.Tail(hall)+MetroLine.Breath;if(room<0)break;trainWords.Add((key,hall));
             }
         }
         // One language after the other. The recordings are made to sound like loudspeakers beside the game, which must not wait for it.
         private void WorkAnnouncer()
         {
-            if(Application.isBatchMode)return;float now=Time.unscaledTime;if(trainTalk!=null)trainTalk.volume=soundMuted||!running?0:Riding?.62f:.52f;
+            if(Application.isBatchMode)return;
+            if(soundMuted||!running){if(trainTalk!=null)trainTalk.volume=0;return;}
+            float now=Time.unscaledTime;if(trainTalk!=null)trainTalk.volume=Riding?.62f:.52f;
             if(trainShaped!=null)
             {
                 if(!trainShaped.IsCompleted)return;var made=trainShaped;trainShaped=null;if(made.IsFaulted){Debug.LogWarning("VECTOR LAB TRAIN VOICE | "+made.Exception?.GetBaseException().Message);return;}var data=made.Result;
@@ -109,11 +120,11 @@ namespace VectorLab.Research
             // The melody before a train is heard out first.
             if(trainWords.Count==0||now<trainBreath||trainWords[0].Hall&&now<trainMelody)return;
             var (key,hall)=trainWords[0];trainWords.RemoveAt(0);var clip=Resources.Load<AudioClip>(MetroLine.Voices+key);if(clip==null)return;
-            var said=new float[clip.samples*clip.channels];if(!clip.GetData(said,0)){Debug.LogWarning("VECTOR LAB TRAIN VOICE | cannot read "+key);return;}
+            var said=new float[clip.samples*clip.channels];if(!clip.GetData(said,0)){Debug.LogWarning("VECTOR LAB TRAIN VOICE | cannot read "+key);Resources.UnloadAsset(clip);return;}
             if(clip.channels>1){var mono=new float[clip.samples];for(int i=0;i<mono.Length;i++)mono[i]=said[i*clip.channels];said=mono;}
             int rate=trainRate=clip.frequency;trainSays=key;Resources.UnloadAsset(clip);trainShaped=System.Threading.Tasks.Task.Run(()=>TrainVoice.Shape(said,rate,hall));
         }
-        private void ReleaseTrainSounds(){trainWords.Clear();trainShaped=null;if(trainWord!=null)Destroy(trainWord);trainWord=null;foreach(var c in trainClips.Values)if(c!=null)Destroy(c);trainClips.Clear();}
+        private void ReleaseTrainSounds(){trainWords.Clear();trainShaped=null;if(trainTalk!=null){Destroy(trainTalk.gameObject);trainTalk=null;}if(trainWord!=null)Destroy(trainWord);trainWord=null;if(trainOnce!=null){Destroy(trainOnce.gameObject);trainOnce=null;}if(trainSynth!=null){Destroy(trainSynth.gameObject);trainSynth=null;}foreach(var c in trainClips.Values)if(c!=null)Destroy(c);trainClips.Clear();trainClipLengths.Clear();}
     }
 }
 #endif

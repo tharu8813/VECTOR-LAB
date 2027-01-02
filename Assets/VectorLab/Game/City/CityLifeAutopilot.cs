@@ -44,7 +44,7 @@ namespace VectorLab.Research
             if(beside&&(Player.Speed>2||reverseSpeed>.5))return Refuses(PilotWord.Fast);if(reverseSpeed>.5)return Refuses(PilotWord.Fast);if(beside&&best.Length-at<18)return Refuses(PilotWord.NoRoad);
             if(beside&&(away=PullsOut(best,at,off,out to))==null)return Refuses(PilotWord.NoRoom);
             Player.Limits=limits??VehicleLimits.Plain;Player.External=false;Player.Bodied=true;Player.Bound=true;Player.Lane=best.Id;Player.LaneDistance=at;Player.LaneOffset=off;Player.Claim=Player.NextConnector=Player.WaitFor=-1;Player.StoppedTime=0;Player.GrantUntil=-1;Player.Indicator=0;Player.Aside=false;Player.Backs=false;
-            Player.Driver=new TrafficDriver(World,Player,new DriverPersonality{SpeedFactor=1,TimeGap=1.5,StandstillGap=2.4,Acceleration=1.7,Braking=2,LateralAcceleration=1.7,Reaction=.2,Politeness=.35,CrossingMargin=2.4},seed){Drawn=false,Alert=true,Pace=pilotPace};
+            Player.Driver=new TrafficDriver(World,Player,new DriverPersonality{SpeedFactor=1,TimeGap=1.5,StandstillGap=2.4,Acceleration=2.1,Braking=2.2,LateralAcceleration=2.1,Reaction=.2,Politeness=.35,CrossingMargin=2.4},seed){Drawn=false,Alert=true,Pace=pilotPace};
             pilotCar.Body=Player;pilotCar.Rank=-1;PilotGoal=null;pilotLane=-1;pilotNear=false;pilotRest=0;pilotBefore=Player.Speed;pilotFeet.Begin(Player.Speed);PilotOn=true;PilotSays=beside?PilotWord.Joins:PilotWord.Drives;Ahead();Player.Driver.Plan(true);
             if(beside)
             {
@@ -132,7 +132,7 @@ namespace VectorLab.Research
                 foreach(int c in sl.Successors)
                 {
                     var t=lanes[c].Turn;
-                    if(side>0&&t==TurnKind.Left||side<0&&t==TurnKind.Right){chosenExit=lanes[c].Successors[0];break;}
+                    if((side>0&&t==TurnKind.Left||side<0&&t==TurnKind.Right)&&lanes[c].Successors.Count>0){chosenExit=lanes[c].Successors[0];break;}
                 }
                 if(chosenExit>=0)break;
                 scan=side>0?sl.Left:sl.Right;
@@ -144,7 +144,7 @@ namespace VectorLab.Research
                 for(int step=0;step<6&&scan>=0;step++)
                 {
                     var sl=lanes[scan];
-                    foreach(int c in sl.Successors)if(lanes[c].Turn==TurnKind.UTurn){chosenExit=lanes[c].Successors[0];break;}
+                    foreach(int c in sl.Successors)if(lanes[c].Turn==TurnKind.UTurn&&lanes[c].Successors.Count>0){chosenExit=lanes[c].Successors[0];break;}
                     if(chosenExit>=0)break;
                     scan=sl.Left;
                 }

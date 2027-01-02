@@ -23,7 +23,7 @@ namespace VectorLab
                 for(int k=0;k<n;k++)
                 {
                     var p=life.People[k];if(p.Doing==CityLife.Doing.Aboard){still[k]=0;continue;}double step=(p.Position-was[k]).Length/CityLife.Dt;if(p.Within)now++;
-                    if(step>9&&act[k]!=CityLife.Act.Away&&p.Boarding<0&&step*CityLife.Dt<1e3){if(jumps++<4)where+=F($" {k} {act[k]}>{p.Act} {step*CityLife.Dt:F1} m at {p.Position.X:F0}/{p.Position.Z:F0}");}
+                    if(step>9&&act[k]!=CityLife.Act.Away&&p.Boarding<0&&step*CityLife.Dt<1e3){if(jumps++<4){string goal=p.Path.Count>0?F($"{p.Path[0].P.X:F1}/{p.Path[0].P.Z:F1}"):"none";where+=F($" {k} {act[k]}>{p.Act} {p.Doing} {p.Aim} {step*CityLife.Dt:F1} m from {was[k].X:F1}/{was[k].Z:F1} to {p.Position.X:F1}/{p.Position.Z:F1} (before {p.Before.X:F1}/{p.Before.Z:F1}), v {p.Velocity.Length:F1}, hub {p.HubId}, path {p.Path.Count} goal {goal}, block {p.Block}/{p.Corner} curb {SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _):F1}");}}
                     if(p.Act==CityLife.Act.None&&step<.02&&p.Doing==CityLife.Doing.Walk&&p.Friend==null){still[k]+=CityLife.Dt;if(still[k]>longest){longest=still[k];stuck=F($"{k} at {p.Position.X:F1}/{p.Position.Z:F1} within {p.Within} aim {p.Aim}");}}else still[k]=0;
                     if(i%40!=0)continue;loads.Add(p.Load);if(p.Bike!=null&&p.Bike.On&&step>3)wheels++;if(p.Runner&&step>2.2)runs++;if(p.Act==CityLife.Act.Table&&p.Seat>=1)seats++;if(p.Load==CityLife.Load.Cup)cups++;if(life.Tipsy(p))tipsy++;if(p.Depth<-1)deep++;fastest=Math.Max(fastest,step);
                     if(p.Within&&p.Act==CityLife.Act.None&&p.Depth==0){inside++;if(life.InWall(p))walls++;}

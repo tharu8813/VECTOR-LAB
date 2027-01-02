@@ -93,7 +93,7 @@ namespace VectorLab.Research
         private bool DrawCircuitMap(float h)
         {
             if(!CircuitActive)return false;const float x=28;float y=h-28-MapTall;if(circuitMap==null)circuitMap=PaintCircuit();
-            GUI.DrawTexture(Scaled(x,y,MapWide,MapTall),circuitMap,ScaleMode.StretchToFill,true,0,Color.white,0,12*menuScale);UiOutline(x,y,MapWide,MapTall,MapRim,12,1.5f);
+            GUI.DrawTexture(Scaled(x,y,MapWide,MapTall),circuitMap,ScaleMode.StretchToFill,true,0,new Color(1,1,1,uiAlpha),0,12*menuScale);UiOutline(x,y,MapWide,MapTall,MapRim,12,1.5f);
             var me=DrawnPlace;float u=x+MapWide*.5f+((float)me.X-circuitMiddle.x)*CircuitMetre,v=y+MapTall*.5f-((float)me.Z-circuitMiddle.y)*CircuitMetre;
             u=Mathf.Clamp(u,x+7,x+MapWide-7);v=Mathf.Clamp(v,y+7,y+MapTall-7);UiBox(u-6,v-6,12,12,new Color(.03f,.04f,.05f,.9f),6);UiBox(u-4.5f,v-4.5f,9,9,UiMark,4.5f);return true;
         }

@@ -11,13 +11,15 @@ namespace VectorLab.Research
         private const double Cell=40;
         private readonly CityLife life;
         private readonly Dictionary<long,List<int>> cells=new Dictionary<long,List<int>>();
-        private readonly TrafficSpatialHash cars=new TrafficSpatialHash(12);
+        private readonly TrafficSpatialHash cars;
         private readonly List<int> near=new List<int>();
         public long Looks{get;private set;}
         private static int Index(double v)=>(int)Math.Floor(v/Cell);
         private static long Key(int x,int z)=>((long)x<<32)|(uint)z;
-        public CitySight(CityLife life)
+        public CitySight(CityLife life):this(life,new TrafficSpatialHash(12)){}
+        internal CitySight(CityLife life,TrafficSpatialHash positions)
         {
+            cars=positions;
             this.life=life;var all=SpatialCityScenery.Buildings;
             for(int i=0;i<all.Count;i++)
             {

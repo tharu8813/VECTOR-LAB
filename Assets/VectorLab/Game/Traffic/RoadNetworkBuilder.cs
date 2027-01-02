@@ -61,7 +61,7 @@ namespace VectorLab.Game.Traffic
                         if(kind==TurnKind.Straight){straight=true;straightLanes=to.Length;}if(kind==TurnKind.Left){left=true;leftLanes=to.Length;}right|=kind==TurnKind.Right;
                     }
                     // Many lanes that end at another road part to both sides.
-                    int parts=!straight&&incoming.Length>=DividedLanes?Math.Max(1,Math.Min(leftLanes,incoming.Length-incoming.Length/3)):0;
+                    int parts=!divided&&!straight&&incoming.Length>=DividedLanes?Math.Max(1,Math.Min(leftLanes,incoming.Length-incoming.Length/3)):0;
                     // The inner lane is for left turns alone where these have their own green.
                     int first=greens[n].Left>0&&left&&straight&&incoming.Length>=DividedLanes?1:0;
                     // On wide signalized boulevards (>= 4 lanes each way), the outermost lane is right-turn-only when straight and right both exist.
@@ -73,7 +73,7 @@ namespace VectorLab.Game.Traffic
                         TurnKind turn=TurnOf(incoming[0],outgoing[0]);
                         if(divided&&turn!=TurnKind.Right&&(turn==TurnKind.Left||entry.LanesEachWay<DividedLanes))continue;
                         // A bend without a junction keeps every lane.
-                        bool all=turn==TurnKind.Straight||exits==1;
+                        bool all=turn==TurnKind.Straight||exits==1||divided&&!straight;
                         if(parts>0&&!all)
                         {
                             int lanes=turn==TurnKind.Left?parts:incoming.Length-parts;

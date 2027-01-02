@@ -24,10 +24,16 @@ namespace VectorLab.Research
                 var v=new List<Vector3>();var n=new List<Vector3>();var lists=new List<int[]>();var looks=new List<Material>();
                 foreach(var f in lids.Fittings)
                 {
-                    if(f.Under!=i)continue;int first=v.Count;v.AddRange(f.Shape.Vertices);n.AddRange(f.Shape.Normals);lists.Add(Array.ConvertAll(f.Shape.High,k=>k+first));
+                    if(f.Under!=i)continue;
+                    // An incomplete fitting must not invalidate the bounds of the entire assembly.
+                    bool valid=true;
+                    foreach(var vertex in f.Shape.Vertices)
+                        if(!float.IsFinite(vertex.sqrMagnitude)){valid=false;break;}
+                    if(!valid)continue;
+                    int first=v.Count;v.AddRange(f.Shape.Vertices);n.AddRange(f.Shape.Normals);lists.Add(Array.ConvertAll(f.Shape.High,k=>k+first));
                     if(!underLooks.TryGetValue(f.Name,out var m))underLooks.Add(f.Name,m=Make("Under the lid: "+f.Name,new Color(f.Colour.x,f.Colour.y,f.Colour.z),f.Metal,f.Smooth));looks.Add(m);
                 }
-                var mesh=new Mesh{name="Under a lid",indexFormat=IndexFormat.UInt32};mesh.SetVertices(v);mesh.SetNormals(n);mesh.subMeshCount=lists.Count;for(int k=0;k<lists.Count;k++)mesh.SetTriangles(lists[k],k,false);mesh.RecalculateBounds();meshes.Add(mesh);kept.Under[i]=mesh;kept.UnderLooks[i]=looks.ToArray();
+                var mesh=new Mesh{name="Under a lid",indexFormat=IndexFormat.UInt32};if(v.Count>0){mesh.SetVertices(v);mesh.SetNormals(n);}mesh.subMeshCount=lists.Count;for(int k=0;k<lists.Count;k++)mesh.SetTriangles(lists[k],k,false);if(v.Count>0)mesh.RecalculateBounds();meshes.Add(mesh);kept.Under[i]=mesh;kept.UnderLooks[i]=looks.ToArray();
             }
         }
         // With the body in its parts both lids are drawn by themselves, open or not.

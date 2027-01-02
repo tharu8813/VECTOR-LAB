@@ -67,9 +67,16 @@ namespace VectorLab.Research
             return (count,plane,a0,(a1-a0)/count);
         }
         // How much of a stretch of a front has another house right before it.
-        private static float Hidden(Building h,int side,float from,float to)
+        private static float Hidden(Building h,int side,float from,float to,Dictionary<(int,int),List<Building>> grid=null)
         {
             const float gap=1.7f;float x0=side==0?h.X0-gap:side==1?h.X1:from,x1=side==0?h.X0:side==1?h.X1+gap:to,z0=side==2?h.Z0-gap:side==3?h.Z1:from,z1=side==2?h.Z0:side==3?h.Z1+gap:to,most=0;
+            if(grid!=null)
+            {
+                const float cell=64;int cx0=(int)Math.Floor(x0/cell),cx1=(int)Math.Floor(x1/cell),cz0=(int)Math.Floor(z0/cell),cz1=(int)Math.Floor(z1/cell);
+                for(int cx=cx0;cx<=cx1;cx++)for(int cz=cz0;cz<=cz1;cz++)if(grid.TryGetValue((cx,cz),out var list))foreach(var o in list)
+                    if(o!=h&&o.Solid&&o.From==0&&o.X1>x0+.02f&&o.X0<x1-.02f&&o.Z1>z0+.02f&&o.Z0<z1-.02f)most=Math.Max(most,side<2?Math.Min(o.Z1,to)-Math.Max(o.Z0,from):Math.Min(o.X1,to)-Math.Max(o.X0,from));
+                return most;
+            }
             foreach(var o in houses)if(o!=h&&o.Solid&&o.From==0&&o.X1>x0+.02f&&o.X0<x1-.02f&&o.Z1>z0+.02f&&o.Z0<z1-.02f)most=Math.Max(most,side<2?Math.Min(o.Z1,to)-Math.Max(o.Z0,from):Math.Min(o.X1,to)-Math.Max(o.X0,from));return most;
         }
         // No shops towards a wall: such a front stays plain.
@@ -81,7 +88,13 @@ namespace VectorLab.Research
                 const float gap=1.7f;float at=side==0?h.X0:side==1?h.X1:side==2?h.Z0:h.Z1,most=0;foreach(var c in grounds)
                 {float near=side==0?at-c.X1:side==1?c.X0-at:side==2?at-c.Z1:c.Z0-at;if(near>-.1f&&near<gap)most=Math.Max(most,Math.Min(b,side<2?c.Z1:c.X1)-Math.Max(a,side<2?c.Z0:c.X0));}return most;
             }
-            foreach(var h in houses)for(int side=0;side<4;side++){if((h.Shops>>side&1)==0)continue;float a=side<2?h.Z0:h.X0,b=side<2?h.Z1:h.X1;if(Math.Max(Hidden(h,side,a,b),Walled(h,side,a,b))>(b-a)*.5f)h.Shops&=~(1<<side);}
+            const float cell=64;var grid=new Dictionary<(int,int),List<Building>>();
+            foreach(var o in houses)if(o.Solid&&o.From==0)
+            {
+                int cx0=(int)Math.Floor(o.X0/cell),cx1=(int)Math.Floor(o.X1/cell),cz0=(int)Math.Floor(o.Z0/cell),cz1=(int)Math.Floor(o.Z1/cell);
+                for(int cx=cx0;cx<=cx1;cx++)for(int cz=cz0;cz<=cz1;cz++){if(!grid.TryGetValue((cx,cz),out var list))grid.Add((cx,cz),list=new List<Building>());list.Add(o);}
+            }
+            foreach(var h in houses)for(int side=0;side<4;side++){if((h.Shops>>side&1)==0)continue;float a=side<2?h.Z0:h.X0,b=side<2?h.Z1:h.X1;if(Math.Max(Hidden(h,side,a,b,grid),Walled(h,side,a,b))>(b-a)*.5f)h.Shops&=~(1<<side);}
         }
         private static Vector3 On(int side,float plane,float along,float out_,float y){float p=plane+(side%2==0?-out_:out_);return side<2?new Vector3(p,y,along):new Vector3(along,y,p);}
         // Drinks for a coin, against the pier between two shops whose doors are elsewhere. After everything else, so that numbers of solids stay.

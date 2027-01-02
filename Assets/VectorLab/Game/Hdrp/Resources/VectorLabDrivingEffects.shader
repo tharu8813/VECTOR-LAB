@@ -52,7 +52,7 @@ Shader "Hidden/VectorLab/DrivingEffects"
         {
             // The box wraps around the camera, so drops leaving on one side come in on the other.
             float3 q=(frac(i.position+_RainOffset.xyz)-.5)*_RainBox.xyz;float away=length(q);
-            float3 way=_RainStreak.xyz,side=normalize(cross(way,q+float3(1e-4,0,0)));
+            float3 way=_RainStreak.xyz,side=SafeNormalize(cross(way,q+float3(1e-4,0,0)));
             float thin=.0011,wide=max(thin,away*.0007);
             o.color.a*=.62*saturate((away-max(.7,_RainNear))*(_RainNear>1?4:.8))*saturate((_RainBox.x*.5-away)*.4)*lerp(1,thin/wide,.55);
             bool dry=UnderRoof(GetAbsolutePositionWS(q));
@@ -74,9 +74,9 @@ Shader "Hidden/VectorLab/DrivingEffects"
             if(turn>-1.5&&turn<-.5)
             {
                 // A spark is a streak along its way, at least a pixel wide.
-                float3 way=i.extra,side=normalize(cross(way+float3(0,1e-4,0),p));
+                float3 way=i.extra,side=SafeNormalize(cross(way+float3(0,1e-4,0),p));
                 size=max(size,length(p)*.0011);
-                p+=side*corner.x*size+way*(corner.y*.5)+normalize(way+float3(0,1e-4,0))*corner.y*size;
+                p+=side*corner.x*size+way*(corner.y*.5)+SafeNormalize(way+float3(0,1e-4,0))*corner.y*size;
             }
             else
             {
@@ -94,12 +94,13 @@ Shader "Hidden/VectorLab/DrivingEffects"
         else
         {
             int at=(int)(i.extra.x+.5)*4;
-            float4 a=_Corners[at];float3 b=_Corners[at+1].xyz,c=_Corners[at+2].xyz,d=_Corners[at+3].xyz;
-            float3 along=normalize(b-a.xyz+c-d+1e-5),across=normalize(d-a.xyz+c-b+1e-5);
+            float4 a=_Corners[at];
+            if(a.w==0){o.position=float4(2,2,2,1);return o;}
+            float3 b=_Corners[at+1].xyz,c=_Corners[at+2].xyz,d=_Corners[at+3].xyz;
+            float3 along=SafeNormalize(b-a.xyz+c-d+1e-5),across=SafeNormalize(d-a.xyz+c-b+1e-5);
             float3 m=lerp(lerp(a.xyz,b,i.data.x),lerp(d,c,i.data.x),i.data.y)+along*i.data.z+across*i.data.w;
-            m+=normalize(cross(along,across))*a.w*i.extra.y;
+            m+=SafeNormalize(cross(along,across))*a.w*i.extra.y;
             o.position=TransformWorldToHClip(TransformObjectToWorld(m));
-            if(a.w==0)o.position=float4(2,2,2,1);
         }
         return o;
     }

@@ -16,6 +16,7 @@ namespace VectorLab.Research
         private readonly FuelVisit fuelVisit=new FuelVisit();
         private bool fuelToldLow,fuelToldEmpty,fuelTrigger;
         private int fuelPump=-1,fuelHosePump;
+        private float fuelHoseSide;
         private bool fuelAtFlap;
         // The flap in the left rear wing, in the frame of the car as it was made.
         private Vector3 flapPlace;
@@ -47,11 +48,20 @@ namespace VectorLab.Research
             if(fuelVisit.Nozzle==FuelVisit.Place.Car)
             {
                 var at=FlapNow(out _);if(!fuelHoldsCar){fuelHoldsCar=true;snatchFrom=at;}
-                if((at-snatchFrom).magnitude>.6f){fuelVisit.Snatch();FootNoise(FootSound.Kind.Fall,.6f);Toast(UiIcon.Warning,PlayerText("FuelSnatched"));}
+                if((at-snatchFrom).magnitude>.6f)
+                {
+                    bool wasPaid=fuelVisit.Paid;
+                    fuelVisit.Snatch();FootNoise(FootSound.Kind.Fall,.6f);Toast(UiIcon.Warning,PlayerText("FuelSnatched"));
+                    if(!wasPaid&&fuelVisit.LastWon>0)
+                    {
+                        int due=Math.Min(wallet.Account,fuelVisit.LastWon);
+                        if(due>0){phonePaidAt=Say("주유소","Fuel station");wallet.Pay(due);spent+=due;SaveCareer();FootNoise(FootSound.Kind.Paid,.28f);}
+                    }
+                }
             }
             else fuelHoldsCar=false;
         }
-        private void ResetFuel(){fuel.Set(FuelTank.Start);fuelVisit.Reset();flapOpen=fuelStand=fuelIn=fuelWaits=fuelFlapHand=fuelLean=fuelSettle=0;fuelRests=fuelPosed=false;fuelToldLow=fuelToldEmpty=fuelTrigger=false;fuelReceipt=-99;}
+        private void ResetFuel(){fuel.Set(FuelTank.Start);fuelVisit.Reset();flapOpen=fuelStand=fuelIn=fuelWaits=fuelFlapHand=fuelLean=fuelSettle=0;fuelRests=fuelPosed=false;fuelToldLow=fuelToldEmpty=fuelTrigger=false;fuelReceipt=-99;fuelHoseSide=0;}
         private GameObject fuelGap,fuelLining;
         // Pieces that lie on the bodywork, by the triangle under each of their corners: they bend with it.
         private readonly List<(Mesh Mesh,(int A,int B,int C,float J,float K)[] On,float Above,float Along)> flapSkins=new List<(Mesh,(int,int,int,float,float)[],float,float)>();
@@ -162,6 +172,14 @@ namespace VectorLab.Research
             fuelTrigger=fuelVisit.Nozzle==FuelVisit.Place.Car&&(Input.GetKey(KeyCode.Space)||Input.GetMouseButton(0)||gamepadEnabled&&gamepadArmed&&padThrottle>.4f)||fuelScript;
             if(fuelTrigger){if(!fuelPosed&&fuelStand<=0&&fuelAtFlap)fuelStand=3;fuelTrigger=fuelRests&&fuelPosed&&footView!=null&&footView.GripMiss<.08f;}
             if(!pressed)return false;
+            var next=fuelVisit.Next(fuelPump,fuelAtFlap,controls.EngineOn);
+            if(next==FuelVisit.Act.Confirm&&wallet.Account<FuelVisit.Price)
+            {
+                fuelVisit.Cancel();
+                FootNoise(FootSound.Kind.Click,.2f);
+                Toast(UiIcon.Warning,Say("잔액이 부족합니다","Not enough money"));
+                return true;
+            }
             var act=fuelVisit.Do(fuelPump,fuelAtFlap,controls.EngineOn);
             switch(act)
             {
@@ -170,7 +188,23 @@ namespace VectorLab.Research
                     return false;
                 case FuelVisit.Act.EngineOff:Toast(UiIcon.Ignition,PlayerText("FuelEngineOff"));break;
                 case FuelVisit.Act.Confirm:FootNoise(FootSound.Kind.Click,.4f);Toast(UiIcon.Fuel,PlayerText("FuelApproved"));break;
-                case FuelVisit.Act.HangUp:FootNoise(FootSound.Kind.Click,.6f);if(!fuelVisit.Paid)fuelReceipt=Time.unscaledTime;break;
+                case FuelVisit.Act.Take:
+                    {
+                        var takePump=SpatialCityStation.Pumps[fuelVisit.Pump];
+                        fuelHoseSide=foot.Position.X<takePump.x?-1f:1f;
+                        FootNoise(FootSound.Kind.Click,.5f);
+                    }
+                    break;
+                case FuelVisit.Act.HangUp:
+                    fuelHoseSide=0;
+                    FootNoise(FootSound.Kind.Click,.6f);
+                    if(!fuelVisit.Paid)
+                    {
+                        fuelReceipt=Time.unscaledTime;
+                        int due=Math.Min(wallet.Account,fuelVisit.LastWon);
+                        if(due>0){phonePaidAt=Say("주유소","Fuel station");wallet.Pay(due);spent+=due;SaveCareer();FootNoise(FootSound.Kind.Paid,.28f);Toast(UiIcon.Fuel,Say("주유 결제 · ","Fuel paid · ")+Won(due));}
+                    }
+                    break;
                 case FuelVisit.Act.OpenFlap:case FuelVisit.Act.ShutFlap:case FuelVisit.Act.Insert:case FuelVisit.Act.Remove:fuelStand=3.5f;fuelWaits=0;if(act!=FuelVisit.Act.Insert)FootNoise(FootSound.Kind.Click,.4f);break;
                 default:FootNoise(FootSound.Kind.Click,act==FuelVisit.Act.Pay?.2f:.5f);break;
             }
@@ -315,8 +349,10 @@ namespace VectorLab.Research
             }
             else if(fuelSettle>0){fuelSettle=Mathf.Max(0,fuelSettle-dt*7);p.At=Vector3.Lerp(p.At,fuelLast.At,fuelSettle);p.Forward=Vector3.Slerp(p.Forward,fuelLast.Forward,fuelSettle);p.Up=Vector3.Slerp(p.Up,fuelLast.Up,fuelSettle);}
             if(!fuelRests)fuelLast=p;fuelNozzle.transform.localPosition=p.At;fuelNozzle.transform.localRotation=Quaternion.LookRotation(p.Forward,p.Up);
-            // From the top of the pump on the side of the nozzle, hanging through.
-            var pump=SpatialCityStation.Pumps[fuelVisit.Pump];float side=Math.Sign(p.At.x-pump.x);if(side==0)side=1;cityView?.TakeNozzle(fuelVisit.Pump,side>0);
+            // From the top of the pump on the side the nozzle was taken from, hanging through.
+            var pump=SpatialCityStation.Pumps[fuelVisit.Pump];
+            if(fuelHoseSide==0){fuelHoseSide=Math.Sign(p.At.x-pump.x);if(fuelHoseSide==0)fuelHoseSide=1;}
+            float side=fuelHoseSide;cityView?.TakeNozzle(fuelVisit.Pump,side>0);
             var top=new Vector3(pump.x+side*.08f,(float)SpatialCity.CurbHeight+SpatialCityStation.Island+1.92f,pump.z+.565f);var tail=p.Point(new Vector3(0,0,-.36f));var aside=Vector3.Cross(Vector3.up,new Vector3(p.Forward.x,0,p.Forward.z)).normalized;var back=tail+aside*.15f+Vector3.down*.30f-p.Forward*.06f;var me=OnFoot&&foot!=null?new Vector2((float)foot.Position.X,(float)foot.Position.Z):new Vector2(1e6f,0);
             float gap=(back-top).magnitude,slack=Mathf.Sqrt(Mathf.Max(0,(HoseLength+1)*(HoseLength+1)-gap*gap))*.42f;
             for(int i=0;i<hosePoints.Length;i++)
@@ -367,7 +403,11 @@ namespace VectorLab.Research
                 if(on<=0)return;var g=new GameObject("FuelPump");g.transform.SetParent(transform,false);fuelVoice=g.AddComponent<AudioSource>();fuelVoice.playOnAwake=false;fuelVoice.loop=true;fuelVoice.spatialBlend=.88f;fuelVoice.dopplerLevel=0;fuelVoice.minDistance=1.5f;fuelVoice.maxDistance=18f;fuelVoice.rolloffMode=AudioRolloffMode.Logarithmic;
                 var data=FootSound.Pump();fuelVoice.clip=AudioClip.Create("Pump",data.Length,1,FootSound.Rate,false);fuelVoice.clip.SetData(data,0);
             }
-            if(fuelVoice!=null&&fuelRoot!=null)fuelVoice.transform.position=fuelRoot.transform.position+Vector3.up*1.1f;
+            if(fuelVoice!=null)
+            {
+                if(fuelNozzle!=null&&fuelNozzle.activeInHierarchy)fuelVoice.transform.position=fuelNozzle.transform.position;
+                else if(fuelRoot!=null&&fuelVisit.Pump>=0&&fuelVisit.Pump<SpatialCityStation.Pumps.Length)fuelVoice.transform.position=fuelRoot.transform.TransformPoint(SpatialCityStation.Pumps[fuelVisit.Pump]+Vector3.up*1.1f);
+            }
             fuelVoice.volume=soundMuted||!running?0:.34f*fuelShown;if(fuelShown>0&&!fuelVoice.isPlaying)fuelVoice.Play();else if(fuelShown<=0&&fuelVoice.isPlaying)fuelVoice.Stop();
         }
         private void ReleaseFuel()
@@ -378,14 +418,14 @@ namespace VectorLab.Research
 
         // ---- The display ----
 
-        private static string Won(int won)=>won.ToString("#,0",CultureInfo.InvariantCulture)+" 원";
+        private string Won(int won)=>won.ToString("#,0",CultureInfo.InvariantCulture)+(PlayerKorean?" 원":" KRW");
         private string FuelKeyName=>menuPadUsed?MenuText.PadButton(gameSettings.PadButton(PadAction.Foot),PlayerKorean):MenuText.KeyLabel(gameSettings.Key(DriveKey.Foot),PlayerKorean);
         // True when it took the place of the prompt for the door.
         private bool DrawFuelStation(float w,float h)
         {
             bool receipt=Time.unscaledTime-fuelReceipt<7;
             if(receipt&&!fuelVisit.Busy&&!fuelVisit.Choosing)Meter(w-300,h*.5f-90,PlayerText("FuelReceipt"),fuelVisit.LastWon,fuelVisit.LastLitres);
-            if(fuelVisit.Busy)Meter(w-300,h*.5f-90,PlayerText("FuelPump")+" "+(fuelVisit.Pump+1),fuelVisit.Won,fuelVisit.Litres);
+            if(fuelVisit.Busy)Meter(w-300,h*.5f-90,PlayerText("FuelPump")+" "+(fuelVisit.Pump%SpatialCityStation.Each+1),fuelVisit.Won,fuelVisit.Litres);
             if(boardWay!=0||foot.State!=FootPlayer.Doing.Upright)return false;
             if(fuelVisit.Choosing)
             {
@@ -399,9 +439,9 @@ namespace VectorLab.Research
                 UiKey(kx,y+108,FuelKeyName,PlayerText("FuelPay"));return true;
             }
             var act=fuelVisit.Next(fuelPump,fuelAtFlap,controls.EngineOn);if(act==FuelVisit.Act.None)return false;
-            string text=PlayerText("Fuel."+act);float cap=Mathf.Max(26,menuKey.CalcSize(new GUIContent(FuelKeyName)).x/menuScale+14),wide=cap+menuLabel.CalcSize(new GUIContent(text)).x/menuScale*.86f+40;
-            bool pour=fuelVisit.Nozzle==FuelVisit.Place.Car&&!fuelVisit.Stopped;string hold=PlayerText("FuelHold"),key=menuPadUsed?MenuText.PadAxis(GameSettings.AxisOf(padProfile,1),PlayerKorean):PlayerText("Space");
-            float more=pour?Mathf.Max(26,menuKey.CalcSize(new GUIContent(key)).x/menuScale+14)+menuLabel.CalcSize(new GUIContent(hold)).x/menuScale*.86f+36:0,left=w*.5f-(wide+more)*.5f;
+            string text=PlayerText("Fuel."+act);float cap=Mathf.Max(26,UiCalcWidth(menuKey,FuelKeyName)/menuScale+14),wide=cap+UiCalcWidth(menuLabel,text)/menuScale*.86f+40;
+            bool pour=fuelVisit.Nozzle==FuelVisit.Place.Car&&!fuelVisit.Stopped;string hold=PlayerText("FuelHold"),key=menuPadUsed?MenuText.PadAxis(GameSettings.AxisOf(padProfile,1),PlayerKorean):MenuText.KeyLabel("Space",PlayerKorean);
+            float more=pour?Mathf.Max(26,UiCalcWidth(menuKey,key)/menuScale+14)+UiCalcWidth(menuLabel,hold)/menuScale*.86f+36:0,left=w*.5f-(wide+more)*.5f;
             UiBox(left,h-96,wide+more,40,UiPanel,10);float at=left+14;if(pour)at=UiKey(at,h-88,key,hold);UiKey(at,h-88,FuelKeyName,text);return true;
         }
         // The figures of the pump.
@@ -425,7 +465,7 @@ namespace VectorLab.Research
             float away=new Vector2(at.x-c.x,at.z-c.z).magnitude;if(away<22)return;
             var p=drivingCamera.WorldToScreenPoint(transform.TransformPoint(at));float x=p.x/menuScale,y=h-p.y/menuScale;if(p.z<0){x=w-x;y=90;if(Mathf.Abs(x-w*.5f)<w*.42f)x=x<w*.5f?0:w;}
             x=Mathf.Clamp(x,64,w-64);y=Mathf.Clamp(y,70,h-240);string text=gameSettings.Mph?Mathf.RoundToInt(away*1.0936f)+" yd":Mathf.RoundToInt(away)+" m";
-            float wide=menuLabel.CalcSize(new GUIContent(text)).x/menuScale+42;UiBox(x-wide*.5f,y-14,wide,28,UiPanel,14);UiPicture(UiIcon.Fuel,x-wide*.5f+9,y-8,16,UiCaution);UiLabel(Scaled(x-wide*.5f+30,y-14,wide-34,27),text,menuLabel,UiText);
+            float wide=UiCalcWidth(menuLabel,text)/menuScale+42;UiBox(x-wide*.5f,y-14,wide,28,UiPanel,14);UiPicture(UiIcon.Fuel,x-wide*.5f+9,y-8,16,UiCaution);UiLabel(Scaled(x-wide*.5f+30,y-14,wide-34,27),text,menuLabel,UiText);
         }
     }
 }

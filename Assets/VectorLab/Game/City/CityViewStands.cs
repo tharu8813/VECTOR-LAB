@@ -30,11 +30,12 @@ namespace VectorLab.Research
                 at+=right*step;
             }
         }
-        private void StageTaxiStands()
+        private IEnumerator<float> StageTaxiStandsStaged(bool staged,System.Diagnostics.Stopwatch swSlice)
         {
-            if(TaxiStands.All.Length==0)return;var steel=Make("Taxi stand steel",new Color(.24f,.26f,.29f),.75f,.55f);var yellow=Make("Taxi stand yellow",new Color(.95f,.70f,.05f),0,.45f);var ink=Make("Taxi stand letters",new Color(.05f,.05f,.06f),0,.3f);var wood=Make("Taxi stand bench",new Color(.42f,.27f,.15f),0,.35f);var pane=clearGlass??glass;var lamp=Lit("Taxi stand lamp",new Color(1.3f,1.2f,.95f));
-            foreach(var s in TaxiStands.All)
+            if(TaxiStands.All.Length==0)yield break;var steel=Make("Taxi stand steel",new Color(.24f,.26f,.29f),.75f,.55f);var yellow=Make("Taxi stand yellow",new Color(.95f,.70f,.05f),0,.45f);var ink=Make("Taxi stand letters",new Color(.05f,.05f,.06f),0,.3f);var wood=Make("Taxi stand bench",new Color(.42f,.27f,.15f),0,.35f);var pane=clearGlass??glass;var lamp=Lit("Taxi stand lamp",new Color(1.3f,1.2f,.95f));
+            for(int si=0;si<TaxiStands.All.Length;si++)
             {
+                var s=TaxiStands.All[si];
                 var metal_=new MapBuilder();var plate=new MapBuilder();var letters=new MapBuilder();var bench=new MapBuilder();var panes=new MapBuilder();var light=new MapBuilder();
                 // As with the bus stops: along the kerb the way one drives, and in from the kerb.
                 static void Slab(MapBuilder to,float x0,float x1,float y0,float y1,float z0,float z1)=>to.Box(-x1,-x0,y0,y1,z0,z1,true);
@@ -50,6 +51,7 @@ namespace VectorLab.Research
                 var item=new GameObject("Taxi stand");item.transform.SetParent(root.transform,false);item.transform.localPosition=new Vector3((float)s.Kerb.X,(float)SpatialCity.CurbHeight,(float)s.Kerb.Z);item.transform.localRotation=Quaternion.LookRotation(new Vector3((float)s.In.X,0,(float)s.In.Z));
                 var list=new List<(MapBuilder B,Material M)>{(metal_,steel),(plate,yellow),(letters,ink)};if(s.Back>0){list.Add((bench,wood));list.Add((panes,pane));list.Add((light,lamp));}
                 foreach(var (b,m) in list){var r=Item("Taxi stand part",item.transform,Build(b.ToMesh()),new[]{m});Limit(r,item.transform.localPosition,m==pane||m==ink?120:260,m==pane||m==lamp||m==ink?0:70);if(m==pane||m==lamp||m==ink)r.shadowCastingMode=ShadowCastingMode.Off;}
+                if(staged&&swSlice.ElapsedMilliseconds>=12)yield return (si+1f)/TaxiStands.All.Length;
             }
         }
     }

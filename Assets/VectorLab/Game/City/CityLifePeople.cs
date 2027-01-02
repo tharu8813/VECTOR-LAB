@@ -29,8 +29,20 @@ namespace VectorLab.Research
             internal int Taken=-1;
             // While the player talks to them, and while they answer.
             public double SpeaksUntil,HearsUntil;
+            internal double BusLookUntil;
+            internal TrafficVector BusLookAt;
             // Whose turn to talk it is, by the clock.
-            public bool Speaks(double now)=>((int)Math.Floor(now/4.3)+(Partner!=null&&Partner.Look<Look?1:0))%2==0;
+            public bool Speaks(double now)
+            {
+                var q=Partner??(Act==Act.Table?Friend??With:null);
+                if(q==null)return (int)Math.Floor(now/4.3)%2==0;
+                // Both partners derive the same rhythm, independent of update order.
+                int key=unchecked(Math.Min(Look,q.Look)*31+Math.Max(Look,q.Look)*17)&255;
+                double cycle=5.6+(key%11)*.32;
+                double phase=(now+key*.37)%cycle;
+                bool first=Look<q.Look||Look==q.Look&&Side<q.Side;
+                return first ? phase<cycle*.46 : phase>=cycle*.5&&phase<cycle*.96;
+            }
             public bool Settled=>Act!=Act.None&&Velocity.SquareLength<.02;
         }
         private TrafficRandom whims;
@@ -81,7 +93,7 @@ namespace VectorLab.Research
                 if(what==Act.Sit&&(wetness>.15||p.With!=null)||p.With!=null&&what!=Act.Window)continue;
                 int w=what==Act.Drink?5:what==Act.Sit?3:1;seen+=w;if(whims.Next()*seen<w){pick=q;act=what;}
             }
-            p.NextWhim=World.Time+whims.Range(8,28);if(pick==null||whims.Next()>.72)return;
+            p.NextWhim=World.Time+whims.Range(6,20);if(pick==null||whims.Next()>.78)return;
             var at=new TrafficVector(pick.At.x,pick.At.z);double along=TrafficVector.Dot(at-from,way);var line=from+way*along;
             // Beside the door, before the glass.
             if(act==Act.Window)at+=new TrafficVector(pick.Way.x,pick.Way.z).Left*(whims.Next()<.5?1.7:-1.7);
@@ -90,6 +102,9 @@ namespace VectorLab.Research
             // Nor before the door of the shop beside it.
             if(act==Act.Window&&AtDoor(at,p.Block))return;
             double stay=act==Act.Shop?whims.Range(14,50):act==Act.Sit?whims.Range(25,90):act==Act.Drink?whims.Range(7,13):whims.Range(4,12);
+            // Optional stops fit the time available; leave scheduled appointments untouched.
+            double leisure=p.Aim==Aim.Stroll||p.Aim==Aim.Sight?1.2:p.Aim==Aim.Work||p.Aim==Aim.Metro?.65:1;
+            stay*=leisure*(.85+.3*p.Side);
             p.Path.Insert(0,new Goal{P=line-way*1.4});p.Path.Insert(1,new Goal{P=at,Do=act==Act.Shop?Act.None:act,Place=pick,Stay=stay});int n=2;
             if(act==Act.Shop){p.Path.Insert(n++,new Goal{P=new TrafficVector(pick.In.x,pick.In.z),Do=act,Place=pick,Stay=stay});p.Path.Insert(n++,new Goal{P=at});}
             p.Path.Insert(n,new Goal{P=line+way*1.2});if(act!=Act.Window){occupied.Add(pick.Id);p.Taken=pick.Id;}
@@ -131,6 +146,8 @@ namespace VectorLab.Research
                 p.Facing=(q.Position-p.Position).Angle;var gap=q.Position-p.Position;double off=gap.Length-1.02;var step=Math.Abs(off)>.08?gap.Normalized*TrafficMath.Clamp(off*1.4,-.5,.8):default;double left=0;
                 // First out of the way, both together.
                 if(p.Nook is TrafficVector nook){var to=nook-(p.Position+q.Position)*.5;left=to.Length;if(left>.2)step+=to*(Math.Min(.95,left*1.5)/left);LookRound(p);}
+                double glance=World.Time/(2.8+p.Side)+p.Look*.37;
+                p.GazeWish=p.Speaks(World.Time)&&glance-Math.Floor(glance)<.22?(p.Side<.5?-.32:.32):Bearing(p,q.Position);
                 Walkers(p,step,left>.7);if(p.Nook!=null)Firm(p,new Goal{P=p.Position});if(left<=.7)Turn(p,p.Facing);if(over){End(p);return true;}
             }
             else
@@ -176,7 +193,7 @@ namespace VectorLab.Research
             // The other one is still in the house: they wait at the door.
             if(f.Within){Waits(p,f);return true;}LookRound(p);Flanks(p,f.Doing==Doing.Cross);var gap=Beside(p)-p.Position;double off=gap.Length;
             if(off>14){Part(p);return false;}
-            if(Threat(p,out var away)){p.Doing=Doing.Dodge;Around(Player,p,ref away);Walkers(p,away);Register(p,true);return true;}
+            if(Threat(p,out var away)){p.Doing=Doing.Dodge;Around(Player,p,ref away);Walkers(p,away);Firm(p,default);Register(p,true);return true;}
             double most=Math.Max(PaceOf(f)*1.35,f.Velocity.Length*1.25);var wish=f.Velocity+gap*1.5;double v=wish.Length;if(v>most)wish*=most/v;// While the other one stands they find their place once and stay there.
             if(f.Velocity.Length<.2){if(p.Rests?off>.5:off<.14)p.Rests=!p.Rests;if(p.Rests)wish=default;}else p.Rests=false;
             {var between=p.Position-f.Position;double d=between.Length;if(d<.6&&d>1e-3)wish+=between*((.6-d)*3/d);}
@@ -186,6 +203,11 @@ namespace VectorLab.Research
             }
             GiveWay(p,ref wish);Foresee(p,ref wish);Avoid(p,ref wish);double edge=SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz);bool road=edge>-.3;
             bool crossing=f.Doing==Doing.Cross||f.Doing==Doing.Dodge;p.On=crossing||road?f.On??p.On:null;
+            // A companion still on the pavement must not follow a late crossing.
+            if(edge<0&&f.Doing==Doing.Cross&&ClosedForEntry(f.On))
+            {
+                Part(p);p.Velocity=p.WalkingIntent=default;p.Doing=Doing.Walk;Register(p,false);return true;
+            }
             if(!road&&!crossing&&edge+.95>0){var out_=new TrafficVector(ox,oz);double onto=TrafficVector.Dot(wish,out_),bound=Math.Max(-.6,-(edge+.45)*2.2);if(onto>bound)wish-=out_*(onto-bound);}
             // As the first of the two does, where cars drive over the pavement as well.
             bool amid=road||crossing||OnWay(p.Position);if(amid){Around(Player,p,ref wish);standing.Query(p.Position,Reach_,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);}

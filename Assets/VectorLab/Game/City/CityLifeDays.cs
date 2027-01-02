@@ -132,14 +132,32 @@ namespace VectorLab.Research
             int table=h.Table[seat];if(table<0)return false;
             for(int i=0;i<h.Table.Length;i++){if(h.Table[i]!=table)continue;if(footOut&&(Flat(h.House.Things[i].At)-footAt).SquareLength<.6)return true;if(h.Used[i]>0&&!p.Kept.Contains(i)&&!(p.Friend!=null&&p.Friend.Kept.Contains(i)))return true;}return false;
         }
+        private volatile bool prepareCancelled;
+        public void StopBackgroundWork() => prepareCancelled = true;
         // Rooms and ways take a while to work out. That is done beside the game, before anybody wants to go there; what comes out does not depend on when.
         private void Prepare()
         {
+            var plan=SpatialCity.Current;
             var green=greens.ToArray();var all=haunts.ToArray();var doors=homes.ToArray();var desks=works.ToArray();Task.Run(()=>
             {
-                try{foreach(var g in green)Land(g);foreach(var h in all){WayTo(h);lock(h.Known)Open(h);}foreach(var h in doors)WayTo(h);foreach(var h in desks)WayTo(h);}
-                // The town was changed for another one meanwhile: whoever still needs a room makes it then.
-                catch(Exception){}
+                bool Cancelled()=>prepareCancelled||SpatialCity.Current!=plan;
+                try
+                {
+                    foreach(var g in green){if(Cancelled())return;Land(g);}
+                    foreach(var h in all){if(Cancelled())return;WayTo(h);if(Cancelled())return;lock(h.Known)Open(h);}
+                    foreach(var h in doors){if(Cancelled())return;WayTo(h);}
+                    foreach(var h in desks){if(Cancelled())return;WayTo(h);}
+                }
+                // The town may have switched meanwhile; ignore expected cancellation on plan switch, log unexpected failures.
+                catch(Exception e)
+                {
+                    if(Cancelled())return;
+#if UNITY_5_3_OR_NEWER
+                    UnityEngine.Debug.LogWarning("VECTOR LAB CITY PREPARE | "+e.GetType().Name+": "+e.Message);
+#else
+                    System.Diagnostics.Debug.WriteLine("VECTOR LAB CITY PREPARE | "+e.GetType().Name+": "+e.Message);
+#endif
+                }
             });
         }
 
@@ -170,8 +188,9 @@ namespace VectorLab.Research
             if(p.Bike==null)
             {
                 May(Aim.Metro,h>=6.5&&h<9.5||h>=17&&h<20?4.0:h>=5?(wet?3.2:2.6):0);
-                May(Aim.Meet,h>=10&&h<21.5?(wet?1.4:2.5):.3);
-                May(Aim.Bench,wet?0:h>=8&&h<20.5?3.2:.5);
+                double social=.65+.7*p.Side;
+                May(Aim.Meet,(h>=10&&h<21.5?(wet?1.4:2.5):.3)*social);
+                May(Aim.Bench,wet?0:(h>=8&&h<20.5?3.2:.5)*(2-social));
             }
             return pick;
         }
@@ -282,6 +301,7 @@ namespace VectorLab.Research
         private void GoIn(Person p)
         {
             var h=p.Haunt;if(h==null)return;var list=new List<Goal>{new Goal{P=h.In,Into=1}};if(h.Aim==Aim.Metro){Down(p,list);p.Path.InsertRange(0,list);return;}if(h.Aim==Aim.Home||h.Aim==Aim.Work){Through(h,list);p.Path.InsertRange(0,list);return;}
+            if(p.Ways==null||p.Ways.IsFaulted){Free(p);return;}
             var ways=p.Ways.Result;for(int i=0;i<p.Stops.Count;i++)
             {
                 if(ways[i]==null)continue;var s=p.Stops[i];var t=h.House.Things[s.Thing];Before(t,s.Row,out var way);foreach(var v in ways[i])list.Add(new Goal{P=v,Inside=true});

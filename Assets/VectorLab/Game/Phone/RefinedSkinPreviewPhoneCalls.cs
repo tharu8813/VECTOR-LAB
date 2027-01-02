@@ -63,14 +63,14 @@ namespace VectorLab.Research
         }
         private string FetchOwn(out bool done)
         {
-            done=false;if(OwnGoes)return Say("차가 이미 이동 중입니다.","Your car is already on its way.");if(footWorld==null)return Say("차를 찾을 수 없습니다.","We cannot find your car.");if(CarDistance<35)return Say("차가 바로 근처에 있습니다.","Your car is right beside you.");
+            done=false;if(!HasTown||cityLife==null)return Say("죄송합니다. 지금 계신 지역에는 보내 드릴 수 없습니다.","Sorry, there is nobody we could send to where you are.");if(OwnGoes)return Say("차가 이미 이동 중입니다.","Your car is already on its way.");if(footWorld==null)return Say("차를 찾을 수 없습니다.","We cannot find your car.");if(CarDistance<35)return Say("차가 바로 근처에 있습니다.","Your car is right beside you.");
             string bad=OwnBroken();if(bad!=null)return bad;if(wallet.Account<ValetWon&&wallet.Cash<ValetWon)return Say("잔액이 부족합니다.","There is not enough money.");
             if(!cityLife.Fetches_(cityLife.PlayerModel,footWorld.Car.At,footWorld.Car.Heading,FootMap))return Say("지금은 기사가 차를 뺄 수 없습니다. 잠시 뒤에 다시 불러 주세요.","The driver cannot get it out right now. Try again in a while.");
             phonePaidAt=ContactName(PhoneContact.Valet);wallet.Pay(ValetWon);spent+=ValetWon;SendOwnAway();done=true;return Say("기사가 차를 몰고 출발했습니다. 도착하면 알려 드리겠습니다.","A driver is bringing it. We will tell you when it is there.");
         }
         private string TowOwn(out bool done)
         {
-            done=false;if(OwnGoes)return Say("차가 이미 이동 중입니다.","Your car is already on its way.");if(footWorld==null)return Say("차를 찾을 수 없습니다.","We cannot find your car.");if(wallet.Account<TowWon&&wallet.Cash<TowWon)return Say("잔액이 부족합니다.","There is not enough money.");
+            done=false;if(!HasTown||cityLife==null)return Say("죄송합니다. 지금 계신 지역에는 보내 드릴 수 없습니다.","Sorry, there is nobody we could send to where you are.");if(OwnGoes)return Say("차가 이미 이동 중입니다.","Your car is already on its way.");if(footWorld==null)return Say("차를 찾을 수 없습니다.","We cannot find your car.");if(wallet.Account<TowWon&&wallet.Cash<TowWon)return Say("잔액이 부족합니다.","There is not enough money.");
             var c=cityLife.Call(footWorld.Car.At,ownCar:true);if(c==null)return Say("지금은 보낼 차가 없습니다.","There is no truck to be had.");if(!phoneCases.Contains(c))phoneCases.Add(c);phoneTow=done=true;return Say("견인차가 차를 가지러 갑니다. 정비소 앞에 내려놓겠습니다.","A truck is going to fetch it and will set it down at the garage.");
         }
         private void AskValet(){string says=FetchOwn(out bool done);phone.Message(PhoneContact.Valet,ContactName(PhoneContact.Valet),says);if(!done)PhoneSound("Hang",.10f);}
@@ -83,7 +83,7 @@ namespace VectorLab.Research
         private string CabMinutes(CityLife.Trip_ cab)=>PhoneDue(Math.Max(1,cityLife.Arrives(cab)));
         private string OrderCab(string name,TrafficVector at,out bool done)
         {
-            done=false;if(cityLife.Cab!=null)return Say("택시가 이미 가고 있습니다.","A taxi is already on the way.");if(cityLife.CallCab(FootMap)==null)return Say("가까운 곳에 빈 택시가 없습니다. 잠시 뒤에 다시 불러 주세요.","There is no free taxi nearby. Try again in a while.");
+            done=false;if(!HasTown||cityLife==null)return Say("죄송합니다. 지금 계신 지역에는 보내 드릴 수 없습니다.","Sorry, there is nobody we could send to where you are.");if(cityLife.Cab!=null)return Say("택시가 이미 가고 있습니다.","A taxi is already on the way.");if(cityLife.CallCab(FootMap)==null)return Say("가까운 곳에 빈 택시가 없습니다. 잠시 뒤에 다시 불러 주세요.","There is no free taxi nearby. Try again in a while.");
             cabTold=false;cabName=name;cabGoal=name==null?(TrafficVector?)null:at;cabWay=null;cabSeen=Guiding?(TrafficVector?)guide.Goal:null;done=true;return Say("택시가 출발했습니다. 도착까지 ","A taxi is on the way: ")+CabMinutes(cityLife.Cab)+Say("입니다. 길가에서 기다려 주세요.",". Wait at the kerb.");
         }
         private void CallTaxi(string name,TrafficVector at){string says=OrderCab(name,at,out bool done);phone.Message(PhoneContact.Taxi,ContactName(PhoneContact.Taxi),says);if(done)phone.Pop();}

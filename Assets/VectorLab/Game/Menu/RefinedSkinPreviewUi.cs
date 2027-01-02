@@ -1,5 +1,6 @@
 #if UNITY_5_3_OR_NEWER
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using VectorLab.Game.Menu;
 
@@ -21,6 +22,35 @@ namespace VectorLab.Research
         private static float uiAlpha=1;
         private GUIStyle titleStyle,placeStyle,rowStyle,smallRight,stateLeft,logoStyle,gearLarge;
         private GUIStyle menuTitle,menuHeading,menuLabel,menuValue,menuSmall,menuCard,menuRight,menuKey,speedStyle,bigStyle,stateStyle,gearStyle,dialStyle,unitStyle;
+        private readonly GUIContent uiScratch=new GUIContent();
+        private readonly Dictionary<char,string> uiCharStrings=new Dictionary<char,string>(128);
+        private readonly Dictionary<(string Text,int StyleId,int WidthPx),string> uiFitCache=new Dictionary<(string,int,int),string>(256);
+        private GUIContent UiContent(string text){uiScratch.text=text??"";return uiScratch;}
+        private string UiChar(char c){if(!uiCharStrings.TryGetValue(c,out var s)){if(uiCharStrings.Count>512)uiCharStrings.Clear();s=c.ToString();uiCharStrings[c]=s;}return s;}
+        private float UiCalcWidth(GUIStyle style,string text)=>style.CalcSize(UiContent(text)).x;
+        private float UiCalcHeight(GUIStyle style,string text,float widthPx)=>style.CalcHeight(UiContent(text),widthPx);
+        private string FitCached(string text,GUIStyle style,float widthPx)
+        {
+            if(string.IsNullOrEmpty(text)||widthPx<=4)return text??"";
+            int px=Mathf.RoundToInt(widthPx);
+            var key=(text,style.GetHashCode(),px);
+            if(uiFitCache.TryGetValue(key,out var cached))return cached;
+            string result=text;
+            if(UiCalcWidth(style,text)>widthPx)
+            {
+                int lo=1,hi=text.Length;
+                while(lo<hi)
+                {
+                    int m=(lo+hi+1)/2;
+                    if(UiCalcWidth(style,text.Substring(0,m).TrimEnd()+"…")<=widthPx)lo=m;
+                    else hi=m-1;
+                }
+                result=text.Substring(0,lo).TrimEnd()+"…";
+            }
+            if(uiFitCache.Count>=512)uiFitCache.Clear();
+            uiFitCache[key]=result;
+            return result;
+        }
         private float menuScale;
         private Texture2D uiIcons,uiFade,uiRise,uiNeedle,uiSoft;
         // On a map that glides, signs glide with it: put on whole pixels, each would tremble by itself.
@@ -30,9 +60,10 @@ namespace VectorLab.Research
         private float UiHeight=>Screen.height/menuScale;
         private void PrepareMenuStyles()
         {
-            float scale=Mathf.Min(Screen.width/1280f,Screen.height/720f)*(menu!=null&&(menu.Open||curtain.Now==SceneCurtain.Phase.Held)?Mathf.Min(GameSettings.MostMenuScale,gameSettings.UiScale):gameSettings.UiScale);
+            float scale=Mathf.Max(.1f,Mathf.Min(Screen.width/1280f,Screen.height/720f)*(menu!=null&&(menu.Open||curtain.Now==SceneCurtain.Phase.Held)?Mathf.Min(GameSettings.MostMenuScale,gameSettings.UiScale):gameSettings.UiScale));
             if(menuTitle!=null&&scale==menuScale)return;
             menuScale=scale;
+            uiFitCache.Clear();
             // The system's Korean face; Unity's own font falls back to it elsewhere.
             if(menuFont==null)menuFont=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Segoe UI","Arial"},20);
             // The face of road signs and instrument dials.
@@ -69,20 +100,24 @@ namespace VectorLab.Research
             uiIcons=new Texture2D(2,2,TextureFormat.RGBA32,true){name="Icons",wrapMode=TextureWrapMode.Clamp};
             uiIcons.LoadImage(file.bytes);Resources.UnloadAsset(file);
         }
-        // Text comes out darker than boxes of the same colour, because only boxes are drawn in the display's own scale.
-        private static void UiLabel(Rect area,string text,GUIStyle style,Color color){color=color.gamma;color.a*=uiAlpha;if(color.a>.004f)HudLabel(area,text,style,color);}
+        // Vulkan HDRP IMGUI renders onto an sRGB-converted surface where double-gamma washes out text and dark panels.
+        // Lazy-cached because Unity forbids SystemInfo.graphicsDeviceType inside MonoBehaviour type initializers.
+        private static bool? uiVulkanCached;
+        private static bool UiVulkan=>uiVulkanCached??(uiVulkanCached=SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Vulkan).Value;
+        // Text comes out darker than boxes of the same colour on D3D12/D3D11, because only boxes are drawn in the display's own scale.
+        private static void UiLabel(Rect area,string text,GUIStyle style,Color color){if(!UiVulkan)color=color.gamma;color.a*=uiAlpha;if(color.a>.004f)HudLabel(area,text,style,color);}
         // On the picture itself, with nothing behind: a little of its own shadow keeps it readable on snow and sky.
         private void UiOver(Rect area,string text,GUIStyle style,Color color)
         {
             float d=Mathf.Max(1,menuScale);var dark=new Color(0,0,0,.55f*color.a);
             UiLabel(new Rect(area.x+d,area.y+d,area.width,area.height),text,style,dark);UiLabel(area,text,style,color);
         }
-        // Letters with air between them.
-        private float TrackedWidth(string text,GUIStyle style,float gap){float x=0;foreach(char c in text)x+=c==' '?style.fontSize/menuScale*.32f+gap:style.CalcSize(new GUIContent(c.ToString())).x/menuScale+gap;return x;}
+        // Letters with air between them (zero per-char GC via cached strings & scratch GUIContent).
+        private float TrackedWidth(string text,GUIStyle style,float gap){float x=0;foreach(char c in text)x+=c==' '?style.fontSize/menuScale*.32f+gap:UiCalcWidth(style,UiChar(c))/menuScale+gap;return x;}
         private void UiTracked(float x,float y,float h,string text,GUIStyle style,Color color,float gap)
-        {foreach(char c in text){string one=c.ToString();if(c!=' ')UiLabel(Scaled(x,y,60,h),one,style,color);x+=TrackedWidth(one,style,gap);}}
+        {foreach(char c in text){string one=UiChar(c);if(c!=' ')UiLabel(Scaled(x,y,60,h),one,style,color);x+=c==' '?style.fontSize/menuScale*.32f+gap:UiCalcWidth(style,one)/menuScale+gap;}}
         private static void UiRound(Rect area,Color color,float radius)
-        {color.a*=uiAlpha;if(color.a>.004f)GUI.DrawTexture(area,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,0,radius);}
+        {if(UiVulkan)color=new Color(Mathf.GammaToLinearSpace(color.r),Mathf.GammaToLinearSpace(color.g),Mathf.GammaToLinearSpace(color.b),color.a);color.a*=uiAlpha;if(color.a>.004f)GUI.DrawTexture(area,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,0,radius);}
         // Panels have crisp corners; only what is meant to be round is round.
         private static float Corner(float w,float h,float radius)=>radius>=Mathf.Min(w,h)*.45f?radius:Mathf.Min(radius,3);
         private void UiBox(float x,float y,float w,float h,Color color,float radius=3)=>UiRound(Scaled(x,y,w,h),color,Corner(w,h,radius)*menuScale);
@@ -92,7 +127,7 @@ namespace VectorLab.Research
         private void UiGlow(float x,float y,float w,float h,Color color)
         {var old=GUI.color;color.a*=uiAlpha;GUI.color=color;GUI.DrawTexture(Scaled(x,y,w,h),uiFade);GUI.color=old;}
         private void UiOutline(float x,float y,float w,float h,Color color,float radius=3,float line=1f)
-        {color.a*=uiAlpha;if(color.a>.004f)GUI.DrawTexture(Scaled(x,y,w,h),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,Mathf.Max(1,line*menuScale),Corner(w,h,radius)*menuScale);}
+        {if(UiVulkan)color=new Color(Mathf.GammaToLinearSpace(color.r),Mathf.GammaToLinearSpace(color.g),Mathf.GammaToLinearSpace(color.b),color.a);color.a*=uiAlpha;if(color.a>.004f)GUI.DrawTexture(Scaled(x,y,w,h),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,Mathf.Max(1,line*menuScale),Corner(w,h,radius)*menuScale);}
         // Dark at the left, nothing at the right.
         private void UiShade(Rect area,float strength)
         {
@@ -124,18 +159,19 @@ namespace VectorLab.Research
             if(menuPadUsed&&PadNamed(key,out var icons)){cap=-3;foreach(var icon in icons){DrawPadIconAt(x+cap+3,y-1,icon,26);cap+=29;}}
             else
             {
-                cap=Mathf.Max(26,menuKey.CalcSize(new GUIContent(key)).x/menuScale+14);
+                cap=Mathf.Max(26,UiCalcWidth(menuKey,key)/menuScale+14);
                 UiOutline(x,y+1,cap,22,new Color(1,1,1,.36f),3,1);
                 UiLabel(Scaled(x,y,cap,23),key,menuKey,UiText);
             }
-            float width=menuLabel.CalcSize(new GUIContent(text)).x/menuScale*.86f;
+            float width=UiCalcWidth(menuLabel,text)/menuScale*.86f;
             var small=menuSmall.alignment;menuSmall.alignment=TextAnchor.MiddleLeft;
             UiLabel(Scaled(x+cap+8,y,width+40,24),text,menuSmall,UiMuted);menuSmall.alignment=small;
             return x+cap+8+width+22;
         }
         private void ReleaseUi()
         {
-            ReleaseMap();ReleaseCircuitMap();ReleaseMusic();ReleaseGuideVoice();ReleaseTrainSounds();
+            ReleaseMap();ReleaseCircuitMap();ReleaseMusic();ReleaseGuideVoice();ReleaseTrainSounds();ReleaseCityAudio();
+            uiFitCache.Clear();uiCharStrings.Clear();
             menuTitle=null;
             foreach(var item in new UnityEngine.Object[]{menuFont,numberFont,uiIcons,uiFade,uiRise,uiSoft,uiNeedle,speedDial,revDial,clusterPicture,middlePicture})if(item!=null)Destroy(item);
             menuFont=numberFont=null;uiIcons=uiFade=uiRise=uiSoft=uiNeedle=speedDial=revDial=null;clusterPicture=middlePicture=null;

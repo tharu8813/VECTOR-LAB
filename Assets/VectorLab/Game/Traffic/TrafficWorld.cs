@@ -39,6 +39,7 @@ namespace VectorLab.Game.Traffic
             if(!(dt>0)||dt>.05)throw new ArgumentOutOfRangeException(nameof(dt));
             Network=network;Dt=dt;random=new TrafficRandom(seed);
             Router=new LaneRouter(network);Arbiter=new IntersectionArbiter(this);
+            IndexRoads();
         }
 
         public TrafficVehicle AddCar(int lane,double distance,double speed,DriverPersonality personality,int destination=-1)
@@ -107,15 +108,17 @@ namespace VectorLab.Game.Traffic
         public static TrafficVector Predict(TrafficVehicle car,double t)
             =>car.Position+TrafficVector.FromAngle(car.Heading+car.YawRate*t*.5)*((car.Backs?-car.Speed:car.Speed)*t);
 
+        public Action<string> MeasureStage;
         public void Step()
         {
             hash.Clear();
             foreach(var car in Vehicles){if(car.External&&!car.Walker)LocateExternal(car);hash.Add(car.Position);}
-            Arbiter.ReleaseCleared();
+            Arbiter.ReleaseCleared();MeasureStage?.Invoke("lanes");
             // Bodies stand still while everybody decides, so only claims and lanes depend
             // on the order. Start with another car each tick to favour nobody.
             int count=Vehicles.Count,first=(int)(tick%Math.Max(1,count));
             for(int i=0;i<count;i++){var car=Vehicles[(first+i)%count];if(!car.External)car.Driver.Step();}
+            MeasureStage?.Invoke("drivers");
             foreach(var car in Vehicles)
             {
                 if(car.External)continue;
@@ -126,6 +129,7 @@ namespace VectorLab.Game.Traffic
                 {LongestStop=car.StoppedTime;LongestStopDetail=FormattableString.Invariant($"car {car.Id} lane {car.Lane} at {car.LaneDistance:F1} m, {car.Wait} {car.WaitFor}, t={Time:F1}");}
             }
             tick++;
+            MeasureStage?.Invoke("track");
             FindCollisions();
             if(tick%(long)Math.Round(.5/Dt)==0)WatchStandoffs();
         }
@@ -148,10 +152,43 @@ namespace VectorLab.Game.Traffic
             }
         }
 
+        // External vehicles include damaged cars and may be off any road.
+        // Index expanded lane bounds in original order, retaining exact projection
+        // and tie breaking below. Lane geometry is static after network completion.
+        private const double LaneRoom=2.2;
+        private int indexedRoads;
+        private readonly Dictionary<(int,int),List<RoadLane>> roadCells=new Dictionary<(int,int),List<RoadLane>>();
+        private static int RoadCell(double x)=>(int)Math.Floor(x/48);
+        private void IndexRoads()
+        {
+            roadCells.Clear();
+            indexedRoads=Network.Lanes.Count;
+            if(indexedRoads<64)return;
+            foreach(var lane in Network.Lanes)
+            {
+                double left=lane.Start.X,right=left,low=lane.Start.Z,high=low;
+                foreach(var p in lane.Points)
+                {
+                    left=Math.Min(left,p.X);right=Math.Max(right,p.X);
+                    low=Math.Min(low,p.Z);high=Math.Max(high,p.Z);
+                }
+                int x0=RoadCell(left-LaneRoom),x1=RoadCell(right+LaneRoom);
+                int z0=RoadCell(low-LaneRoom),z1=RoadCell(high+LaneRoom);
+                if((x1-x0+1L)*(z1-z0+1L)>4096){roadCells.Clear();return;}
+                for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)
+                {
+                    if(!roadCells.TryGetValue((x,z),out var list))roadCells.Add((x,z),list=new List<RoadLane>());
+                    list.Add(lane);
+                }
+            }
+        }
         private void LocateExternal(TrafficVehicle car)
         {
-            car.Lane=-1;double best=2.2;
-            foreach(var lane in Network.Lanes)
+            car.Lane=-1;double best=LaneRoom;
+            if(indexedRoads!=Network.Lanes.Count)IndexRoads();
+            var lanes=Network.Lanes;
+            if(roadCells.Count!=0&&!roadCells.TryGetValue((RoadCell(car.Position.X),RoadCell(car.Position.Z)),out lanes))return;
+            foreach(var lane in lanes)
             {
                 if(!lane.Near(car.Position,best))continue;double s=lane.Project(car.Position,out double lateral);
                 if(s<0||s>lane.Length||Math.Abs(lateral)>=best||TrafficVector.Dot(lane.DirectionAt(s),car.Forward)<.7)continue;
@@ -162,10 +199,13 @@ namespace VectorLab.Game.Traffic
         private static string About(TrafficVehicle v)=>FormattableString.Invariant($"{v.Length:F1} m long at {v.Position.X:F1} {v.Position.Z:F1} heading {v.Heading*57.3:F0}{(v.Driver==null?"":v.Driver.Passing?" passing":v.Driver.Errand!=null?" errand "+v.Driver.Errand.Now:"")}");
         private void FindCollisions()
         {
-            hash.Clear();foreach(var car in Vehicles)hash.Add(car.Position);
+            double maxHalf=4;
+            hash.Clear();foreach(var car in Vehicles){hash.Add(car.Position);double half=(car.Length+car.Width)*.5;if(half>maxHalf)maxHalf=half;}
             foreach(var a in Vehicles)
             {
-                hash.Query(a.Position,8,pairs);
+                // Skip inactive parked walker slots far outside the city.
+                if(a.Walker&&a.Position.X>=4999&&a.Position.Z>=4999)continue;
+                hash.Query(a.Position,(a.Length+a.Width)*.5+maxHalf,pairs);
                 foreach(int id in pairs)
                 {
                     if(id<=a.Id)continue;
@@ -173,6 +213,17 @@ namespace VectorLab.Game.Traffic
                     // Somebody on foot who brushes against a car that stands has not been hit by it.
                     var b=Vehicles[id];if((a.Towed||b.Towed)&&a.Speed<.1&&b.Speed<.1||a.External&&b.External||a.Walker&&b.Speed<.05||b.Walker&&a.Speed<.05||a.Behind==b||b.Behind==a||a.Own==b&&b.Speed<.1||b.Own==a&&a.Speed<.1)continue;long key=((long)a.Id<<32)|(uint)id;
                     if(!TrafficVehicle.Overlap(a,b)){touching.Remove(key);continue;}
+                    // Physical response between overlapping AI vehicles so they brake and separate instead of ghosting through each other.
+                    if(!a.External&&!b.External)
+                    {
+                        var sep=b.Position-a.Position;double dist=sep.Length;
+                        var n=dist>1e-4?sep*(1/dist):a.Forward;
+                        bool aBehind=TrafficVector.Dot(n,a.Forward)>0.2;
+                        bool bBehind=TrafficVector.Dot(n*(-1),b.Forward)>0.2;
+                        if(aBehind||!bBehind)a.Speed=Math.Min(a.Speed,0.2);
+                        if(bBehind||!aBehind)b.Speed=Math.Min(b.Speed,0.2);
+                        a.Position-=n*0.04;b.Position+=n*0.04;
+                    }
                     if(!touching.Add(key))continue;
                     Collisions++;
                     if(FirstCollision==null)FirstCollision=FormattableString.Invariant(

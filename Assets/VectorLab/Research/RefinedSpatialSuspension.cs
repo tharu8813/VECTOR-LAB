@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 
 namespace VectorLab.Research
@@ -980,7 +980,7 @@ namespace VectorLab.Research
             DriftModeActive=initialDriftMode;
             LsdCondition=initialLsdCondition;LastLsdCondition=default;LastLsdAppliedFactor=1;
             Array.Clear(tireDiagnostics,0,4);ClearTireYaw();
-            Array.Copy(worldObstacles,obstacles,obstacles.Length);
+            Array.Copy(worldObstacles,obstacles,obstacles.Length);Array.Clear(hubReceived,0,hubReceived.Length);
             Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);Array.Clear(tireRelaxation,0,4);for(int i=0;i<4;i++)ResetSlidingGrip(i);
             LastLowSpeedContacts=LastLowSpeedSaturated=0;LastLowSpeedPeakWeight=0;ResetCoupledBrakeDiagnostics();
             Array.Clear(tireCondition,0,4);Array.Clear(lastTireCondition,0,4);Array.Clear(tireConditionLoss,0,4);

@@ -22,7 +22,7 @@ namespace VectorLab.Research
             var mesh=new Mesh{name="Town thing",indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};mesh.vertices=shape.Vertices;mesh.normals=shape.Normals;
             var uv=new Vector2[shape.U.Length];for(int i=0;i<uv.Length;i++)uv[i]=new Vector2(shape.U[i],shape.V[i]);mesh.uv=uv;
             var all=new List<int>();for(int k=0;k<TownCar.Looks;k++)if(only==null||(int)only==k)all.AddRange(shape.Indices[k]);
-            mesh.SetTriangles(all,0);mesh.RecalculateBounds();return mesh;
+            mesh.SetTriangles(all,0);mesh.RecalculateBounds();mesh.UploadMeshData(true);return mesh;
         }
         private void BuildStation()
         {

@@ -25,6 +25,14 @@ namespace VectorLab.Research
         }
         private readonly Dictionary<MetroLife.Rider,DrawnPerson> passengers=new Dictionary<MetroLife.Rider,DrawnPerson>();
         private readonly List<MetroLife.Rider> gonePassengers=new List<MetroLife.Rider>();
+        // Reusable ground-height callback state so nearby metro passengers never allocate a closure per frame.
+        private MetroLife metroGroundLife;private MetroLife.Rider metroGroundRider;private SpatialCityVenues.Site metroGroundSite;private float metroGroundY;private double metroGroundScale;
+        private double MetroGroundHeight(double a,double b)
+        {
+            if(metroGroundSite==null||metroGroundRider==null||!metroGroundRider.OnStairs)return metroGroundY/metroGroundScale;
+            var g=new Vector3((float)(a*metroGroundScale),0,(float)(b*metroGroundScale))-metroGroundSite.Corner;
+            return metroGroundSite.At(0,0,metroGroundLife.Height(metroGroundRider,Vector3.Dot(g,metroGroundSite.Right),Vector3.Dot(g,metroGroundSite.Into))).y/metroGroundScale;
+        }
         public int PassengersShown=>passengers.Count;
         // For measuring what they cost.
         public int VeilPassengers(bool on){int n=0;foreach(var d in passengers.Values)if(d.Root!=null&&d.Root.activeInHierarchy){n++;foreach(var m in d.Root.GetComponentsInChildren<Renderer>(true))m.forceRenderingOff=on;}else if(d.Root!=null)foreach(var m in d.Root.GetComponentsInChildren<Renderer>(true))m.forceRenderingOff=on;return n;}
@@ -54,17 +62,18 @@ namespace VectorLab.Research
                 if(there&&(d.Person.Look!=p.Look||away>FarGuestBelow+10)){gonePassengers.Add(p);continue;}
                 if(!there){if(away>FarGuestBelow||room--<=0)continue;d=Show(new CityLife.Person{Look=p.Look});d.Renderer.sharedMaterials=Indoors(d);d.Renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;d.Root.name="Rider";passengers.Add(p,d);}
                 if(d.Root.transform.parent!=by){d.Root.transform.SetParent(by,false);d.Moving=false;}
-                var block=p.Aboard?dimmed:p.Level>0&&!p.OnStairs?below_:null;for(int i=0;i<d.Renderer.sharedMaterials.Length;i++)d.Renderer.SetPropertyBlock(block,i);
-                foreach(var w in d.Worn)w.SetPropertyBlock(WornBlock(w.sharedMaterial,p.Aboard||p.Level>0&&!p.OnStairs));
+                var block=p.Aboard?dimmed:!p.OnStairs?below_:null;for(int i=0;i<d.Materials.Length;i++)d.Renderer.SetPropertyBlock(p.Aboard&&i>=2?below_:block,i);
+                foreach(var w in d.Worn)w.SetPropertyBlock(WornBlock(w.sharedMaterial,p.Aboard||!p.OnStairs));
                 double heading=p.Heading;if(site!=null){var w=site.Right*(float)Math.Cos(p.Heading)+site.Into*(float)Math.Sin(p.Heading);heading=Math.Atan2(w.z,w.x);}
-                bool seen=!p.Hidden&&(real-eye).sqrMagnitude>.45f*.45f&&(p.OnStairs?below||eye.y<6f:p.Aboard||p.Level>0?below||eye.y<3:true);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(away<16){var look=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));AddShade(by.TransformPoint(at),by.TransformDirection(look),(float)p.Seat);}if(!seen){d.Moving=false;HideHeld(d);Show(d,0);Bowl(d,p,false);continue;}
+                bool seen=!p.Hidden&&(real-eye).sqrMagnitude>.45f*.45f&&(p.OnStairs?below||eye.y<6f:below||eye.y<3f);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(!seen){d.Moving=false;HideHeld(d);Show(d,0);Bowl(d,p,false);continue;}
+                if(away<16){var look=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));AddShade(by.TransformPoint(at),by.TransformDirection(look),(float)p.Seat);}
                 int level=away<9?0:away<20?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
                 var kind=Telephone(d,p.Kind,!there);double pace=p.Speed/d.Scale,seated=p.Seat>0||kind==TownPeople.Kind.Talk||kind==TownPeople.Kind.Listen?p.Seat:-1;Vector3 pelvis;bool near=away<14&&p.Seat<=0;
                 if(near)
                 {
-                    double size=d.Scale;if(d.Motion==null)d.Motion=new WalkerMotion(figures,d.Look,p.Look);var who=p;var place=site;float level0=at.y;
-                    // The floor under the feet: steps on the stairs, level everywhere else.
-                    d.Ground=(a,b)=>{if(place==null||!who.OnStairs)return level0/size;var g=new Vector3((float)(a*size),0,(float)(b*size))-place.Corner;return place.At(0,0,life.Height(who,Vector3.Dot(g,place.Right),Vector3.Dot(g,place.Into))).y/size;};
+                    double size=d.Scale;if(d.Motion==null)d.Motion=new WalkerMotion(figures,d.Look,p.Look);
+                    metroGroundLife=life;metroGroundRider=p;metroGroundSite=site;metroGroundY=at.y;metroGroundScale=size;
+                    if(d.Ground==null)d.Ground=MetroGroundHeight;
                     if(!d.Moving)d.Motion.Reset();at.y=d.Motion.Pose(at.x/size,at.z/size,heading,p.Stride,pace,clock+p.Look*2.9,0,false,kind,seated,0,false,step,d.Ground,turns,out pelvis)*d.Scale;heading=d.Motion.Facing;
                 }
                 else figures.Pose(d.Look,p.Stride,pace,clock+p.Look*2.9,0,turns,out pelvis,kind,false,seated);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);

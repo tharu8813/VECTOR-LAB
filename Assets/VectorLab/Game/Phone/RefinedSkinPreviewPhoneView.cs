@@ -37,13 +37,12 @@ namespace VectorLab.Research
             if(phoneFigures==null)phoneFigures=Font.CreateDynamicFontFromOSFont(new[]{"Segoe UI","Malgun Gothic","Arial"},20);if(phoneStyles.Count>160)phoneStyles.Clear();
             var s=new GUIStyle(GUI.skin.label){font=figures?phoneFigures:menuFont,fontSize=key.Item1,fontStyle=bold?FontStyle.Bold:FontStyle.Normal,alignment=at,wordWrap=wrap,clipping=TextClipping.Overflow,padding=new RectOffset()};s.normal.textColor=s.hover.textColor=Color.white;phoneStyles[key]=s;return s;
         }
-        private float PWidth(string text,float size,bool bold=false,bool figures=false)=>PhoneStyle(size,bold,TextAnchor.MiddleLeft,false,figures).CalcSize(new GUIContent(text)).x/ps;
-        private float PHeight(string text,float size,float wide)=>PhoneStyle(size,false,TextAnchor.UpperLeft,true,false).CalcHeight(new GUIContent(text),wide*ps)/ps;
+        private float PWidth(string text,float size,bool bold=false,bool figures=false)=>UiCalcWidth(PhoneStyle(size,bold,TextAnchor.MiddleLeft,false,figures),text)/ps;
+        private float PHeight(string text,float size,float wide)=>UiCalcHeight(PhoneStyle(size,false,TextAnchor.UpperLeft,true,false),text,wide*ps)/ps;
         private void PT(float x,float y,float w,float h,string text,float size,Color c,TextAnchor at=TextAnchor.MiddleLeft,bool bold=false,bool figures=false)
         {
             if(string.IsNullOrEmpty(text))return;var s=PhoneStyle(size,bold,at,false,figures);
-            // Too long for its place: cut, with dots.
-            if(s.CalcSize(new GUIContent(text)).x>w*ps+1){int n=text.Length;while(n>1&&s.CalcSize(new GUIContent(text.Substring(0,n).TrimEnd()+"…")).x>w*ps)n--;text=text.Substring(0,n).TrimEnd()+"…";}
+            text=FitCached(text,s,w*ps+1);
             UiLabel(PR(x,y,w,h),text,s,c);
         }
         private void PWrap(float x,float y,float w,float h,string text,float size,Color c,TextAnchor at=TextAnchor.UpperLeft)=>UiLabel(PR(x,y,w,h),text,PhoneStyle(size,false,at,true,false),c);
@@ -97,13 +96,14 @@ namespace VectorLab.Research
             var glass=new Rect(Mathf.Round((x+PhoneRim*k)*keep),Mathf.Round((y+PhoneRim*k)*keep),phonePicture.width,phonePicture.height);GUI.DrawTexture(glass,phonePicture,ScaleMode.StretchToFill,true,0,new Color(1,1,1,uiAlpha),0,47*ps);
             if(shown>.9f)DrawPhoneHints(x,h,Mathf.InverseLerp(.9f,1,shown));
         }
+        private readonly List<(PadIcon Icon,string Key,string Text)> phoneHintRows=new List<(PadIcon,string,string)>(4);
         private void DrawPhoneHints(float right,float h,float share)
         {
             float old=uiAlpha;uiAlpha*=share*.95f;bool pad=menuPadUsed;string back=phone.Busy?Say("끊기","Hang up"):phone.Now==PhoneOs.Screen.App?Say("뒤로","Back"):Say("넣기","Put away"),select=phone.Now==PhoneOs.Screen.Locked?Say("열기","Unlock"):Say("선택","Select");
-            string other=PhoneOther();var rows=new List<(PadIcon Icon,string Key,string Text)>{(PadIcon.DPad,"← ↑ ↓ →",Say("이동","Move")),(PadIcon.A,"Enter",select),(PadIcon.B,"Backspace",back)};if(other!=null)rows.Add((PadIcon.X,"E",other));
-            float y=h-34-rows.Count*30;for(int i=0;i<rows.Count;i++)
+            string other=PhoneOther();phoneHintRows.Clear();phoneHintRows.Add((PadIcon.DPad,"← ↑ ↓ →",Say("이동","Move")));phoneHintRows.Add((PadIcon.A,"Enter",select));phoneHintRows.Add((PadIcon.B,"Backspace",back));if(other!=null)phoneHintRows.Add((PadIcon.X,"E",other));
+            float y=h-34-phoneHintRows.Count*30;for(int i=0;i<phoneHintRows.Count;i++)
             {
-                var r=rows[i];float text=menuSmall.CalcSize(new GUIContent(r.Text)).x/menuScale,cap=pad?26:Mathf.Max(26,menuKey.CalcSize(new GUIContent(r.Key)).x/menuScale+14),wide=text+cap+26,x=right-20-wide;UiBox(x,y,wide,27,new Color(.03f,.035f,.045f,.62f),13.5f);
+                var r=phoneHintRows[i];float text=UiCalcWidth(menuSmall,r.Text)/menuScale,cap=pad?26:Mathf.Max(26,UiCalcWidth(menuKey,r.Key)/menuScale+14),wide=text+cap+26,x=right-20-wide;UiBox(x,y,wide,27,new Color(.03f,.035f,.045f,.62f),13.5f);
                 if(pad)DrawPadIconAt(x+6,y+1,r.Icon,25);else{UiOutline(x+7,y+3,cap,21,new Color(1,1,1,.36f),3,1);UiLabel(Scaled(x+7,y+2,cap,22),r.Key,menuKey,UiText);}
                 var was=menuSmall.alignment;menuSmall.alignment=TextAnchor.MiddleLeft;UiLabel(Scaled(x+cap+14,y,text+20,26),r.Text,menuSmall,UiText);menuSmall.alignment=was;y+=30;
             }
@@ -121,7 +121,7 @@ namespace VectorLab.Research
         {
             float old=uiAlpha;uiAlpha*=alpha;PB(x,y,wide,74,dark?new Color(.13f,.135f,.155f,.94f):new Color(.96f,.96f,.98f,.95f),24);PRing(x,y,wide,74,new Color(1,1,1,.12f),24,1);PhoneIcon(app,x+14,y+16,42);var ink=dark?Color.white:new Color(.05f,.05f,.06f);
             PT(x+68,y+11,wide-128,20,title,15.5f,ink,TextAnchor.MiddleLeft,true);PT(x+wide-60,y+11,46,20,Say("지금","now"),12.5f,new Color(ink.r,ink.g,ink.b,.55f),PEnd);
-            var s=PhoneStyle(14.5f,false,TextAnchor.UpperLeft,true,false);string cut=text;while(cut.Length>4&&s.CalcHeight(new GUIContent(cut==text?cut:cut+"…"),(wide-84)*ps)>40*ps)cut=cut.Substring(0,cut.Length-3).TrimEnd();PWrap(x+68,y+31,wide-84,40,cut==text?cut:cut+"…",14.5f,new Color(ink.r,ink.g,ink.b,.88f));uiAlpha=old;
+            var s=PhoneStyle(14.5f,false,TextAnchor.UpperLeft,true,false);string cut=text;while(cut.Length>4&&UiCalcHeight(s,cut==text?cut:cut+"…",(wide-84)*ps)>40*ps)cut=cut.Substring(0,cut.Length-3).TrimEnd();PWrap(x+68,y+31,wide-84,40,cut==text?cut:cut+"…",14.5f,new Color(ink.r,ink.g,ink.b,.88f));uiAlpha=old;
         }
 
         // ---- What is on the glass ----

@@ -57,6 +57,8 @@ namespace VectorLab.Research
         private double headX,headY,headZ,look;private bool headSet;
         private void Prepare()
         {
+            roofDelay=Math.Min(8000,(int)(rate*10.5/Sound));
+            tailFade=Math.Exp(-3.2/rate);
             double split=1-Math.Exp(-2*Math.PI*1100/rate),ease=1-Math.Exp(-8/(.004*rate));
             void Fit(Ears e){e.Split=split;e.Ease=ease;}
             Fit(front);Fit(rear);Fit(echoFromLeft);Fit(echoFromRight);foreach(var e in wheelEars)Fit(e);
@@ -98,7 +100,7 @@ namespace VectorLab.Research
             else if(!first)
             {
                 const double k=.12;headX+=(to.HeadRight-headX)*k;headY+=(to.HeadUp-headY)*k;headZ+=(to.HeadAhead-headZ)*k;look+=Math.IEEERemainder(to.Look-look,2*Math.PI)*k;
-                openL+=(to.OpenLeft-openL)*.006;openR+=(to.OpenRight-openR)*.006;tunnel+=(to.Tunnel-tunnel)*.003;
+                openL+=(to.OpenLeft-openL)*.006;openR+=(to.OpenRight-openR)*.006;
                 // A wall that begins or ends fades; its distance glides, so that nothing whistles.
                 wallL+=((to.WallLeft>0?1:0)-wallL)*.006;wallR+=((to.WallRight>0?1:0)-wallR)*.006;
                 if(to.WallLeft>0)wallAtL+=(to.WallLeft-wallAtL)*(wallL<.05?1:.003);if(to.WallRight>0)wallAtR+=(to.WallRight-wallAtR)*(wallR<.05?1:.003);
@@ -187,7 +189,7 @@ namespace VectorLab.Research
             if(car.Id==0){p.To=0;return;}
             double d=Hear(car.Right,car.Ahead,out double side,out double behind);
             // Clearly audible urban traffic presence, falling off naturally with distance.
-            p.To=4.6/(d+1.1);p.Ears.Aim(side,behind,1,delay);
+            p.To=Math.Min(2.4,9.2/(d+1.1));p.Ears.Aim(side,behind,1,delay);
             p.Speed+=(car.Speed-p.Speed)*.02;p.Shift+=(1/(1-car.Closing/Sound)-p.Shift)*.05;
             p.Pitch=car.Pitch>0?car.Pitch:1;
             // The air takes the high part first.
@@ -200,7 +202,7 @@ namespace VectorLab.Research
             for(int k=0;k<passing.Length;k++)
             {
                 var p=passing[k];if(p.Id==0||p.To<=0&&p.Gain<1e-6){p.Gain=0;continue;}
-                p.Gain+=(p.To-p.Gain)*swell;double n=Noise(),pace=p.Pace;
+                p.Gain+=(p.To-p.Gain)*(p.To==0?5:1)*swell;double n=Noise(),pace=p.Pace;
                 p.Roll+=(n-p.Roll)*.045;p.Hum.Step(n,.118,.9);
                 // Multi-harmonic engine firing note + exhaust warmth + tire pass-by swoosh.
                 p.Phase+=p.Rpm*p.Pitch*p.Shift/30/rate;if(p.Phase>=1)p.Phase-=1;
@@ -282,15 +284,21 @@ namespace VectorLab.Research
                 echoFromLeft.Add(a,ref left,ref right);echoFromRight.Add(b,ref left,ref right);
             }
             else walls.Push(around);
-            hallLoud=Math.Max(hallLoud*.99997,tunnel);
+            hallLoud=Math.Max(hallLoud*tailFade,tunnel);
             if(hallLoud<1e-3)return;
             // Four paths through the tube, mixed into each other at every turn.
-            double w=hall[0].Back(hallLength[0]),x=hall[1].Back(hallLength[1]),y=hall[2].Back(hallLength[2]),z=hall[3].Back(hallLength[3]),into=around*tunnel*.62;
+            // A short overhead return precedes the diffuse tail. Leave the delay
+            // lines running after the exit, with no new energy from the open road.
+            roofLow+=(walls.Back(roofDelay)-roofLow)*hallCut;
+            double ceiling=roofLow*tunnel;
+            left+=ceiling*.16;right+=ceiling*.16;
+            double w=hall[0].Back(hallLength[0]),x=hall[1].Back(hallLength[1]),y=hall[2].Back(hallLength[2]),z=hall[3].Back(hallLength[3]),into=around*tunnel*.57+ceiling*.12;
             hallLow[0]+=(w-hallLow[0])*hallCut;hallLow[1]+=(x-hallLow[1])*hallCut;hallLow[2]+=(y-hallLow[2])*hallCut;hallLow[3]+=(z-hallLow[3])*hallCut;
             w=w*.35+hallLow[0]*.65;x=x*.35+hallLow[1]*.65;y=y*.35+hallLow[2]*.65;z=z*.35+hallLow[3]*.65;
             w*=hallKeep[0];x*=hallKeep[1];y*=hallKeep[2];z*=hallKeep[3];
             hall[0].Push(into+.5*(w+x+y+z));hall[1].Push(into+.5*(w-x+y-z));hall[2].Push(into+.5*(w+x-y-z));hall[3].Push(into+.5*(w-x-y+z));
-            left+=(w+y)*.56;right+=(x+z)*.56;
+            double returnGain=.29+.27*tunnel;
+            left+=(w+y)*returnGain;right+=(x+z)*returnGain;
         }
         // Air tumbling in through the opening: deep, uneven, and with the square of the speed.
         private void Buffet(double white,double other,ref double left,ref double right)

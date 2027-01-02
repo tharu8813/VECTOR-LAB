@@ -67,7 +67,7 @@ namespace VectorLab.Research
         {
             if(!bannerSince.TryGetValue(text,out var since)||since.Frame<Time.frameCount-2)since.From=motion.Now;bannerSince[text]=(since.From,Time.frameCount);
             float t=motion.Still||menu==null?1:UiMotion.Out((motion.Now-since.From)/.34f),keep=uiAlpha;uiAlpha*=t;
-            float width=Mathf.Max(240,menuLabel.CalcSize(new GUIContent(text)).x/menuScale+62),x=middle-width*.5f,at=y-(Calm?0:12*(1-t));
+            float width=Mathf.Max(240,UiCalcWidth(menuLabel,text)/menuScale+62),x=middle-width*.5f,at=y-(Calm?0:12*(1-t));
             UiBox(x,at,width,38,UiPanel);UiBox(x,at,3,38,color,0);UiPicture(icon,x+14,at+8,22,color);
             UiLabel(Scaled(x+46,at,width-56,37),text,menuLabel,UiText);uiAlpha=keep;return y+42;
         }
@@ -451,7 +451,7 @@ namespace VectorLab.Research
                 }
                 else
                 {
-                    float kw=Mathf.Max(26f,menuKey.CalcSize(new GUIContent(r.KeyText)).x/menuScale+12f);
+                    float kw=Mathf.Max(26f,UiCalcWidth(menuKey,r.KeyText)/menuScale+12f);
                     UiOutline(ix,ry+4,kw,20,new Color(1,1,1,.36f),3,1);
                     UiLabel(Scaled(ix,ry+4,kw,20),r.KeyText,menuKey,UiText);
                     ix+=kw+8f;

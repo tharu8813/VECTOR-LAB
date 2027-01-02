@@ -234,7 +234,7 @@ namespace VectorLab.Game.Menu
             var picture=new List<string>();
             void Part(string name,string value)=>picture.Add("\n    "+MenuJson.Quote(name)+": "+value);
             Part("scale",Number(Picture.Scale));Part("distance",Number(Picture.Distance));Part("autoScale",Flag(Picture.AutoScale));Part("antiAliasing",MenuJson.Quote(Picture.AntiAliasing.ToString()));
-            Part("shadows",MenuJson.Quote(Picture.Shadows.ToString()));Part("textures",MenuJson.Quote(Picture.Textures.ToString()));Part("grass",MenuJson.Quote(Picture.Grass.ToString()));
+            Part("anisotropy",MenuJson.Quote(Picture.Anisotropy.ToString()));Part("shadows",MenuJson.Quote(Picture.Shadows.ToString()));Part("textures",MenuJson.Quote(Picture.Textures.ToString()));Part("grass",MenuJson.Quote(Picture.Grass.ToString()));
             Part("ambientOcclusion",Flag(Picture.AmbientOcclusion));Part("contactShadows",Flag(Picture.ContactShadows));Part("clouds",MenuJson.Quote(Picture.Clouds.ToString()));Part("bloom",Flag(Picture.Bloom));Part("motionBlur",Flag(Picture.MotionBlur));Part("mist",MenuJson.Quote(Picture.Mist.ToString()));Part("mirrors",Flag(Picture.Mirrors));Part("bounceLight",MenuJson.Quote(Picture.BounceLight.ToString()));Part("surroundings",MenuJson.Quote(Picture.Surroundings.ToString()));Part("rayTracing",Flag(Picture.RayTracing));
             Line("picture","{"+string.Join(",",picture)+"\n  }");
             Line("dlss",MenuJson.Quote(Dlss.ToString()));Line("vsync",Flag(VSync));Line("frameLimit",FrameLimit.ToString(CultureInfo.InvariantCulture));Line("showFps",Flag(ShowFps));
@@ -421,6 +421,7 @@ namespace VectorLab.Game.Menu
                 case "autoScale":return Flagged(value,ref p.AutoScale);
                 case "antiAliasing":return Named(value,ref p.AntiAliasing);
                 case "shadows":return Named(value,ref p.Shadows);
+                case "anisotropy":return Named(value,ref p.Anisotropy);
                 case "textures":return !"Off".Equals(value)&&Named(value,ref p.Textures);
                 case "grass":return Named(value,ref p.Grass);
                 case "ambientOcclusion":return Flagged(value,ref p.AmbientOcclusion);

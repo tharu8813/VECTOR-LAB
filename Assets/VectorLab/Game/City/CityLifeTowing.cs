@@ -231,7 +231,7 @@ namespace VectorLab.Research
             // From where it stands now it may be another way than the one that was meant.
             if(it!=null&&(u.Plan==null||!Joins(u))){u.Plan=truck.Body.Lane<0?null:Plans_(u,it,truck.Body.Lane,truck.Body.Lane);if(u.Plan!=null&&!Joins(u))u.Plan=null;}
             if(it!=null&&u.Plan!=null)foreach(var _ in Rolls_(u,true,ok=>back=ok))yield return 0;
-            Car w=null;if(back&&u.Own){Say(u,Word.TakesOwn);for(double t=World.Time+30;World.Time<t&&u.Hook!=Own;){if(Now(400))Say(u,Word.TakesOwn);yield return 0;}if(u.Hook==Own){w=Own;c.OwnCar=false;}}else if(back)w=u.Hook;
+            Car w=null;if(back&&u.Own&&Own!=null&&(Held(Own,u.Plan.ByRear)-Hitch(u)).Length<=4.2){Say(u,Word.TakesOwn);for(double t=World.Time+30;World.Time<t&&u.Hook!=Own;){if(Now(400))Say(u,Word.TakesOwn);yield return 0;}if(u.Hook==Own){w=Own;c.OwnCar=false;}}else if(back&&!u.Own)w=u.Hook;
             if(w!=null&&(w.On!=null||w!=Own&&!Cars.Contains(w)||(Held(w,u.Plan.ByRear)-Hitch(u)).Length>4.2))w=null;
             if(w==null)
             {

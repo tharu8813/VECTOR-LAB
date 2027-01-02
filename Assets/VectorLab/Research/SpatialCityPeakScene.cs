@@ -86,10 +86,10 @@ namespace VectorLab.Research
             {
                 var p=fence[i];var q=fence[i+1];var way=q-p;float l=way.magnitude;if(l<.05f)continue;way/=l;bars.Add((p,p+Vector3.up*1.18f,.035f,.035f,Part.Metal,6));foreach(float y in new[]{.25f,.7f,1.15f})bars.Add((p+Vector3.up*y,q+Vector3.up*y,.028f,.028f,Part.Metal,6));
                 poles.Add(StaticBoxContact.Turned((p+q)*.5f+Vector3.up*.4f,new Vector3(l*.5f+.04f,.8f,.10f),way));bool terrace=SpatialCityPeak.Terrace(p.x,p.z)<1.5;
-                // Locks of those who were here, most of them where the view is best.
-                if(terrace||i%5==0)for(int k=0;k<(terrace?14:5);k++){var c=p+way*(l*((k+.5f)/(terrace?14:5)));bits.Add((c+Vector3.up*(k%3==0?.66f:k%3==1?1.1f:.60f),new Vector3(.07f,.09f,.07f),k%4==0?Part.Red:k%4==1?Part.LineYellow:k%4==2?Part.Water:Part.Trim));}
-                // Lamps a little inside of it.
-                since+=l;if(since<21||terrace||i<3||i>fence.Count-4)continue;since=0;double e=.05,gx=(SpatialCityPeak.Paved(p.x+e,p.z)-SpatialCityPeak.Paved(p.x-e,p.z)),gz=(SpatialCityPeak.Paved(p.x,p.z+e)-SpatialCityPeak.Paved(p.x,p.z-e));var inwards=new Vector3((float)-gx,0,(float)-gz).normalized;Lamp(p+inwards*.75f,inwards,5.8f,2.6f);
+                // Locks of those who were here, snapped cleanly to the rail heights (.67f and 1.12f).
+                if(terrace||i%5==0)for(int k=0;k<(terrace?14:5);k++){var c=p+way*(l*((k+.5f)/(terrace?14:5)));bits.Add((c+Vector3.up*(k%2==0?.67f:1.12f),new Vector3(.07f,.09f,.07f),k%4==0?Part.Red:k%4==1?Part.LineYellow:k%4==2?Part.Water:Part.Trim));}
+                // Lamps a little inside of it (including warm low bollard lighting along the observation terrace).
+                since+=l;if(since<(terrace?15:21)||i<3||i>fence.Count-4)continue;since=0;double e=.05,gx=(SpatialCityPeak.Paved(p.x+e,p.z)-SpatialCityPeak.Paved(p.x-e,p.z)),gz=(SpatialCityPeak.Paved(p.x,p.z+e)-SpatialCityPeak.Paved(p.x,p.z-e));var inwards=new Vector3((float)-gx,0,(float)-gz).normalized;Lamp(p+inwards*.75f,inwards,terrace?PathLamp:5.8f,terrace?.5f:2.6f);
             }
             // On the island: four over the road round it, and low ones between the benches.
             for(int i=0;i<4;i++){double a=gate+(i*3+2.5)*Math.PI/7,r=SpatialCityHill.Island-1.1;Lamp(PeakAt(a,r),(PeakAt(a,r)-PeakAt(0,0)).normalized,5.6f,2.6f);a+=Math.PI/7;Lamp(PeakAt(a,18.6),(PeakAt(0,0)-PeakAt(a,18.6)).normalized,PathLamp,.5f);}

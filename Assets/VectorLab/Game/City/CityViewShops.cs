@@ -23,9 +23,14 @@ namespace VectorLab.Research
         private bool roomsKnown;
         private Light[] shopLights;
         private readonly int[] lit=new int[4];
+        // Cache a superset of the candidates. The final distance tests and the
+        // original order (including equal-distance light priority) stay unchanged.
+        private readonly List<int> roomCandidates=new List<int>();
+        private Vector3 roomEye;
+        private int roomCount=-1;
         private void ShowRooms(Vector3 eye,bool jump,float lamps)
         {
-            ShowTower(eye);ShowWays(eye);if(!roomsKnown)
+            ShowTower(eye);UpdateBridgeLifts();ShowWays(eye);if(!roomsKnown)
             {
                 roomsKnown=true;var shader=Resources.Load<Shader>("VectorLabShopRoom");var picture=Resources.Load<Texture2D>("Surfaces/Goods");
                 if(shader!=null&&shader.isSupported&&picture!=null){roomLook=new Material(shader){name="Shop room"};roomLook.SetTexture("_MainTex",picture);roomLook.SetFloat("_Glow",shopGlow);materials.Add(roomLook);
@@ -49,15 +54,22 @@ namespace VectorLab.Research
                 if(pair.Value.Work!=null){if(pair.Value.Work.IsCompleted&&entered++<1)Enter(pair.Key,pair.Value);else making++;}
             }
             foreach(int i in goneRooms){var gone=near[i];if(gone.Item!=null)UnityEngine.Object.Destroy(gone.Item);if(gone.Board!=null)UnityEngine.Object.Destroy(gone.Board);if(gone.Plate!=null)UnityEngine.Object.Destroy(gone.Plate);if(gone.Metro!=null)UnityEngine.Object.Destroy(gone.Metro);if(gone.Mesh!=null)UnityEngine.Object.Destroy(gone.Mesh);if(gone.Words!=null)UnityEngine.Object.Destroy(gone.Words);near.Remove(i);}goneRooms.Clear();
-            int left=jump?400:Math.Max(0,3-making);
-            for(int i=0;i<all.Count;i++)
+            int left=jump?12:Math.Max(0,3-making);
+            const float margin=16;
+            if(jump || roomCount!=all.Count || (eye-roomEye).sqrMagnitude>=margin*margin)
+            {
+                roomEye=eye;roomCount=all.Count;roomCandidates.Clear();
+                const float radius=100+margin+1;
+                for(int i=0;i<all.Count;i++)
+                    if(Flat(all[i].Middle,eye)<=radius*radius)roomCandidates.Add(i);
+            }
+            foreach(int i in roomCandidates)
             {
                 var r=all[i];var m=r.Middle;float dx=m.x-eye.x,dz=m.z-eye.z,d=dx*dx+dz*dz,far=r.Y<-1&&eye.y<.5f?100:farRoom;if(d>far*far)continue;
                 if(left>0&&!near.ContainsKey(i)){left--;near.Add(i,Begin(r));}
                 // The nearest first (skip vacant shops whose lights are off).
                 if(ShopLightsEnabled&&lamps>0&&Math.Abs(r.Y)<1&&r.Fit!=ShopRooms.Fit.Vacant)for(int k=0;k<lit.Length;k++)if(lit[k]<0||d<Flat(all[lit[k]].Middle,eye)){for(int q=lit.Length-1;q>k;q--)lit[q]=lit[q-1];lit[k]=i;break;}
             }
-            if(jump)foreach(var pair in near)if(pair.Value.Work!=null){pair.Value.Work.Wait();Enter(pair.Key,pair.Value);}
             for(int k=0;k<shopLights.Length;k++)
             {
                 var l=shopLights[k];bool on=ShopLightsEnabled&&lamps>.02f&&lit[k]>=0;if(l.enabled!=on)l.enabled=on;if(!on)continue;var r=all[lit[k]];var out_=r.Into*-1;
@@ -78,7 +90,7 @@ namespace VectorLab.Research
             void Words(SpatialDrivingRoadPreset.SurfaceMesh words,Material look,ref Mesh kept,ref GameObject shown)
             {
             if(words==null||look==null)return;
-                kept=new Mesh{name="Boards",vertices=words.Vertices,normals=words.Normals};kept.SetUVs(0,words.Uv);kept.SetTriangles(words.High,0);kept.RecalculateBounds();var board=Item("Boards",root.transform,kept,new[]{look});board.shadowCastingMode=ShadowCastingMode.Off;board.receiveShadows=false;board.transform.localPosition=r.Corner;board.transform.localRotation=item.transform.localRotation;shown=board.gameObject;
+                kept=new Mesh{name="Boards",vertices=words.Vertices,normals=words.Normals};kept.SetUVs(0,words.Uv);kept.SetTriangles(words.High,0);kept.RecalculateBounds();kept.UploadMeshData(true);var board=Item("Boards",root.transform,kept,new[]{look});board.shadowCastingMode=ShadowCastingMode.Off;board.receiveShadows=false;board.transform.localPosition=r.Corner;board.transform.localRotation=item.transform.localRotation;shown=board.gameObject;
             }
         }
         // Doors have the colour of the front they belong to.

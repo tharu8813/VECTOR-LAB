@@ -68,6 +68,8 @@ namespace VectorLab.Game
             ticks=session.Ticks;Now+=Dt;
             Particles.Step(Dt);
             for(int i=0;i<4;i++)Wheel(i);
+            if(Touching>0){int dirt=0,grass=0;for(int k=0;k<4;k++)if(touching[k]){if(under[k]==DrivingSurface.Dirt)dirt++;else if(under[k]==DrivingSurface.Grass)grass++;}
+                Under=dirt>1&&dirt>=grass?DrivingSurface.Dirt:grass>1?DrivingSurface.Grass:DrivingSurface.Asphalt;}
             Body();Engine();Exhaust();
             int fell=Glass.Step(session.Rig.Solver);
             for(int p=0;fell!=0;p++,fell>>=1)if((fell&1)!=0)Shatter(p);
@@ -114,9 +116,6 @@ namespace VectorLab.Game
             levels[i]+=(Slide(slice.Forward,slice.Lateral,rim)-levels[i])*.25f;
             float level=levels[i];var surface=SurfaceAt(session.Road,ground.x,ground.z);
             touching[i]=true;under[i]=surface;
-            // The loudest ground wins as soon as two wheels are on it.
-            if(i==3){int dirt=0,grass=0;for(int k=0;k<4;k++)if(touching[k]){if(under[k]==DrivingSurface.Dirt)dirt++;else if(under[k]==DrivingSurface.Grass)grass++;}
-                Under=dirt>1&&dirt>=grass?DrivingSurface.Dirt:grass>1?DrivingSurface.Grass:DrivingSurface.Asphalt;}
             float water=Water;var speed=rig.HubVelocity(c);var travel=speed-normal*Vector3.Dot(speed,normal);
             if(level>.05f&&travel.sqrMagnitude>.04f)Marks.Add(i,ground,normal,travel,level*(1-.7f*water),surface,Now);else Marks.Lift(i);
             float slip=(float)Math.Sqrt((rim-slice.Forward)*(rim-slice.Forward)+slice.Lateral*slice.Lateral);

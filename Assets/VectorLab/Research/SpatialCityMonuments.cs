@@ -19,7 +19,7 @@ namespace VectorLab.Research
         // The highest of them that somebody at this height stands on; NaN on the open ground.
         public static double RaisedFloor(double x,double y,double z)
         {
-            if(!SpatialCity.Seoul||x<1640||x>2010)return double.NaN;Lay();double best=double.NaN;foreach(var r in raises)
+            if(!SpatialCity.Seoul)return double.NaN;Lay();if(raises.Count==0)return double.NaN;double best=double.NaN;foreach(var r in raises)
             {
                 if(x<r.X0||x>r.X1||z<r.Z0||z>r.Z1)continue;double t=r.Way<0?1:r.Way==0?(r.X1-x)/(r.X1-r.X0):r.Way==1?(x-r.X0)/(r.X1-r.X0):r.Way==2?(r.Z1-z)/(r.Z1-r.Z0):(z-r.Z0)/(r.Z1-r.Z0),h=Base+r.Low+(r.High-r.Low)*t;
                 if(h<y+1.3&&!(best>=h))best=h;
@@ -189,11 +189,11 @@ namespace VectorLab.Research
             }
             float g_=r.Long(1);foreach(int s in new[]{-1,1})
             {
-                var end=r.At(0,1,1,false)+(r.AlongX?Vector3.right:Vector3.forward)*(s*(g_-.25f));if(g_>.5f)on(Part.RoofTile).Figure(SpatialCitySculpture.Ridge,end+Vector3.up*.30f,r.AlongX?(s>0?(float)Math.PI*.5f:-(float)Math.PI*.5f):s>0?0:(float)Math.PI,Math.Min(1.25f,.55f+r.Rise*.14f));
+                var end=r.At(0,1,1,false)+(r.AlongX?Vector3.right:Vector3.forward)*(s*(g_-.25f));if(g_>.5f)on(Part.Giwa).Figure(SpatialCitySculpture.Ridge,end+Vector3.up*.30f,r.AlongX?(s>0?(float)Math.PI*.5f:-(float)Math.PI*.5f):s>0?0:(float)Math.PI,Math.Min(1.25f,.55f+r.Rise*.14f));
                 foreach(int c in new[]{-1,1})
                 {
-                    Vector3 On_(float v)=>r.At(c*r.D*(1-v),v,s,true);var tip=On_(.05f);var in_=On_(.12f)-tip;float turn=(float)Math.Atan2(in_.x,in_.z);on(Part.RoofTile).Figure(SpatialCitySculpture.Dragon,tip+Vector3.up*.16f,turn,1.15f);
-                    float length=0,step=.55f;for(int k=0;k<beasts;k++){length+=step;float v=.05f+length/(r.D*1.55f);if(v>r.Hip-.14f)break;var at=On_(v);on(Part.RoofTile).Figure(SpatialCitySculpture.Beast,at+Vector3.up*.42f,turn,.92f);}
+                    Vector3 On_(float v)=>r.At(c*r.D*(1-v),v,s,true);var tip=On_(.05f);var in_=On_(.12f)-tip;float turn=(float)Math.Atan2(in_.x,in_.z);on(Part.Giwa).Figure(SpatialCitySculpture.Dragon,tip+Vector3.up*.16f,turn,1.15f);
+                    float length=0,step=.55f;for(int k=0;k<beasts;k++){length+=step;float v=.05f+length/(r.D*1.55f);if(v>r.Hip-.14f)break;var at=On_(v);on(Part.Giwa).Figure(SpatialCitySculpture.Beast,at+Vector3.up*.42f,turn,.92f);}
                 }
             }
         }
@@ -245,7 +245,7 @@ namespace VectorLab.Research
                         {
                             float d=.24f*t,w=.30f+.12f*(tiers-t),b=y+.13f+.25f*t;f.Painted(ArmPatch,a-w,a+w,b,b+.14f,d-.055f,d+.055f);f.Painted(ArmPatch,a-.06f,a+.06f,b,b+.15f,-.10f,d+.36f);foreach(float e in new[]{-w+.07f,0,w-.07f})f.Painted(ArmEnd,a+e-.075f,a+e+.075f,b+.14f,b+.25f,d-.075f,d+.075f);
                             // A tongue that points down and out.
-                            f.Quad(Part.LineYellow,f.P(a-.055f,b+.02f,d+.36f),f.P(a+.055f,b+.02f,d+.36f),f.P(a+.03f,b-.09f,d+.52f),f.P(a-.03f,b-.09f,d+.52f),f.N+Vector3.up);f.Quad(Part.LineYellow,f.P(a-.055f,b,d+.36f),f.P(a+.055f,b,d+.36f),f.P(a+.03f,b-.10f,d+.52f),f.P(a-.03f,b-.10f,d+.52f),Vector3.down);
+                            f.Quad(Part.Dancheong,f.P(a-.055f,b+.02f,d+.36f),f.P(a+.055f,b+.02f,d+.36f),f.P(a+.03f,b-.09f,d+.52f),f.P(a-.03f,b-.09f,d+.52f),f.N+Vector3.up);f.Quad(Part.Dancheong,f.P(a-.055f,b,d+.36f),f.P(a+.055f,b,d+.36f),f.P(a+.03f,b-.10f,d+.52f),f.P(a-.03f,b-.10f,d+.52f),Vector3.down);
                         }
                     }
                 }

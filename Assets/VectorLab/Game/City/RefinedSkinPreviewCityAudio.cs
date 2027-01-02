@@ -19,6 +19,8 @@ namespace VectorLab.Research
             if(Application.isBatchMode||soundMuted||!running||!CityActive||InTunnelNow||Below||Riding)
             {
                 if(jetVoice!=null&&jetVoice.isPlaying)jetVoice.Stop();
+                if(crosswalkVoice!=null&&crosswalkVoice.isPlaying)crosswalkVoice.Stop();
+                jetAge=-1f;
                 return;
             }
             var at=DrawnPlace;
@@ -105,6 +107,18 @@ namespace VectorLab.Research
             jetDir=-jetDir;jetAge=0f;
             jetVoice.transform.position=new Vector3((float)OuterLand.RunwayX,140f,(float)at.Z-jetDir*450f);
             jetVoice.volume=.01f;jetVoice.pitch=1.16f;jetVoice.Play();
+        }
+
+        private void ReleaseCityAudio()
+        {
+            if(crosswalkVoice!=null)Destroy(crosswalkVoice.gameObject);
+            if(jetVoice!=null)Destroy(jetVoice.gameObject);
+            crosswalkVoice=jetVoice=null;
+            if(birdWalkClip!=null)Destroy(birdWalkClip);
+            if(cricketWalkClip!=null)Destroy(cricketWalkClip);
+            if(jetFlyClip!=null)Destroy(jetFlyClip);
+            birdWalkClip=cricketWalkClip=jetFlyClip=null;
+            jetAge=-1f;
         }
 
         // Korean N-S pedestrian signal: crisp two-note bird chirp ("ppi-ppippi").

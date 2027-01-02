@@ -227,7 +227,7 @@ namespace VectorLab.Research
         // The meter: what the trip costs so far, by the rates of Seoul.
         private void CabPage(float w,float h,in Paint5 c)
         {
-            bool busy=jobKind==JobKind.Taxi||tripMetres>30;int fare=4800+(int)(Mathf.Max(0,tripMetres-1600)/131)*100;UiBox(6,6,w*.30f,24,busy?c.Mark:UiSerious,4);Write(6,6,w*.30f,24,busy?Say("주행","HIRED"):Say("빈차","FREE"),13,c.Back,TextAnchor.MiddleCenter,false,true);
+            bool busy=jobs.Kind==DrivingJobKind.Taxi||tripMetres>30;int fare=4800+(int)(Mathf.Max(0,tripMetres-1600)/131)*100;UiBox(6,6,w*.30f,24,busy?c.Mark:UiSerious,4);Write(6,6,w*.30f,24,busy?Say("주행","HIRED"):Say("빈차","FREE"),13,c.Back,TextAnchor.MiddleCenter,false,true);
             Write(w*.36f,6,w*.40f,24,ClockNow,14,c.Dim,TextAnchor.MiddleLeft,true);Write(w-70,6,62,24,AirNow,12,c.Dim,TextAnchor.MiddleRight,true);
             UiBox(6,35,w-12,50,c.Card,4);Write(12,35,w*.30f,50,Say("요금(원)","Fare (won)"),11,c.Dim);Write(w*.30f,35,w*.70f-16,50,fare.ToString("N0",CultureInfo.InvariantCulture),36,c.Mark,TextAnchor.MiddleRight,true,true);
             Write(8,88,w*.5f,16,Say("거리 ","Dist. ")+TripNow,11,c.Ink);Write(w*.5f,88,w*.5f-8,16,Say("시간 ","Time ")+TripClock,11,c.Ink,TextAnchor.MiddleRight);

@@ -274,15 +274,15 @@ MonoBehaviour:
     supportDitheringCrossFade: 0
     supportRuntimeAOVAPI: 0
     supportTerrainHole: 0
-    lightProbeSystem: 1
+    lightProbeSystem: 0
     oldLightProbeSystem: 0
-    probeVolumeMemoryBudget: 1024
+    probeVolumeMemoryBudget: 32
     supportProbeVolumeGPUStreaming: 0
     supportProbeVolumeDiskStreaming: 0
     probeVolumeSHBands: 1
     supportProbeVolumeScenarios: 0
-    supportProbeVolumeScenarioBlending: 1
-    probeVolumeBlendingMemoryBudget: 128
+    supportProbeVolumeScenarioBlending: 0
+    probeVolumeBlendingMemoryBudget: 0
     supportRayTracing: 1
     supportVFXRayTracing: 0
     supportedRayTracingMode: 1
@@ -549,12 +549,12 @@ MonoBehaviour:
   diffusionProfileSettings: {fileID: 0}
   m_VolumeProfile: {fileID: 0}
   virtualTexturingSettings:
-    streamingCpuCacheSizeInMegaBytes: 256
+    streamingCpuCacheSizeInMegaBytes: 64
     streamingMipPreloadTexturesPerFrame: 0
     streamingPreloadMipCount: 1
     streamingGpuCacheSettings:
     - format: 0
-      sizeInMegaBytes: 128
+      sizeInMegaBytes: 64
   m_UseRenderGraph: 1
   m_CompositorCustomVolumeComponentsList:
     m_InjectionPoint: 1

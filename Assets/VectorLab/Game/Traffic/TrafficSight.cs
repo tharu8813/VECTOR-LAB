@@ -67,6 +67,7 @@ namespace VectorLab.Game.Traffic
         {
             b.Id=a.Id;b.External=true;b.Walker=a.Walker;b.Waiting=a.Waiting;b.Length=a.Length;b.Width=a.Width;b.Position=a.Position;
             b.Heading=a.Heading;b.Speed=a.Speed;b.Acceleration=a.Acceleration;b.YawRate=a.YawRate;b.Lane=a.Lane;b.LaneDistance=a.LaneDistance;
+            b.Backs=a.Backs;b.Works=a.Works;b.Room=a.Room;b.Drags=a.Drags;b.StoppedTime=a.StoppedTime;
         }
     }
 

@@ -288,7 +288,7 @@ UiBox(20,40,width-40,1.5f,UiLine,1);
             // An open wheel has the lower half; the answer to it comes above it.
             if(wheelSeen>.01f)y=UiHeight*.5f-292;
             // Up into its place, and away again.
-            float came=motion.Still?1:UiMotion.Out((ToastSeconds-left)/.28f),alpha=came*Mathf.Clamp01(left*4),width=menuLabel.CalcSize(new GUIContent(toastText)).x/menuScale+58,x=middle-width*.5f;if(!Calm)y+=10*(1-came);
+            float came=motion.Still?1:UiMotion.Out((ToastSeconds-left)/.28f),alpha=came*Mathf.Clamp01(left*4),width=menuLabel.CalcSize(UiContent(toastText)).x/menuScale+58,x=middle-width*.5f;if(!Calm)y+=10*(1-came);
             var panel=UiPanel;panel.a*=alpha;UiBox(x,y,width,36,panel);
             UiPicture(toastIcon,x+14,y+8,20,new Color(UiMark.r,UiMark.g,UiMark.b,alpha));
             UiLabel(Scaled(x+42,y,width-46,35),toastText,menuLabel,new Color(UiText.r,UiText.g,UiText.b,alpha));

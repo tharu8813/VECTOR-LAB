@@ -13,14 +13,14 @@ namespace VectorLab.Research
         private string towerText;
         // Only words, no key to press.
         private bool towerTells;
-        private void Tell(float w,float h,string text){float width=menuLabel.CalcSize(new GUIContent(text)).x/menuScale+36;UiBox(w*.5f-width*.5f,h-96,width,40,UiPanel,10);UiLabel(Scaled(w*.5f-width*.5f,h-96,width,40),text,menuValue,UiText);}
+        private void Tell(float w,float h,string text){float width=menuLabel.CalcSize(UiContent(text)).x/menuScale+36;UiBox(w*.5f-width*.5f,h-96,width,40,UiPanel,10);UiLabel(Scaled(w*.5f-width*.5f,h-96,width,40),text,menuValue,UiText);}
         private bool InTower=>OnFoot&&CityActive&&SpatialCityTower.Of(foot.Position.X,footY,foot.Position.Z)!=SpatialCityTower.Place.Outside;
         // The telescope one looks through.
         private Indoor.Thing scope;
         private AudioSource liftHum;
         private void StepTower(float dt)
         {
-            towerText=null;towerTells=false;if(!SpatialCityTower.Here||!SpatialCityTower.Near(foot.Position.X,foot.Position.Z,30)){HumLift(0);return;}
+            towerText=null;towerTells=false;if(!SpatialCityTower.Here||!SpatialCityTower.Near(foot.Position.X,foot.Position.Z,30)){if(!InOverpassLift)HumLift(0);return;}
             var lift=SpatialCityTower.Lift;SpatialCityTower.Local(foot.Position.X,foot.Position.Z,out float a,out float b);// The doors see whoever stands in them, and whoever walks up to them.
             bool coming=foot.Speed>.3&&Math.Cos(foot.Heading)*SpatialCityTower.Into.x+Math.Sin(foot.Heading)*SpatialCityTower.Into.z>.5,doorway=Math.Abs(a)<SpatialCityTower.Gap+.3f&&b<-SpatialCityTower.Car+.35f&&b>-SpatialCityTower.Core-(coming?1.5f:.35f);
             cityLife.FootHigh=footY;cityLife.LiftDriven=cityLife.World.Time+dt*1.5;
@@ -29,7 +29,7 @@ namespace VectorLab.Research
             towerTells=aboard&&lift.Moves;if(towerTells)towerText=(lift.Goal==1?Say("전망대로 올라가는 중","Going up to the deck"):Say("1층으로 내려가는 중","Going down to the hall"))+"  ·  "+(int)Math.Round(lift.Rise)+" m";
         }
         // A low hum while it goes, made once.
-        private void HumLift(float share)
+        private void HumLift(float share,Vector3? at=null)
         {
             if(share<=0||soundMuted||Application.isBatchMode){if(liftHum!=null&&liftHum.isPlaying)liftHum.Stop();return;}
             if(liftHum==null)
@@ -39,7 +39,7 @@ namespace VectorLab.Research
                 for(int i=0;i<2000;i++){float k=i/2000f;data[data.Length-2000+i]=data[data.Length-2000+i]*(1-k)+data[i]*k;}
                 var clip=AudioClip.Create("Lift",data.Length-2000,1,rate,false);var cut=new float[data.Length-2000];Array.Copy(data,2000,cut,0,cut.Length);clip.SetData(cut,0);var g=new GameObject("TowerLiftHum");g.transform.SetParent(transform,false);liftHum=g.AddComponent<AudioSource>();liftHum.clip=clip;liftHum.loop=true;liftHum.playOnAwake=false;liftHum.spatialBlend=.72f;liftHum.dopplerLevel=0;liftHum.minDistance=2.5f;liftHum.maxDistance=22f;liftHum.rolloffMode=AudioRolloffMode.Logarithmic;
             }
-            liftHum.transform.position=SpatialCityTower.At(0,0,SpatialCityTower.Low+(float)SpatialCityTower.Lift.Rise+2.6f);
+            liftHum.transform.position=at??SpatialCityTower.At(0,0,SpatialCityTower.Low+(float)SpatialCityTower.Lift.Rise+2.6f);
             liftHum.volume=.05f+.16f*share;liftHum.pitch=.75f+.4f*share;if(!liftHum.isPlaying)liftHum.Play();
         }
         private void ReleaseTower(){scope=null;footCamera.Scope=null;towerText=null;HumLift(0);}

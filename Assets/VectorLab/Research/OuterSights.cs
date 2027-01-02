@@ -11,8 +11,8 @@ namespace VectorLab.Research
         {
             new Sight{Id="Circuit",Korean="서율 레이싱 서킷",English="Seoyul racing circuit",X=CircuitX,Z=CircuitZ-120,GoalX=4790,GoalZ=540},
             new Sight{Id="Proving",Korean="주행·충돌 시험장",English="Proving ground",X=ProvingX,Z=ProvingZ+120,GoalX=4550,GoalZ=-316},
-            new Sight{Id="Village",Korean="햇살마을",English="Sunny village",X=3460,Z=770,GoalX=3440,GoalZ=779},
-            new Sight{Id="Village",Korean="솔밭마을",English="Pine village",X=3500,Z=-705,GoalX=3500,GoalZ=-703},
+            new Sight{Id="Village",Korean="햇살마을",English="Sunny village",X=3710,Z=780,GoalX=3810,GoalZ=790},
+            new Sight{Id="Village",Korean="솔밭마을",English="Pine village",X=3750,Z=-708,GoalX=3730,GoalZ=-700},
             new Sight{Id="Airport",Korean="인만공항",English="Inman airport",X=-5360,Z=0,GoalX=-5262,GoalZ=0},
         };
         // Where a drive begins: on which spot and which way, in quarters of a turn to the right from +z.
@@ -43,7 +43,7 @@ namespace VectorLab.Research
                     if(OuterLand.Beyond(at,z))
                     {
                         double high=OuterLand.Ground(at,z),pond=Math.Sqrt((at-OuterLand.PondX)*(at-OuterLand.PondX)+(z-OuterLand.PondZ)*(z-OuterLand.PondZ));
-                        if(at<-1000&&high<OuterLand.Sea||pond<OuterLand.PondR-14){r=24;g=44;b=66;}else if(at<-1100&&high<-.4){r=74;g=72;b=58;}
+                        if(at<-1000&&high<OuterLand.Sea||pond<OuterLand.PondR-14||OuterLand.RiverDistance(at,z)<OuterLand.RiverHalfWidth){r=24;g=44;b=66;}else if(at<-1100&&high<-.4){r=74;g=72;b=58;}
                         else{int kind=SpatialCityScenery.FieldNear(at,z);if(kind==1||kind==3){r=44;g=66;b=42;}else if(kind==2){r=74;g=70;b=40;}else if(kind==4){r=66;g=74;b=76;}else{double up=Math.Min(1,Math.Max(0,(high-6)/90));r=36-8*up;g=52-10*up;b=44-6*up;}}
                         double edge=OuterLand.Edge(at,z,out _,out _),paved=Math.Max(0,Math.Min(1,.5-edge*Metre));
                         if(OuterLand.OnCircuit(at,z)){OuterLand.ToCircuit(at,z,out double lx,out double lz);if(Circuit.InPit(lx,lz))paved=1;else if(Circuit.Nearest(lx,lz,out var on))paved=Math.Max(paved,Math.Max(0,Math.Min(1,.5-(Math.Abs(on.Side)-7)*Metre)));}

@@ -67,6 +67,7 @@ namespace VectorLab.Research
         private static HttpClient Make(){var c=new HttpClient{Timeout=TimeSpan.FromSeconds(15),MaxResponseContentBufferSize=Largest};c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent","VectorLab-Radio/1");return c;}
         private readonly object gate=new object(),frames=new object();
         private readonly CancellationTokenSource stop=new CancellationTokenSource();
+        private int threads=2;
         private readonly string address;
         private float[] store;private int rate;private long written;private double taken;private bool filling=true;
         // Which second of the broadcast a sample belongs to.
@@ -131,8 +132,9 @@ namespace VectorLab.Research
                 }
             }
             catch(ObjectDisposedException){}
-            finally{decoder?.Dispose();}
+            finally{decoder?.Dispose();Done();}
         }
+        private void Done(){if(System.Threading.Interlocked.Decrement(ref threads)==0)stop.Dispose();}
         // Bits a second that are plenty for a screen of this size.
         private const long PictureRate=3000000;
         private void Keep(float[] samples,int count,int hz,int channels,double time)
@@ -188,7 +190,7 @@ namespace VectorLab.Research
                 }
             }
             catch(ObjectDisposedException){}
-            finally{decoder?.Dispose();}
+            finally{decoder?.Dispose();Done();}
         }
         private int broken;
         private VideoFrame Spare(int bytes){lock(frames)return spare.Count>0?spare.Pop():new VideoFrame();}
@@ -210,7 +212,7 @@ namespace VectorLab.Research
                 Monitor.PulseAll(frames);which=number;return shown;
             }
         }
-        public void Dispose(){condition=RadioStream.Condition.Off;stop.Cancel();lock(frames)Monitor.PulseAll(frames);}
+        public void Dispose(){condition=RadioStream.Condition.Off;try{stop.Cancel();}catch(ObjectDisposedException){}lock(frames)Monitor.PulseAll(frames);}
     }
     // The television of the car: broadcasts that their stations send openly, without a key that expires or a lock.
     public static class CarTv

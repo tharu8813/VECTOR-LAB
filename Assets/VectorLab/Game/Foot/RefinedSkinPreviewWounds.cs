@@ -37,7 +37,7 @@ namespace VectorLab.Research
             fainting=true;var who=foot;for(int end=completed+260;completed<end&&foot==who;)yield return null;while(mending&&foot==who)yield return null;
             if(foot==who)
             {
-                if(InShop)ClosePanel();EndTrunk();SpatialCityVenues.Site ward=null;
+                if(InShop)ClosePanel();CloseShopUi();kioskZoom=0;EndTrunk();SpatialCityVenues.Site ward=null;
                 if(CityActive){float near=float.MaxValue;foreach(var s in SpatialCityVenues.All)if(s.Sort==SpatialCityVenues.Sort.Hospital){float d=new Vector2(s.Door.x-(float)foot.Position.X,s.Door.z-(float)foot.Position.Z).magnitude;if(d<near){near=d;ward=s;}}}
                 bool others=OthersPay;int won=others?0:Math.Min(FoundWon,wallet.Account);
                 yield return Fade(ward!=null?Say("정신을 잃었습니다 · 병원으로 옮겨집니다","You passed out · on the way to the hospital"):Say("정신을 잃었습니다","You passed out"),2.8f,()=>
@@ -90,6 +90,7 @@ namespace VectorLab.Research
         // ---- The display ----
 
         private Texture2D woundEdge;
+        private void ReleaseWounds(){if(woundEdge!=null){Destroy(woundEdge);woundEdge=null;}}
         // Darker towards the edges the worse it is, and for a moment after a blow. A line about it only while there is something to say.
         private void DrawWounds(float w,float h)
         {

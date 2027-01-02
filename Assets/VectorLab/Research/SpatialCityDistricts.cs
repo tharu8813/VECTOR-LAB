@@ -440,7 +440,7 @@ namespace VectorLab.Research
             {
                 if(SpatialCity.RingCurvature(s)==0||SpatialCity.RingCurvature(s+26)==0)continue;SpatialCity.RingPoint(s,0,out double x,out double z,out _,out _);if(NearGate((float)x,(float)z,20))continue;
                 // Pictures 6 and 7 point to the right and to the left.
-                bool left=SpatialCity.RingCurvature(s)>0;if(left)Sign(s,1,Plate.Square,7,.8f,1.75f);else Sign(s,-1,Plate.Square,7,.8f,1.75f);
+                bool left=SpatialCity.RingCurvature(s)>0;if(left)Sign(s,1,Plate.Square,7,.8f,1.75f);else Sign(s,-1,Plate.Square,6,.8f,1.75f);
             }
         }
         private static void Post(Vector3 foot,Vector3 way,Plate plate,int picture,float size,float high)

@@ -281,6 +281,12 @@ namespace VectorLab
             var former=new GameSettings();foreach(bool on in new[]{true,false})Require(former.SetPicture("clouds",on)&&former.SetPicture("lightShafts",on)&&former.Picture.Clouds==(on?CloudStyle.Painted:CloudStyle.Off)&&former.Picture.Mist==(on?DetailLevel.Medium:DetailLevel.Off),"Older clouds and mist");
             Require(former.SetPicture("clouds","Solid")&&former.Picture.Clouds==CloudStyle.Solid&&!former.SetPicture("clouds","Pink"),"Clouds by name");
             Go(menu,"Distance");Require(menu.Note!=""&&s.Picture.Distance==.65f,"The preset sees less far");for(int i=0;i<20;i++)menu.Adjust(1);Require(s.Picture.Distance==GraphicsOptions.MaxDistance,"Farthest");for(int i=0;i<30;i++)menu.Adjust(-1);Require(s.Picture.Distance==GraphicsOptions.MinDistance,"Nearest");menu.Drag(1/3f);Require(s.Picture.Distance==1&&GameSettings.Decode(s.Encode(),out var seen)==GameSettings.Source.Current&&seen.Picture.Distance==1,"The usual by mouse, and kept");
+            Go(menu,"Anisotropy");
+            foreach(int samples in new[]{2,4,8,16,0})
+            {
+                menu.Adjust(1);
+                Require(s.Picture.AnisotropySamples==samples&&GameSettings.Decode(s.Encode(),out var savedFilter)==GameSettings.Source.Current&&savedFilter.Picture.AnisotropySamples==samples,"Anisotropic filtering saved");
+            }
             Go(menu,"Textures");for(int i=0;i<6;i++){menu.Adjust(i<3?1:-1);Require(s.Picture.Textures!=DetailLevel.Off,"There are always textures");}
             foreach(string id in new[]{"AutoScale","AntiAliasing","Shadows","Grass","BounceLight","Surroundings","AmbientOcclusion","ContactShadows","Clouds","Bloom","Mist","MotionBlur","Mirrors"})
             {string before=s.Encode();Go(menu,id);menu.Adjust(1);Require(s.Encode()!=before,id+" changes");}

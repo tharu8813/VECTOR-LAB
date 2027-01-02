@@ -18,14 +18,33 @@ namespace VectorLab.Game.Traffic
         public bool Swings(TrafficVehicle car,int connector)
         {
             var lanes=world.Network.Lanes;RoadLane c=lanes[connector];if(c.Turn==TurnKind.Straight)return false;
-            if(Long(car)){var from=lanes[c.Predecessors[0]];foreach(int side in new[]{from.Left,from.Right})if(side>=0)foreach(int next in lanes[side].Successors)if(Beside(c,lanes[next]))return true;return false;}
+            if(Long(car)){var from=lanes[c.Predecessors[0]];for(int k=0;k<2;k++){int side=k==0?from.Left:from.Right;if(side>=0)foreach(int next in lanes[side].Successors)if(Beside(c,lanes[next]))return true;}return false;}
             foreach(var other in world.Vehicles)if(other!=car&&!other.External&&!other.Aside&&other.Lane>=0&&Long(other)&&(other.Claim>=0&&Beside(c,lanes[other.Claim])||lanes[other.Lane].IsConnector&&Beside(c,lanes[other.Lane])))return true;
             return false;
         }
         public bool NeedsClaim(int connector)
         {
             RoadLane c=world.Network.Lanes[connector];
-            return c.Conflicts.Count>0||world.Network.Intersections[c.Intersection].Control==IntersectionControl.Signal;
+            return c.Conflicts.Count>0||Merges(c)||world.Network.Intersections[c.Intersection].Control==IntersectionControl.Signal;
+        }
+        internal bool Merges(RoadLane c)
+            =>c.Turn!=TurnKind.Straight&&c.Successors.Count>0&&world.Network.Lanes[c.Successors[0]].Predecessors.Count>1;
+
+        // Measure both routes to the first point on the shared exit lane.
+        private bool UnsafeMerge(TrafficVehicle car,RoadLane c,TrafficVehicle other,double clear)
+        {
+            var lanes=world.Network.Lanes;
+            int exit=c.Successors[0];
+            if(other.Lane==exit)
+                return other.LaneDistance-other.Length*.5-other.Drags<2+Math.Min(car.Speed,7)*.9;
+            var lane=lanes[other.Lane];
+            int next=lane.IsConnector?lane.Id:other.NextConnector;
+            if(next<0||next==c.Id)return false;
+            var through=lanes[next];
+            if(through.Turn!=TurnKind.Straight||through.Successors.Count==0||through.Successors[0]!=exit)return false;
+            if(!lane.IsConnector&&other.Claim!=next&&(other.Speed<.5||Color(next)!=SignalColor.Green))return false;
+            double distance=lane.Length-other.LaneDistance+(lane.IsConnector?0:through.Length);
+            return Arrives(other,distance)<clear+1.1+Math.Max(0,other.Speed-7)*.14;
         }
         public SignalColor Color(int connector)
             =>world.Network.Intersections[world.Network.Lanes[connector].Intersection].ColorAt(connector,world.Time);
@@ -60,9 +79,10 @@ namespace VectorLab.Game.Traffic
             yielding.Clear();
             bool granted=car.GrantUntil>world.Time,courtesy=car.StoppedTime>CourtesyAfter;
             double toLine=lanes[car.Lane].Length-car.LaneDistance;
+            double mergeClear=Merges(c)?Clears(car,toLine+c.Length,acceleration,turnSpeed):0;
             foreach(var other in world.Vehicles)
             {
-                if(other==car||other.Aside||other==around)continue;
+                if(other==car||other.Aside||other.Walker||other==around)continue;
                 if(other.External)
                 {
                     // Somebody at the kerb is not in the way yet; drivers can only heed those they know of.
@@ -71,19 +91,23 @@ namespace VectorLab.Game.Traffic
                     if(ExternalInWay(car,known,c,toLine,gapMargin,acceleration,turnSpeed)){blocker=other.Id;return WaitReason.Occupied;}
                     continue;
                 }
+                if(mergeClear>0&&other.Lane>=0&&UnsafeMerge(car,c,other,mergeClear)){blocker=other.Id;return WaitReason.Priority;}
                 if(other.Claim>=0)
                 {
                     // Nobody turns side by side with somebody long: its back cuts the corner.
                     if((Long(car)||Long(other))&&Beside(c,lanes[other.Claim])){blocker=other.Id;return WaitReason.Occupied;}
-                    if(!Conflict(c,other.Claim,out var held)||Progress(other)>=held.OtherEnd+other.Length*.5+.5)continue;
+                    if(!Conflict(c,other.Claim,out var held)||Progress(other)>=held.OtherEnd+other.Length*.5+other.Drags+.5)continue;
                     // A claim of a car that is far away may be taken over when the gap in
                     // front of it is long enough and it can still stop without effort.
                     double toGo=-Progress(other)-other.Length*.5-1;
                     if(other.Speed>1&&toGo>other.Speed*other.Speed/4+other.Speed*.7&&
                         (courtesy||Clears(car,toLine+held.End,acceleration,turnSpeed)+gapMargin<=Arrives(other,held.OtherStart-Progress(other))))
                     {yielding.Add(other);continue;}
+                    // Deadlock grant: if a standing car still behind its stop line holds a conflicting claim, yield to the granted car.
+                    if(granted&&other.Speed<.3&&other.StoppedTime>3&&Progress(other)<0){yielding.Add(other);continue;}
                     blocker=other.Id;return WaitReason.Occupied;
                 }
+                if(other.Lane<0)continue;
                 RoadLane approach=lanes[other.Lane];
                 // Bends where no ways cross need no claim: there one goes by where the other is.
                 if(approach.IsConnector){if((Long(car)||Long(other))&&Beside(c,approach)){blocker=other.Id;return WaitReason.Occupied;}continue;}
@@ -152,16 +176,16 @@ namespace VectorLab.Game.Traffic
             bool stub=exit.Length<26;
             foreach(var other in world.Vehicles)
             {
-                if(other==car||other.Aside)continue;
+                if(other==car||other.Aside||other.Walker)continue;
                 if(other.Lane==exit.Id)
                 {
-                    double tail=other.LaneDistance-other.Length*.5;
+                    double tail=other.LaneDistance-other.Length*.5-other.Drags;
                     if((stub||other.Speed<4)&&tail<room){room=tail;last=other.Id;}
                 }
                 else if(other.Claim>=0&&world.Network.Lanes[other.Claim].Successors[0]==exit.Id)
-                {waiting+=other.Length+3;if(stub&&last<0)last=other.Id;}
+                {waiting+=other.Length+other.Drags+3;if(stub&&last<0)last=other.Id;}
             }
-            return last>=0&&room-waiting<car.Length+(stub?1:3)?last:-1;
+            return last>=0&&room-waiting<car.Length+car.Drags+(stub?1:3)?last:-1;
         }
 
         // A player follows no plan, so look at where the car is heading.

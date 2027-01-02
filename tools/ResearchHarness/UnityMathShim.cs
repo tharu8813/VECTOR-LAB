@@ -60,6 +60,7 @@ namespace UnityEngine
         public static float Sign(float x)=>x>=0?1f:-1f;
         public static float Clamp(float x,float lo,float hi)=>x<lo?lo:x>hi?hi:x;
         public static float Clamp01(float x)=>Clamp(x,0,1);
+        public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t);
         public static float Atan2(float y,float x)=>MathF.Atan2(y,x);
         public static float Sin(float x)=>MathF.Sin(x);
         public static float Cos(float x)=>MathF.Cos(x);

@@ -46,7 +46,7 @@ namespace VectorLab.Research
         {
             var stood=foot.Position;int jumps=foot.Landings;bool umbrella=umbrellaUsed!=null;int eaten=mealsEaten;
             yield return Push(PadUp);MenuCheckRequire(PhoneOut&&!menu.Open,"D-pad up takes it out");yield return Hold(.22f);yield return PhonePicture(folder,"01a-comes");yield return Hold(.7f);yield return PhonePicture(folder,"01-lock");yield return Push(PadA);yield return Hold(.10f);yield return PhonePicture(folder,"02a-unlocks");yield return Hold(5);MenuCheckRequire(phone.Now==PhoneOs.Screen.Home,"A unlocks it");yield return PhonePicture(folder,"02-home");
-            foreach(var app in new[]{PhoneApp.Bank,PhoneApp.Transit,PhoneApp.Taxi,PhoneApp.Car,PhoneApp.Radio,PhoneApp.Weather,PhoneApp.Clock,PhoneApp.Health,PhoneApp.Calculator,PhoneApp.Blocks,PhoneApp.Settings,PhoneApp.Phone,PhoneApp.Messages,PhoneApp.Maps,PhoneApp.Music})
+            foreach(var app in new[]{PhoneApp.Car,PhoneApp.Taxi,PhoneApp.Transit,PhoneApp.Bank,PhoneApp.Radio,PhoneApp.Weather,PhoneApp.Settings,PhoneApp.Phone,PhoneApp.Messages,PhoneApp.Maps,PhoneApp.Music})
             {
                 yield return OpensApp(app);
                 switch(app)

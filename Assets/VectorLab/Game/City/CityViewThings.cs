@@ -33,7 +33,7 @@ namespace VectorLab.Research
 
         // ---- Worn ----
 
-        public CityLooks.Set LooksOf(CityLife.Person p)=>people[life.People.IndexOf(p)].Set;
+        public CityLooks.Set LooksOf(CityLife.Person p){int i=life.People.IndexOf(p);return i>=0&&i<people.Count?people[i].Set:default;}
 
         private Worn WornBy(DrawnPerson d){if(!worn.TryGetValue(d.Figure,out var w))worn.Add(d.Figure,w=new Worn{Fit=new CityLooks.Fit(d.Look)});return w;}
         private void Wear(DrawnPerson d,CityLooks.Set s)

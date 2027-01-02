@@ -215,6 +215,18 @@ namespace VectorLab.Research
                 // Where the ramps begin and end.
                 foreach(float e in new[]{-13.4f,13.1f})Sheet(s,down,back-.4f,e,e+.3f,y,Part.LineYellow);
                 if(k+1<SpatialCityParking.Levels)for(float n=-18;n<19;n+=4.5f)foreach(float b in new[]{3f,8.4f,14f})bits.Add((s.At(b,n,Base+h*k+2.86f),new Vector3(.14f,.05f,1.3f),Part.Lamp));
+                else
+                {
+                    // Roof-deck light poles and night illumination so the top parking deck is never pitch black.
+                    foreach(float n in new[]{-12f,0f,12f})
+                    {
+                        var foot=s.At(8.4f,n,Base+h*k);
+                        bars.Add((foot,foot+Vector3.up*4.4f,.07f,.05f,Part.Metal,8));
+                        bits.Add((foot+Vector3.up*4.42f,new Vector3(.95f,.07f,.28f),Part.Metal));
+                        bits.Add((foot+Vector3.up*4.36f,new Vector3(.75f,.05f,.22f),Part.Lamp));
+                        lanterns.Add(new Lantern(foot,Vector3.right,4.3f,0));
+                    }
+                }
             }
             Letter(s.At(-.3f,0,Base+roof+3.2f),new Vector3(0,0,1),2.6f);foreach(float n in new[]{-.8f,.8f})Block(s,-.26f,-.16f,roof+.9f,roof+1.6f,n-.05f,n+.05f,Part.Metal);
             foreach(bool into in new[]{true,false})

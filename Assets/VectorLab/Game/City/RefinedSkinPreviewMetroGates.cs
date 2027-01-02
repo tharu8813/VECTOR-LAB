@@ -17,7 +17,7 @@ namespace VectorLab.Research
         private readonly List<Closet> closets=new List<Closet>();
         private Mesh gateMesh,closetMesh;
         private Indoor gatesOf;
-        private void ForgetGates(){for(int i=0;i<gateLeaves.Length;i++)gateLeaves[i]=null;closets.Clear();gatesOf=null;gatePlayer=-1;}
+        private void ForgetGates(){for(int i=0;i<gateLeaves.Length;i++)gateLeaves[i]=null;closets.Clear();gatesOf=null;gatePlayer=-1;if(gateMesh!=null)Destroy(gateMesh);gateMesh=null;if(closetMesh!=null)Destroy(closetMesh);closetMesh=null;}
         // All shut, in the station the player has come into.
         private void CloseGates()
         {

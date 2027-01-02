@@ -96,7 +96,7 @@ namespace VectorLab.Research
             if(journey==null)
             {
                 // The scene behind the open main menu.
-                if(building!=null&&StepBuilding(.016f))SceneBehindMenu();
+                if(building!=null&&StepBuilding(.012f)&&!failed)SceneBehindMenu();
                 return false;
             }
             var j=journey;bool blink=j.Kind==SceneCurtain.Kind.Blink;
@@ -107,7 +107,7 @@ namespace VectorLab.Research
                 if(j.Builds){DropBuilding();j.Before?.Invoke();BeginBuilding();return true;}
                 j.Before?.Invoke();
             }
-            if(building!=null){if(j.Kind==SceneCurtain.Kind.Boot)WarnFirst(false);StepBuilding(.080f);return true;}
+            if(building!=null){if(j.Kind==SceneCurtain.Kind.Boot)WarnFirst(false);StepBuilding(.018f);return true;}
             if(j.Kind==SceneCurtain.Kind.Boot&&!j.Done&&WarnFirst(true))return true;
             if(!j.Done)
             {
@@ -163,7 +163,7 @@ namespace VectorLab.Research
                     loadAt=building.Current;if(loadAt.Waits||Time.realtimeSinceStartup>=until)return false;
                 }
             }
-            catch(Exception e){failed=true;running=false;Debug.LogException(e,this);SaveDrivingDiagnostic("load-failure",e);building=null;Release();}
+            catch(Exception e){failed=true;running=false;Debug.LogException(e,this);SaveDrivingDiagnostic("load-failure",e);DropBuilding();Release();return true;}
             building=null;loadAt=new Loading("Finish",1);ShowDrivingCamera(journey==null||journey.Kind!=SceneCurtain.Kind.Boot);
             Debug.Log(FormattableString.Invariant($"VECTOR LAB LOAD | {spatialMap} in {Time.realtimeSinceStartup-loadBegan:F2} s, longest piece {loadSlowest*1000:F0} ms ({loadSlow})"));
             return true;
@@ -202,11 +202,12 @@ namespace VectorLab.Research
         private void KeepPicture()
         {
             if(drivingCamera==null||!drivingCamera.enabled||motion.Still){lastShown=false;return;}
+            RenderTexture a=null,b=null,c=null;var prevActive=RenderTexture.active;
             try
             {
                 var request=new RenderPipeline.StandardRequest();
                 if(!RenderPipeline.SupportsRenderRequest(drivingCamera,request))return;
-                int w=Screen.width,h=Screen.height;
+                int w=Mathf.Max(1,Screen.width),h=Mathf.Max(1,Screen.height);
                 if(lastPicture==null||lastPicture.width!=w||lastPicture.height!=h)
                 {
                     foreach(var old in new[]{lastPicture,softPicture})if(old!=null)Destroy(old);
@@ -215,13 +216,19 @@ namespace VectorLab.Research
                 }
                 request.destination=lastPicture;RenderPipeline.SubmitRenderRequest(drivingCamera,request);
                 // Down and up again a few times: soft without a pattern.
-                var a=RenderTexture.GetTemporary(w/2,h/2,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);var b=RenderTexture.GetTemporary(w/4,h/4,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
-                var c=RenderTexture.GetTemporary(Mathf.Max(1,w/16),Mathf.Max(1,h/16),0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);a.filterMode=b.filterMode=c.filterMode=FilterMode.Bilinear;
+                a=RenderTexture.GetTemporary(Mathf.Max(1,w/2),Mathf.Max(1,h/2),0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);b=RenderTexture.GetTemporary(Mathf.Max(1,w/4),Mathf.Max(1,h/4),0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+                c=RenderTexture.GetTemporary(Mathf.Max(1,w/16),Mathf.Max(1,h/16),0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);a.filterMode=b.filterMode=c.filterMode=FilterMode.Bilinear;
                 Graphics.Blit(lastPicture,a);Graphics.Blit(a,b);Graphics.Blit(b,softPicture);for(int i=0;i<3;i++){Graphics.Blit(softPicture,c);Graphics.Blit(c,softPicture);}
-                foreach(var t in new[]{a,b,c})RenderTexture.ReleaseTemporary(t);
                 softReady=true;
             }
             catch(Exception e){Debug.LogWarning("VECTOR LAB SCENES | no picture of the last scene: "+e.Message);softReady=false;}
+            finally
+            {
+                RenderTexture.active=prevActive;
+                if(a!=null)RenderTexture.ReleaseTemporary(a);
+                if(b!=null)RenderTexture.ReleaseTemporary(b);
+                if(c!=null)RenderTexture.ReleaseTemporary(c);
+            }
         }
         private bool softReady;
         private void ReleaseScenes()

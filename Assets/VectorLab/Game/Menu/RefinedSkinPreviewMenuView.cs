@@ -264,7 +264,7 @@ namespace VectorLab.Research
             float tx=MenuLeft,barX=0,barW=0;if(menuPadUsed&&Painting)DrawPadIconAt(MenuLeft-38,81,PadIcon.LB,28);
             for(int i=0;i<GameMenu.Tabs.Length;i++)
             {
-                var page=GameMenu.Tabs[i];bool here=page==menu.Page;string name=menu.Text(page.ToString());float wide=menuLabel.CalcSize(new GUIContent(name)).x/menuScale;
+                var page=GameMenu.Tabs[i];bool here=page==menu.Page;string name=menu.Text(page.ToString());float wide=menuLabel.CalcSize(UiContent(name)).x/menuScale;
                 if(Clicked(Scaled(tx-12,76,wide+24,40))){menu.Show(page);return;}
                 if(here){barX=tx;barW=wide;}
                 if(Painting)
@@ -391,7 +391,7 @@ namespace VectorLab.Research
                     float end=right;var parts=row.Value.Split(new[]{"  /  "},System.StringSplitOptions.None);
                     for(int k=parts.Length-1;k>=0;k--)
                     {
-                        float cap=Mathf.Max(30,menuKey.CalcSize(new GUIContent(parts[k])).x/menuScale+18);end-=cap;
+                        float cap=Mathf.Max(30,menuKey.CalcSize(UiContent(parts[k])).x/menuScale+18);end-=cap;
                         UiOutline(end,y+9,cap,24,new Color(1,1,1,Mathf.Lerp(.30f,.6f,lit)),3,1);UiLabel(Scaled(end,y+9,cap,23),parts[k],menuKey,ink);end-=8;
                     }
                     break;

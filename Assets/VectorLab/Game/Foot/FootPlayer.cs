@@ -91,7 +91,7 @@ namespace VectorLab.Research
                 // The knees give way under the landing and stretch again.
                 double t=landed<.07?landed/.07:Math.Max(0,1-(landed-.07)/.28);Dip=Math.Min(.18,hard*.045)*t*t*(3-2*t);return;
             }
-            double step=world.Ground(Position.X,Position.Z)-floor;if(Math.Abs(step)<1.2)Lift-=step;
+            double step=world.Ground(Position.X,Position.Z)-floor;if(step<1.2&&step>-40)Lift-=step;
             rises-=Gravity*Dt;Lift+=rises*Dt;Dip=rises>0?.10*Math.Max(0,1-Lift/.12):0;if(Lift>0)return;
             Lift=0;hard=-rises;rises=0;landed=0;Landings++;if(State!=Doing.Upright)return;Velocity*=.85;effort*=.85;
         }
@@ -180,8 +180,8 @@ namespace VectorLab.Research
                     }
                 }
                 // Walls last: they never give way.
-                foreach(var b in world.Solids(Position,Radius,y))if(FootWorld.Touch(b,Position,Radius,out var normal,out double depth)){Push(normal,over?Math.Min(depth,.06):depth);any=true;}
-                if(!any||over)break;
+                foreach(var b in world.Solids(Position,Radius,y))if(FootWorld.Touch(b,Position,Radius,out var normal,out double depth)){bool low=over&&b.Max.y<y+Climb+.35;Push(normal,low?Math.Min(depth,.06):depth);any=true;}
+                if(!any)break;
             }
         }
         public void Knock(TrafficVector velocity,double speed,double mass=1400,bool car=false,FootWorld world=null)

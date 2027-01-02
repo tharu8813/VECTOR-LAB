@@ -334,10 +334,10 @@ namespace VectorLab.Research
             if(mendDark>=1)UiLabel(new Rect(0,Screen.height*.5f-24*menuScale,Screen.width,48*menuScale),fadeText??PlayerText("Place.Working"),menuValue,UiMuted);
         }
         // Something to know, with nothing to press.
-        private void Remark(float w,float h,string text){float width=menuLabel.CalcSize(new GUIContent(text)).x/menuScale+40;UiBox(w*.5f-width*.5f,h-96,width,40,UiPanel,10);UiLabel(Scaled(w*.5f-width*.5f+20,h-96,width-20,38),text,menuLabel,UiText);}
+        private void Remark(float w,float h,string text){float width=menuLabel.CalcSize(UiContent(text)).x/menuScale+40;UiBox(w*.5f-width*.5f,h-96,width,40,UiPanel,10);UiLabel(Scaled(w*.5f-width*.5f+20,h-96,width-20,38),text,menuLabel,UiText);}
         private void Prompt(float w,float h,string text)
         {
-            float cap=Mathf.Max(26,menuKey.CalcSize(new GUIContent(FuelKeyName)).x/menuScale+14),width=cap+menuLabel.CalcSize(new GUIContent(text)).x/menuScale*.86f+40;
+            float cap=Mathf.Max(26,menuKey.CalcSize(UiContent(FuelKeyName)).x/menuScale+14),width=cap+menuLabel.CalcSize(UiContent(text)).x/menuScale*.86f+40;
             UiBox(w*.5f-width*.5f,h-96,width,40,UiPanel,10);UiKey(w*.5f-width*.5f+14,h-88,FuelKeyName,text);
         }
         // True when it took the place of the other prompts.
@@ -356,7 +356,7 @@ namespace VectorLab.Research
         private void DrawChoices(float w,float h)
         {
             var plain=new List<(string Name,string Value)>();var open=new List<int>();for(int i=0;i<choices.Count;i++)if(choices[i].Plain)plain.Add((choices[i].Name,choices[i].Value));else open.Add(i);
-            bool many=open.Count>6;int across=many?ChoiceColumns:open.Count,deep=(open.Count+across-1)/across;float each=many?176:Mathf.Clamp((w-140)/open.Count-8,110,176),width=Mathf.Max(across*(each+8)-8+44,440,Mathf.Min(w-60,menuCard.CalcSize(new GUIContent(choiceTitle??"")).x/menuScale+48)),high=plain.Count*28+(plain.Count>0?12:0)+148+(deep-1)*62,x=w*.5f-width*.5f,y=h-high-34;
+            bool many=open.Count>6;int across=many?ChoiceColumns:open.Count,deep=(open.Count+across-1)/across;float each=many?176:Mathf.Clamp((w-140)/open.Count-8,110,176),width=Mathf.Max(across*(each+8)-8+44,440,Mathf.Min(w-60,menuCard.CalcSize(UiContent(choiceTitle??"")).x/menuScale+48)),high=plain.Count*28+(plain.Count>0?12:0)+148+(deep-1)*62,x=w*.5f-width*.5f,y=h-high-34;
             UiBox(x,y,width,high,UiPanel,14);UiLabel(Scaled(x+22,y+10,width-44,28),choiceTitle,menuCard,UiText);y+=46;
             foreach(var (name,value) in plain){UiLabel(Scaled(x+22,y,width-44,26),name,menuLabel,UiMuted);UiLabel(Scaled(x+22,y,width-44,26),value,menuRight,UiText);y+=28;}if(plain.Count>0){UiBox(x+22,y+3,width-44,1.5f,UiLine,1);y+=12;}
             float cx=w*.5f-(across*(each+8)-8)*.5f,left=cx;int placed=0;
@@ -374,12 +374,12 @@ namespace VectorLab.Research
         private void DrawSpeech(float w,float h)
         {
             var q=personSpeaks;var top=new Vector3((float)q.Position.X,(float)SpatialCity.Height(q.Position.X,q.Position.Z,out _,out _)+(q.Seat>.5?1.45f:1.98f),(float)q.Position.Z);
-            var p=drivingCamera.WorldToScreenPoint(transform.TransformPoint(top));if(p.z<=.2f||p.z>16)return;float width=menuLabel.CalcSize(new GUIContent(speech)).x/menuScale+36,x=Mathf.Clamp(p.x/menuScale,width*.5f+12,w-width*.5f-12),y=Mathf.Clamp(h-p.y/menuScale-46,16,h-160);
+            var p=drivingCamera.WorldToScreenPoint(transform.TransformPoint(top));if(p.z<=.2f||p.z>16)return;float width=menuLabel.CalcSize(UiContent(speech)).x/menuScale+36,x=Mathf.Clamp(p.x/menuScale,width*.5f+12,w-width*.5f-12),y=Mathf.Clamp(h-p.y/menuScale-46,16,h-160);
             UiBox(x-width*.5f,y,width,38,new Color(.96f,.96f,.94f,.95f),14);for(int i=0;i<7;i++)UiBox(x-7+i,y+37+i,14-i*2,1.6f,new Color(.96f,.96f,.94f,.95f),0);UiLabel(Scaled(x-width*.5f,y,width,37),speech,menuValue,UiInk);
         }
         private void ReleasePlaces()
         {
-            ReleaseVenues();ReleaseTower();onChoice=null;onChoiceEnd=null;sitting=talking=shopView=false;sitShare=0;walkTo=null;walkWay.Clear();walkEnd=null;speechUntil=-1;personSpeaks=personNear=null;placeNow=PlaceAct.None;reachFor=0;DropDrink();if(cityView!=null)cityView.PlayersDoor=-1;
+            ReleaseVenues();ReleaseTower();CloseShopUi();kioskZoom=0;onChoice=null;onChoiceEnd=null;sitting=talking=shopView=false;sitShare=0;walkTo=null;walkWay.Clear();walkEnd=null;speechUntil=-1;personSpeaks=personNear=null;placeNow=PlaceAct.None;reachFor=0;DropDrink();if(cityView!=null)cityView.PlayersDoor=-1;
         }
         private void ReleasePlaceThings()
         {ReleaseBag();foreach(var list in drinkMeshes.Values)foreach(var m in list)if(m!=null)Destroy(m);drinkMeshes.Clear();ForgetVenues();foreach(var m in foodMeshes.Values)if(m!=null)Destroy(m);foodMeshes.Clear();foreach(var m in placeMaterials.Values)if(m!=null)Destroy(m);placeMaterials.Clear();}

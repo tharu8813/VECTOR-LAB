@@ -6,12 +6,13 @@ namespace VectorLab.Research
     public static class TrainSounds
     {
         // Comes: the melody before a train; Opens and Shuts: the signals of the doors; Open and Shut: the doors themselves; Air: the brakes let go;
-        // ScreenOpen and ScreenShut: the glass doors along the platform; Gate and Refused: a card at the gates; Jolt: the couplings draw tight.
-        public enum Noise { Comes, Bell, Warns, Open, Shut, Air, ScreenOpen, ScreenShut, Gate, Refused, Jolt }
+        // ScreenOpen and ScreenShut: the glass doors along the platform; Gate and Refused: a card at the gates; Jolt: the couplings draw tight;
+        // Launch: traction powers up as it leaves; Stop: the brakes bite, the car settles and its air dumps as it arrives.
+        public enum Noise { Comes, Bell, Warns, Open, Shut, Air, ScreenOpen, ScreenShut, Gate, Refused, Jolt, Launch, Stop }
         public const int Rate=44100;
         public static float[] Create(Noise what)
         {
-            float seconds=what==Noise.Comes?5.2f:what==Noise.Bell?2.2f:what==Noise.Warns?2.1f:what==Noise.Air?1.9f:what==Noise.ScreenOpen?2.3f:what==Noise.ScreenShut?2.9f:what==Noise.Gate?.75f:what==Noise.Refused?1.1f:what==Noise.Jolt?1.0f:1.75f;var data=new float[(int)(Rate*seconds)];uint state=71u+(uint)what*977;
+            float seconds=what==Noise.Comes?5.2f:what==Noise.Bell?2.2f:what==Noise.Warns?2.1f:what==Noise.Air?1.9f:what==Noise.ScreenOpen?2.3f:what==Noise.ScreenShut?2.9f:what==Noise.Gate?.75f:what==Noise.Refused?1.1f:what==Noise.Jolt?1.0f:what==Noise.Launch?2.7f:what==Noise.Stop?2.5f:1.75f;var data=new float[(int)(Rate*seconds)];uint state=71u+(uint)what*977;
             float R(){state=unchecked(state*1664525u+1013904223u);return (state>>8)/8388608f-1;}
             // A note with its overtones: how fast each dies away, and how hard it is struck.
             void Note(double at,double pitch,double last,double loud,double soft)
@@ -39,6 +40,39 @@ namespace VectorLab.Research
                 case Noise.Gate:Beep(.01,2093,.11,.30);Thud(.16,240,.10,.22);Motor(.16,.26,420,.05);Thud(.42,170,.14,.08);break;
                 case Noise.Refused:for(int i=0;i<3;i++)Beep(.01+i*.22,880,.15,.30);break;
                 case Noise.Jolt:Thud(.01,52,.72,.06);Thud(.09,68,.42,.14);Thud(.21,60,.26,.12);Hiss(.02,.55,.14,t=>620,.7,t=>Math.Exp(-t*4.5)*(1-t));break;
+                case Noise.Launch:
+                {
+                    // Couplings take up the slack, the brake cylinder breathes out, and the VVVF inverter spools its traction motors up from rest.
+                    Thud(.02,72,.34,.07);Thud(.11,108,.18,.15);
+                    Hiss(.04,.78,.52,t=>4300-1700*t,.86,t=>Math.Min(1,t*42)*Math.Exp(-t*4.8)*(1-t));
+                    Hiss(.08,.60,.24,t=>1180-430*t,1.05,t=>Math.Exp(-t*5.1)*(1-t));
+                    Motor(.16,2.05,255,.14);
+                    int from=(int)(.16*Rate),n=(int)(1.95*Rate);double phase=0,phaseTwo=0,mesh=0;
+                    for(int i=0;i<n&&from+i<data.Length;i++)
+                    {
+                        double t=i/(double)n,env=Math.Min(1,t*14)*Math.Pow(Math.Max(0,1-t),1.15);
+                        double f=118+470*Math.Pow(t,.62);phase+=f/Rate;phaseTwo+=f*2.01/Rate;mesh+=(f*3.15)/Rate;
+                        double v=Math.Sin(2*Math.PI*phase)+.40*Math.Sin(4*Math.PI*phase)+.18*Math.Sin(2*Math.PI*phaseTwo)+.22*Math.Sin(2*Math.PI*mesh)+.14*Math.Sin(6*Math.PI*phase);
+                        data[from+i]+=(float)(v*env*.20);
+                    }
+                    Hiss(.22,1.9,.22,t=>150+420*t,1.15,t=>Math.Min(1,t*4)*Math.Pow(1-t,1.15));
+                    break;
+                }
+                case Noise.Stop:
+                {
+                    // The last brake rub lets go: heavy bogies settle on their springs, then the brake pipe dumps its air.
+                    Thud(.01,56,.50,.05);Thud(.075,82,.32,.10);Thud(.17,128,.18,.22);
+                    Hiss(.03,1.05,.68,t=>5100-2500*t,.84,t=>Math.Min(1,t*55)*Math.Exp(-t*4.1)*(1-t));
+                    Hiss(.05,.78,.34,t=>1240-520*t,1.08,t=>Math.Exp(-t*4.7)*(1-t));
+                    int from=(int)(.0*Rate),n=(int)(.62*Rate);double phase=0;
+                    for(int i=0;i<n&&from+i<data.Length;i++)
+                    {
+                        double t=i/(double)n,env=Math.Exp(-t*5.2)*Math.Min(1,t*20),f=540-210*t;phase+=f/Rate;
+                        data[from+i]+=(float)((Math.Sin(2*Math.PI*phase)+.35*Math.Sin(4*Math.PI*phase))*.10*env);
+                    }
+                    Hiss(.12,.42,.16,t=>2350,.55,t=>Math.Exp(-t*8)*(1-t));
+                    break;
+                }
                 case Noise.Comes:
                 {
                     // Warm Korean metro arrival melody: bright electric chime with harmonic fifth/third accompaniment.

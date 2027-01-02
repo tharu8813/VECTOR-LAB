@@ -65,7 +65,10 @@ namespace VectorLab.Research
                 outerSolids.Add(StaticBoxContact.Turned(To(0,5.4f,0),new Vector3(JetLong*.5f-3,2.7f,2.7f),along));foreach(var (x,z) in new[]{(0f,24f),(-5.2f,-3f),(5.2f,-3f)}){var p=To(x,0,z);outerSolids.Add(new StaticBoxContact(p-new Vector3(.9f,.6f,.9f),p+new Vector3(.9f,2.6f,.9f)));}
                 foreach(int q in new[]{-1,1})outerSolids.Add(StaticBoxContact.Turned(To(q*10,2.6f,3),new Vector3(2.6f,1.6f,1.6f),along));
             }
-            foreach(var p in ApronMasts())Solid(p.x-.4f,p.x+.4f,-1,6,p.z-.4f,p.z+.4f);
+            foreach(var p in ApronMasts()){Solid(p.x-.4f,p.x+.4f,-1,6,p.z-.4f,p.z+.4f);lanterns.Add(new Lantern(p,Vector3.left,14,2));}
+            // Night lighting pools along the terminal forecourt kerb and central esplanade.
+            for(float z=-half+30;z<half;z+=60)lanterns.Add(new Lantern(new Vector3(x1+14,Lift0,z),Vector3.left,6.5f,2));
+            for(float x=-5200;x<=-4920;x+=70)foreach(int s in new[]{-1,1})lanterns.Add(new Lantern(new Vector3(x,Lift0,s*10),new Vector3(0,0,-s),6.5f,1.5f));
             // Airport hotel (north) and business/rental centre (south), plus central plaza gateway columns.
             Solid(-5210,-5070,-1,38,458,518);Solid(-5210,-5070,-1,20,-518,-458);
             foreach(int s in new[]{-1,1})Solid(-5212,-5206,-1,12,s*14-2.5f,s*14+2.5f);
@@ -79,7 +82,7 @@ namespace VectorLab.Research
         private static float RoofAt(float x,float z){double t=(x-OuterLand.TerminalX0)/(OuterLand.TerminalX1-OuterLand.TerminalX0);return (float)(15+13*Math.Sin(Math.PI*Math.Min(1.15,Math.Max(-.1,t*.86)))+1.6*Math.Cos(z*Math.PI/67.5));}
         private static void DrawAirport(OuterBuild on)
         {
-            float x0=(float)OuterLand.TerminalX0,x1=(float)OuterLand.TerminalX1,half=(float)OuterLand.TerminalHalf,g=Lift0;const float bay=9;
+            float x0=(float)OuterLand.TerminalX0,x1=(float)OuterLand.TerminalX1,half=(float)OuterLand.TerminalHalf,g=Lift0;const float bay=10;
             for(float z=-half;z<half-1;z+=bay)
             {
                 float e=z+bay,m=(z+e)*.5f;var glass=on.On(Part.LitGlass,See.Wide,x1,m);var white=on.On(Part.White,See.Wide,x1,m);var bars=on.On(Part.White,See.Middle,x1,m);
@@ -90,11 +93,24 @@ namespace VectorLab.Research
                     float x=side>0?x1:x0,o=x+side*.25f;
                     if(inHall&&side>0)
                     {
-                        // Transparent double-sided glass above the open entrance doors in the central concourse.
+                        // Transparent double-sided glass matched cleanly to the 6m solid door openings (no invisible 1.9m wall mismatch).
                         var pane=on.On(Part.ShopGlass,See.Wide,x1,m);
-                        bool nearDoor=Math.Abs(((m+270)%30)-15)<4.5f;float yLow=nearDoor?g+3.2f:g;
-                        pane.Quad(new Vector3(x,yLow,z),new Vector3(x,RoofAt(x,z),z),new Vector3(x,RoofAt(x,e),e),new Vector3(x,yLow,e),Vector3.right);
-                        pane.Quad(new Vector3(x,yLow,e),new Vector3(x,RoofAt(x,e),e),new Vector3(x,RoofAt(x,z),z),new Vector3(x,yLow,z),Vector3.left);
+                        float slot=(m+270)%30;
+                        if(Math.Abs(slot-15)<4.5f)
+                        {
+                            // Door bay [z..e] (10m) has 2m glass sidelights on each edge and a 6m open doorway (y >= g+3.2f) in the center.
+                            pane.Quad(new Vector3(x,g,z),new Vector3(x,RoofAt(x,z),z),new Vector3(x,RoofAt(x,z+2),z+2),new Vector3(x,g,z+2),Vector3.right);
+                            pane.Quad(new Vector3(x,g,z+2),new Vector3(x,RoofAt(x,z+2),z+2),new Vector3(x,RoofAt(x,z),z),new Vector3(x,g,z),Vector3.left);
+                            pane.Quad(new Vector3(x,g+3.2f,z+2),new Vector3(x,RoofAt(x,z+2),z+2),new Vector3(x,RoofAt(x,e-2),e-2),new Vector3(x,g+3.2f,e-2),Vector3.right);
+                            pane.Quad(new Vector3(x,g+3.2f,e-2),new Vector3(x,RoofAt(x,e-2),e-2),new Vector3(x,RoofAt(x,z+2),z+2),new Vector3(x,g+3.2f,z+2),Vector3.left);
+                            pane.Quad(new Vector3(x,g,e-2),new Vector3(x,RoofAt(x,e-2),e-2),new Vector3(x,RoofAt(x,e),e),new Vector3(x,g,e),Vector3.right);
+                            pane.Quad(new Vector3(x,g,e),new Vector3(x,RoofAt(x,e),e),new Vector3(x,RoofAt(x,e-2),e-2),new Vector3(x,g,e-2),Vector3.left);
+                        }
+                        else
+                        {
+                            pane.Quad(new Vector3(x,g,z),new Vector3(x,RoofAt(x,z),z),new Vector3(x,RoofAt(x,e),e),new Vector3(x,g,e),Vector3.right);
+                            pane.Quad(new Vector3(x,g,e),new Vector3(x,RoofAt(x,e),e),new Vector3(x,RoofAt(x,z),z),new Vector3(x,g,z),Vector3.left);
+                        }
                     }
                     else if(inHall&&side<0)
                     {
@@ -151,7 +167,7 @@ namespace VectorLab.Research
                 for(float z=-hz;z<hz;z+=30)
                 {
                     on.On(Part.Plaza,See.Middle,mx,z+15).Quad(new Vector3(ix0,g+.025f,z),new Vector3(ix0,g+.025f,z+30),new Vector3(ix1,g+.025f,z+30),new Vector3(ix1,g+.025f,z),Vector3.up);
-                    on.On(Part.Ashlar,See.Near,mx,z+15).Quad(new Vector3(ix0+8,g+.032f,z+12),new Vector3(ix0+8,g+.032f,z+18),new Vector3(ix1-2,g+.032f,z+18),new Vector3(ix1-2,g+.032f,z+12),Vector3.up);
+                    on.On(Part.Ashlar,See.Near,mx,z+15).Quad(new Vector3(ix0+8,g+.050f,z+12),new Vector3(ix0+8,g+.050f,z+18),new Vector3(ix1-2,g+.050f,z+18),new Vector3(ix1-2,g+.050f,z+12),Vector3.up);
                 }
                 // Interior partition walls closing the north and south wings.
                 foreach(int q in new[]{-1,1})

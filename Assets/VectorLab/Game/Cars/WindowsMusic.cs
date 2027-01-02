@@ -37,15 +37,17 @@ namespace VectorLab.Research
         private volatile MusicState now;private volatile bool over,awake;
         public MusicState Now=>now;
         public string Trouble{get;private set;}
-        public bool Awake{get=>awake;set{if(awake==value)return;awake=value;wake.Set();}}
+        public bool Awake{get=>awake;set{if(awake==value)return;awake=value;Wake();}}
         public WindowsMusic(){thread=new Thread(Run){IsBackground=true,Name="Windows music"};thread.Start();}
-        public void Do(MusicCommand command){lock(commands)if(commands.Count<8)commands.Enqueue(command);wake.Set();}
-        public void Dispose(){over=true;wake.Set();}
+        public void Do(MusicCommand command){lock(commands)if(commands.Count<8)commands.Enqueue(command);Wake();}
+        public void Dispose(){over=true;Wake();}
+        private void Wake(){try{wake.Set();}catch(ObjectDisposedException){}}
 
         // ---- Calls by their place in the table of an object ----
 
         private const CallingConvention Std=CallingConvention.StdCall;
         [DllImport("combase.dll",ExactSpelling=true)]private static extern int RoInitialize(int kind);
+        [DllImport("combase.dll",ExactSpelling=true)]private static extern void RoUninitialize();
         [DllImport("combase.dll",ExactSpelling=true)]private static extern int WindowsCreateString([MarshalAs(UnmanagedType.LPWStr)]string text,int length,out IntPtr made);
         [DllImport("combase.dll",ExactSpelling=true)]private static extern int WindowsDeleteString(IntPtr text);
         [DllImport("combase.dll",ExactSpelling=true)]private static extern IntPtr WindowsGetStringRawBuffer(IntPtr text,out int length);
@@ -61,7 +63,13 @@ namespace VectorLab.Research
         private static T Slot<T>(IntPtr me,int slot) where T:Delegate=>Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(me),slot*IntPtr.Size));
         private static void Check(int result,string what){if(result<0)throw new InvalidOperationException(what+" 0x"+result.ToString("X8"));}
         private static void Free(IntPtr p){if(p!=IntPtr.Zero)Slot<LetGo>(p,2)(p);}
-        private static IntPtr Pointer(IntPtr me,int slot,string what){Check(Slot<GetPointer>(me,slot)(me,out var p),what);return p;}
+        private static IntPtr Pointer(IntPtr me,int slot,string what)
+        {
+            if(me==IntPtr.Zero)throw new InvalidOperationException(what+" unavailable");
+            Check(Slot<GetPointer>(me,slot)(me,out var p),what);
+            if(p==IntPtr.Zero)throw new InvalidOperationException(what+" unavailable");
+            return p;
+        }
         private static bool Flag(IntPtr me,int slot)=>Slot<GetByte>(me,slot)(me,out byte b)>=0&&b!=0;
         private static double Seconds(IntPtr me,int slot)=>Slot<GetLong>(me,slot)(me,out long t)>=0?t/1e7:0;
         private static string Text(IntPtr me,int slot)
@@ -91,10 +99,9 @@ namespace VectorLab.Research
 
         private void Run()
         {
-            IntPtr manager=IntPtr.Zero;int failures=0;
+            IntPtr manager=IntPtr.Zero;int failures=0;bool ro=RoInitialize(1)>=0;
             try
             {
-                RoInitialize(1);
                 while(!over)
                 {
                     if(!awake){lock(commands)if(commands.Count==0)now=null;wake.WaitOne(1000);continue;}
@@ -112,7 +119,7 @@ namespace VectorLab.Research
                 }
             }
             catch(Exception e){Trouble=e.Message;now=null;}
-            finally{Free(manager);}
+            finally{Free(manager);if(ro)RoUninitialize();wake.Dispose();}
         }
         private IntPtr Open()
         {

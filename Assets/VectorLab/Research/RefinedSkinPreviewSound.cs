@@ -93,12 +93,13 @@ namespace VectorLab.Research
             // Sparks per second tell how hard metal rubs along a wall or the road.
             float rubbing=sparksHeard<0||heard.Sparks<sparksHeard||dt<=0?0:Mathf.Clamp01((heard.Sparks-sparksHeard)/dt/1400);sparksHeard=heard.Sparks;
             scraping=Mathf.Lerp(scraping,rubbing,RefinedDrivingHandling.Blend(rubbing>scraping?22:7,dt));
+            Warn(dt);
             if(drivingAudio!=null&&!soundMuted&&(!scriptedDrive||soundRecorder!=null))
             {
-                Warn(dt);var state=new DrivingSynth.State{Rpm=powertrain.EngineRpm,Load=powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),Speed=DrivingForwardSpeed,Slide=heard.Slide,Contact=heard.Contact,
+                var state=new DrivingSynth.State{Rpm=powertrain.EngineRpm,Load=powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),Speed=DrivingForwardSpeed,Slide=heard.Slide,Contact=heard.Contact,
                     Surface=heard.Surface,Scrape=scraping,Rain=RainHeard,Wet=InTunnelNow?0:weather.Film,Horn=(controls.Horn||chimes.AlarmHorn)&&(electrics==null||electrics.HornSounds)?1:0,Fire=heard.Fire,Away=RefinedDrivingAudio.Away(CarDistance),Inside=InDriverSeat?1:0,Radio=radio.Speaking||tv.Speaking?RadioVolume:0};if(tv.Speaking)drivingAudio.Station=tv.Read;else drivingAudio.Station=radio.Read;
                 if(spatialSession!=null){state.Wheels=true;for(int i=0;i<4;i++){state.SlideAt[i]=soundEvents.Slide[i];state.ContactAt[i]=soundEvents.Contact[i];}}
-                if(CityActive&&!InTunnelNow&&!Below&&!Riding)
+                if(CityActive&&!Below&&!Riding)
                 {
                     var p=DrawnPlace;double h=hour;
                     double night=h<5.5||h>20.5?1:h<7?(7-h)/1.5:h>18.5?(h-18.5)/2:0;
@@ -109,6 +110,16 @@ namespace VectorLab.Research
                     state.City=Math.Max(0,1-Math.Max(coast,rural))*(park?.35:1);
                 }
                 OpenWindows(ref state);PlaceEars(ref state,dt);
+                if(CityActive&&!Below&&!Riding)
+                {
+                    double outside=1-state.Tunnel;
+                    state.City*=outside;state.Nature*=outside;state.Coast*=outside;
+                    if(!OnFoot||InTunnelNow)
+                    {
+                        state.Rain=weather.Rain*(.12+.88*outside);
+                        state.Wet=weather.Film*outside;
+                    }
+                }
                 for(int i=0;i<4;i++)if(pendingKerb[i]>0)drivingAudio.Kerb(i,pendingKerb[i]);
                 drivingAudio.Impact(pendingImpact,pendingFrom);
                 if(soundRecorder!=null&&(pendingImpact>0||Array.Exists(pendingKerb,x=>x>0)))
@@ -134,8 +145,12 @@ namespace VectorLab.Research
             VectorLab.Game.Menu.DrivingNotices.Collect(spatialSession,false,0,RefinedDrivingPowertrain.ShiftDecision.None,chimeNotices,64);
             foreach(var n in chimeNotices)if(VectorLab.Game.Menu.DrivingNotices.Damage(n)){if(VectorLab.Game.Menu.DrivingNotices.Serious(n))s.Grave|=1L<<(int)n;else s.Slight|=1L<<(int)n;}
             FeelAround();s.Rear=sensors.Rear;s.Front=sensors.Front;s.RearSide=sensors.RearSide;s.FrontSide=sensors.FrontSide;s.HitIn=HitIn();
-            chimes.Step(dt,s);float volume=gameSettings!=null?gameSettings.Chimes:1;bool inside=InDriverSeat;
-            foreach(var tone in chimes.Now)drivingAudio.Say(tone,volume,inside,OnFoot);
+            chimes.Step(dt,s);
+            if(drivingAudio!=null&&!soundMuted&&(!scriptedDrive||soundRecorder!=null))
+            {
+                float volume=gameSettings!=null?gameSettings.Chimes:1;bool inside=InDriverSeat;
+                foreach(var tone in chimes.Now)drivingAudio.Say(tone,volume,inside,OnFoot);
+            }
             // The lamps of the alarm flash with it and end with it.
             if(chimes.Alarm!=alarmLamps){alarmLamps=chimes.Alarm;if(controls.Hazards!=alarmLamps)controls.ToggleHazards();}
         }
@@ -219,7 +234,7 @@ namespace VectorLab.Research
         {
             for(int i=soundCaptions.Shown.Count-1;i>=0;i--)
             {
-                string text=PlayerText(soundCaptions.Shown[i].Text);float width=menuLabel.CalcSize(new GUIContent(text)).x/menuScale+58;
+                string text=PlayerText(soundCaptions.Shown[i].Text);float width=menuLabel.CalcSize(UiContent(text)).x/menuScale+58;
                 UiBox(left,foot-34,width,34,new Color(0,0,0,.78f),6);UiPicture(UiIcon.Sound,left+12,foot-27,20,UiMark);
                 UiLabel(Scaled(left+40,foot-34,width-46,33),text,menuLabel,UiText);foot-=38;
             }

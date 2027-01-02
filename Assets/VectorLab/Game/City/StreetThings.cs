@@ -9,7 +9,8 @@ namespace VectorLab.Research
     {
         public const string Path="Assets/VectorLab/Game/City/Resources/Street/Street.bytes";
         private static TownFleet all;
-        public static TownCar Of(string name)
+        // Load Unity assets on the main thread before dispatching mesh generation.
+        public static void Preload()
         {
             if(all==null)
             {
@@ -19,6 +20,10 @@ namespace VectorLab.Research
                 all=TownFleet.Parse(File.ReadAllBytes(Path));
 #endif
             }
+        }
+        public static TownCar Of(string name)
+        {
+            Preload();
             var found=all.Find(name);if(found==null)throw new InvalidDataException("No such thing: "+name);return found.Body;
         }
         public static void Draw(MapBuilder on,string name,Vector3 at,Vector3 way)

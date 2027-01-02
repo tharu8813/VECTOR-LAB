@@ -236,6 +236,7 @@ internal static class Program
         yield return ("purpose-town",VectorLab.PurposeChecks.Town);
         yield return ("purpose-seoul",VectorLab.PurposeChecks.Seoul);
         yield return ("citizens-town",VectorLab.CitizenChecks.Town);
+        yield return ("seoul-underpasses",VectorLab.CitizenChecks.Underpasses);
         yield return ("citizens-fallen",VectorLab.CitizenCareChecks.Fallen);
         yield return ("citizens-player",VectorLab.CitizenCareChecks.Player);
         yield return ("citizens-rain",VectorLab.CitizenCareChecks.Rain);
@@ -243,6 +244,7 @@ internal static class Program
         yield return ("citizens-share",VectorLab.CitizenHoursChecks.Share);
         yield return ("citizens-commute",VectorLab.CitizenHoursChecks.Commute);
         yield return ("citizens-seoul",VectorLab.CitizenChecks.Seoul);
+        yield return ("foot-bridges",VectorLab.FootChecks.Bridges);
         yield return ("foot-walk",VectorLab.FootChecks.Walk);
         yield return ("foot-jump",VectorLab.FootChecks.Jump);
         yield return ("bag",VectorLab.BagChecks.Run);
@@ -348,6 +350,7 @@ internal static class Program
         yield return ("traffic-network",VectorLab.TrafficChecks.Network);
         yield return ("traffic-route",VectorLab.TrafficChecks.Route);
         yield return ("traffic-spatial-hash",VectorLab.TrafficChecks.SpatialHash);
+        yield return ("traffic-bends",VectorLab.TrafficChecks.Bends);
         yield return ("traffic-overtake",VectorLab.TrafficChecks.Overtake);
         yield return ("traffic-deadlock",VectorLab.TrafficChecks.Deadlock);
         yield return ("traffic-cut-in",VectorLab.TrafficChecks.CutIns);
@@ -359,6 +362,7 @@ internal static class Program
         yield return ("town-venues",VectorLab.VenueChecks.Places);
         yield return ("town-shops-inside",VectorLab.VenueChecks.Shops);
         yield return ("town-trade",VectorLab.VenueChecks.Trade);
+        yield return ("town-staff",VectorLab.VenueChecks.StaffAgents);
         yield return ("town-drive-thru",VectorLab.VenueChecks.Lanes);
         yield return ("town-stairs",VectorLab.VenueChecks.Stairs);
         yield return ("town-entrances",VectorLab.VenueChecks.Entrances);

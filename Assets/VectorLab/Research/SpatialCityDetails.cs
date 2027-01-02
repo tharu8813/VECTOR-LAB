@@ -46,7 +46,7 @@ namespace VectorLab.Research
                 var there=At(side*(half+1),(from+to)*.5,0);var block=SpatialCity.BlockAt(there.x,there.z);if(block==null||block.Walk<3)continue;
                 for(int n=0;n<spaces;n++)
                 {
-                    double a=from+3+(n+.5)*step;float pick=dice.Next();var foot=At(side*(half+.72),a,Base);if(SpatialCityStation.Clear(foot.x,foot.z)||SpatialCityEntrances.Before(foot.x,foot.z))continue;
+                    double a=from+3+(n+.5)*step;float pick=dice.Next();var foot=At(side*(half+.72),a,Base);if(BridgeApproach(foot)||SpatialCityStation.Clear(foot.x,foot.z)||SpatialCityEntrances.Before(foot.x,foot.z))continue;
                     // The same order on every pavement: stands for bicycles at one end, hydrant or switch box at the other, benches in
                     // between with a bin right beside each, and room to walk everywhere else.
                     bool first=n==0,last=n==spaces-1,rest=!first&&!last&&n%4==1,litter=!first&&!last&&n%4==2,green=!first&&!last&&n%8==4;

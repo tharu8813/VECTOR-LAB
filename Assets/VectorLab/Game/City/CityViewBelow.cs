@@ -49,12 +49,12 @@ namespace VectorLab.Research
         {
             // Those who wait for a train come down the stairs and are seen again. Stairs and passages belong to the stations; the far ones
             // sleep, and what sleeps does not always know where it lies. Asked anew each time: somebody may have come meanwhile.
-            spared.Clear();foreach(var d in passengers.Values)if(d.Root!=null)spared.Add(d.Root.transform);foreach(var ways in new[]{stairways,passages})if(ways!=null)foreach(var g in ways)if(g!=null)spared.Add(g.transform);
+            spared.Clear();foreach(var d in passengers.Values)if(d.Root!=null)spared.Add(d.Root.transform);if(stairways!=null)foreach(var g in stairways)if(g!=null)spared.Add(g.transform);if(passages!=null)foreach(var g in passages)if(g!=null)spared.Add(g.transform);
             float lowest=root.transform.position.y+StreetLowest;
             while(unseen.Count>0&&most-->0)
             {
                 var t=unseen.Pop();if(t==null||spared.Contains(t))continue;
-                if(t.TryGetComponent<Renderer>(out var r)&&!r.forceRenderingOff&&r.bounds.min.y>=lowest){r.forceRenderingOff=true;veiled.Add(r);}
+                if(t.gameObject.activeInHierarchy&&t.TryGetComponent<Renderer>(out var r)&&r.enabled&&!r.forceRenderingOff&&r.bounds.min.y>=lowest){r.forceRenderingOff=true;veiled.Add(r);}
                 for(int i=t.childCount-1;i>=0;i--)unseen.Push(t.GetChild(i));
             }
         }

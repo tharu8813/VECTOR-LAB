@@ -15,10 +15,10 @@ namespace VectorLab.Research
         // How far open, 0 to 1, the leaf is for somebody that far before the door; less than 0 behind it.
         public static float Open(double ahead,double wide)
         {
-            if(ahead>=Palm)return 0;if(ahead<=-Past)return 0;
+            if(wide<=1e-4||ahead>=Palm||ahead<=-Past)return 0;
             double reach=(Palm-ahead)/(Grip*wide);return reach>=1?1:(float)Math.Min(1,Math.Asin(reach)*180/Math.PI/Swing);
         }
         // Whether the palm lies on the leaf or is on its way there.
-        public static bool Touches(double ahead,double aside,float open)=>ahead<From&&open<.55f&&Math.Abs(aside)<.65;
+        public static bool Touches(double ahead,double aside,float open)=>ahead<From&&ahead>-.15&&open<.55f&&Math.Abs(aside)<.65;
     }
 }

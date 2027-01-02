@@ -71,6 +71,8 @@ namespace VectorLab.Research
         private double tail,dull,tick,suck,suckLow,inside,cabL,cabR,cabL2,cabR2,rpmTo=850,jitter,wanderB,wanderBTo,bite,biteTo,echoL,echoR;
         private Filter tickA,tickB,tickC,boom;
         private readonly double rate;
+        private double roofLow,tailFade;
+        private int roofDelay;
         private readonly object gate=new object();
         private State target;
         private uint seed=0x2f6e2b1;
@@ -171,6 +173,7 @@ namespace VectorLab.Research
             for(int i=0;i<frames;i++)
             {
                 level+=((to.Active?1:0)-level)*fast;rpmTo+=(to.Rpm-rpmTo)*fast;rpm+=(rpmTo-rpm)*fast;load+=(to.Load-load)*easy*2;inside+=(to.Inside-inside)*easy;speed+=(to.Speed-speed)*easy;
+                tunnel+=(to.Tunnel-tunnel)*(to.Tunnel>tunnel?fast:easy);
                 scrape+=(to.Scrape-scrape)*fast;
                 dirt+=((to.Surface==1?1:0)-dirt)*easy;grass+=((to.Surface==2?1:0)-grass)*easy;
                 // Slow things need no update on every sample.
@@ -247,7 +250,7 @@ namespace VectorLab.Research
                 around+=Tyres(near,rollCut,skidF,box,stone1,stone2,stone3,white,other,ref left,ref right);
                 around+=Traffic(ref left,ref right);around+=Struck(ref left,ref right);
                 // Wind grows with the square of the speed.
-                double air=Math.Min(2.2,speed*speed/2600)*(1+.35*gust);
+                double air=Math.Min(2.2,speed*speed/2600)*(1+.35*gust)*(1-.28*tunnel);
                 windL.Step(white,windCut,.9);windR.Step(other,windCut,.9);left+=(windL.Low*.75+windL.Band*.45)*air*.95*near;right+=(windR.Low*.75+windR.Band*.45)*air*.95*near;
                 Ambience(to,white,other,easy,ref left,ref right);
                 if(to.Wet>0||water>1e-4)

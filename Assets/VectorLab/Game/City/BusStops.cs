@@ -72,7 +72,8 @@ namespace VectorLab.Research
                 Side(r.X0,r.X1,r.Z0,true,1);Side(r.Z0,r.Z1,r.X1,false,1);Side(r.X0,r.X1,r.Z1,true,-1);Side(r.Z0,r.Z1,r.X0,false,-1);
                 // From one to the next without a way round other blocks: whoever stands at the kerb needs some way to get over to the lane for the turn.
                 List<int> best=null;var chain=new List<int>();for(int first=0;first<found.Count&&first<4;first++){chain.Clear();chain.Add(first);if(On(first)&&(best==null||chain.Count>best.Count))best=new List<int>(chain);}
-                if(best==null)continue;foreach(int k in best){var s=found[k].Stop;if(!stops.Contains(s)){s.Id=stops.Count;stops.Add(s);Build(s,solids);}line.Stops.Add(s);}Round(line);lines.Add(line);foreach(var s in line.Stops)s.Lines.Add(line.Id);
+                if(best==null)continue;
+                foreach(int k in best){var s=found[k].Stop;if(!stops.Contains(s)){s.Id=stops.Count;stops.Add(s);Build(s,solids);}line.Stops.Add(s);}Round(line);lines.Add(line);foreach(var s in line.Stops)s.Lines.Add(line.Id);
                 double Ahead(int from,int to){double d=found[to].At-found[from].At;return d<=0?d+round:d;}
                 bool Straight(int from,int to)
                 {
@@ -120,7 +121,7 @@ namespace VectorLab.Research
                 int n=line.Stops.Count;line.At=new double[n];double far=0;void Add(TrafficVector q){int k=line.Path.Count;if(k>0){double d=(q-line.Path[k-1]).Length;if(d<.05)return;far+=d;}line.Path.Add(q);line.Along.Add(far);}
                 var way=new List<int>();for(int i=0;i<n;i++)
                 {
-                    var a=line.Stops[i];var b=line.Stops[(i+1)%n];var l=net.Lanes[a.Lane];Add(l.PointAt(a.S));line.At[i]=far;router.Find(a.Lane,b.Lane,way);
+                    var a=line.Stops[i];var b=line.Stops[(i+1)%n];var l=net.Lanes[a.Lane];Add(l.PointAt(a.S));line.At[i]=far;if(double.IsInfinity(router.Find(a.Lane,b.Lane,way,true,true,900,900)))router.Find(a.Lane,b.Lane,way);
                     for(int k=0;k<way.Count;k++)
                     {
                         l=net.Lanes[way[k]];bool aside=k>0&&(net.Lanes[way[k-1]].Left==l.Id||net.Lanes[way[k-1]].Right==l.Id);if(aside&&k<way.Count-1)continue;double from=k==0?a.S:aside?Math.Min(l.Length-1,b.S*.5):0,to=k==way.Count-1?b.S:l.Length;
@@ -135,8 +136,8 @@ namespace VectorLab.Research
         private static (double X,double Z,double Dx,double Dz,string Korean,string English) C(double x,double z,double dx,double dz,string korean=null,string english=null)=>(x,z,dx,dz,korean,english);
         private static readonly (string Number,double Pace,(double X,double Z,double Dx,double Dz,string Korean,string English)[] Calls)[] outside=
         {
-            ("51",9.5,new[]{C(1718,-165,1,0),C(2199,-165,1,0),C(3402,190,0,1,"들녘 입구","Field Road"),C(3450,779,1,.2,"햇살마을","Sunny Village"),C(3700,560,.5,-.85,"과수원 고개","Orchard Hill"),C(4790,430,0,1,"레이싱 서킷","Racing Circuit"),C(4550,-285,0,-1,"주행·충돌 시험장","Proving Ground"),
-                C(4060,-400,0,-1,"저수지 동편","Reservoir East"),C(3500,-708,-1,0,"솔밭마을","Pine Village"),C(3310,-340,0,1,"저수지 서편","Reservoir West"),C(2048,127,-1,0),C(1808,127,-1,0)}),
+            ("51",9.5,new[]{C(1718,-165,1,0),C(2199,-165,1,0),C(3400,40,1,0,"들녘 입구","Field Road"),C(3810,790,.5,-.85,"햇살마을","Sunny Village"),C(3950,560,.5,-.85,"과수원 고개","Orchard Hill"),C(4790,430,0,1,"레이싱 서킷","Racing Circuit"),C(4550,-285,0,-1,"주행·충돌 시험장","Proving Ground"),
+                C(4000,-400,0,-1,"저수지 동편","Reservoir East"),C(4110,-684,1,.35,"솔밭마을","Pine Village"),C(3650,-160,1,0,"저수지 서편","Reservoir West"),C(2048,127,-1,0),C(1808,127,-1,0)}),
             ("601",15,new[]{C(2048,127,-1,0),C(1808,127,-1,0),C(1447,127,-1,0),C(432,127,-1,0),C(-5120,420,-1,0,"인만공항 주차장","Airport Car Park"),C(-5262,150,0,-1,"인만공항 북측","Inman Airport North"),C(-5262,-150,0,-1,"인만공항 남측","Inman Airport South"),
                 C(-159,-165,1,0),C(341,-165,1,0),C(848,-165,1,0),C(1242,-165,1,0),C(1718,-165,1,0),C(2199,-165,1,0)}),
         };
@@ -205,10 +206,14 @@ namespace VectorLab.Research
             {
                 // Beside roads that lie at any angle its boxes are turned.
                 void Turned(double a0,double a1,double w0,double w1,float y0,float y1){var m=s.At((a0+a1)*.5,(w0+w1)*.5);list.Add(StaticBoxContact.Turned(new Vector3((float)m.X,(y0+y1)*.5f,(float)m.Z),new Vector3((float)(a1-a0)*.5f,(y1-y0)*.5f,(float)(w1-w0)*.5f),new Vector3((float)s.Way.X,0,(float)s.Way.Z)));}
-                Turned(Left,Right,s.Back-.05,s.Back+.05,y,y+High);Turned(Left+.35,Left+.35+Seats*.78,s.Back-.56,s.Back-.12,y,y+Bench);foreach(double a in new[]{(double)Left,Right})Turned(a-.05,a+.05,s.Back-.75,s.Back+.05,y,y+High);Turned(Sign-.05,Sign+.05,Post-.05,Post+.05,y,y+2.9f);return;
+                Turned(Left,Right,s.Back-.05,s.Back+.05,y,y+High);Turned(Left+.35,Left+.35+Seats*.78,s.Back-.62,s.Back-.22,y,y+Bench);
+                // Left side has a full glass windscreen; right side is open with only a slim support post.
+                Turned(Left-.05,Left+.05,s.Back-1.05,s.Back+.05,y,y+High);Turned(Right-.05,Right+.05,s.Back-.12,s.Back+.05,y,y+High);
+                Turned(Sign-.05,Sign+.05,Post-.05,Post+.05,y,y+2.9f);return;
             }
-            list.Add(Box(s,Left,Right,s.Back-.05,s.Back+.05,y,y+High));list.Add(Box(s,Left+.35,Left+.35+Seats*.78,s.Back-.56,s.Back-.12,y,y+Bench));
-            foreach(double a in new[]{(double)Left,Right})list.Add(Box(s,a-.05,a+.05,s.Back-.75,s.Back+.05,y,y+High));list.Add(Box(s,Sign-.05,Sign+.05,Post-.05,Post+.05,y,y+2.9f));
+            list.Add(Box(s,Left,Right,s.Back-.05,s.Back+.05,y,y+High));list.Add(Box(s,Left+.35,Left+.35+Seats*.78,s.Back-.62,s.Back-.22,y,y+Bench));
+            list.Add(Box(s,Left-.05,Left+.05,s.Back-1.05,s.Back+.05,y,y+High));list.Add(Box(s,Right-.05,Right+.05,s.Back-.12,s.Back+.05,y,y+High));
+            list.Add(Box(s,Sign-.05,Sign+.05,Post-.05,Post+.05,y,y+2.9f));
         }
     }
 }

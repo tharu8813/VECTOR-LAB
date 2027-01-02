@@ -42,6 +42,20 @@ namespace VectorLab.Research
             if(file==null){Debug.LogError("Car file missing: "+name);return null;}
             car=CarModel.Parse(file.bytes);Resources.UnloadAsset(file);Loaded[name]=car;return car;
         }
+        // Main-thread asset read followed by background Parse so loading does not hitch.
+        public static byte[] ReadRawBytes(string name)
+        {
+            var kind=CarCatalog.Find(name);if(kind==null||!kind.OwnFile||Loaded.ContainsKey(name))return null;
+            var file=Resources.Load<TextAsset>(name);if(file==null)return null;
+            var bytes=file.bytes;Resources.UnloadAsset(file);return bytes;
+        }
+        public static CarModel ParseRawBytes(string name,byte[] bytes)
+        {
+            if(bytes==null)return null;
+            lock(Loaded){if(Loaded.TryGetValue(name,out var existing))return existing;}
+            var car=CarModel.Parse(bytes);
+            lock(Loaded){if(!Loaded.ContainsKey(name))Loaded[name]=car;return Loaded[name];}
+        }
 
         private sealed class Piece
         {
@@ -64,7 +78,7 @@ namespace VectorLab.Research
         public readonly CarStyle Style;
         private readonly GameObject root;
         public bool Visible{get=>root!=null&&root.activeSelf;set{if(root!=null&&root.activeSelf!=value)root.SetActive(value);}}
-        private readonly Piece body,glass;
+        private Piece body,glass;
         private readonly List<Piece> pieces=new List<Piece>();
         // How the doors, the bonnet and the boot lid move. Null leaves them shut.
         public CarPanels Panels { get; set; }
@@ -113,9 +127,9 @@ namespace VectorLab.Research
         private readonly GameObject[] calipers=new GameObject[4];
         private readonly Transform[] drawnWheels=new Transform[4];
         private readonly Mesh[] wheelMeshes=new Mesh[4];
-        private readonly Vector3[] wheelVertices;
-        private readonly bool[] tire;
-        private readonly float tireRadius;
+        private Vector3[] wheelVertices;
+        private bool[] tire;
+        private float tireRadius;
         private readonly float[] drawnRadius=new float[4];
         private readonly Vector4[] panes=new Vector4[8];
         private long topology=-1;
@@ -153,7 +167,18 @@ namespace VectorLab.Research
         public Vector3[] ShellVertices=>body.Skin.Vertices;
         public Vector3[] ShellNormals=>body.Skin.Normals;
 
-        public CarView(CarModel car,RefinedFrontChassis model,Transform parent,Func<string,Color,Material> make)
+        public CarView(CarModel car,RefinedFrontChassis model,Transform parent,Func<string,Color,Material> make) : this(car,parent)
+        {
+            var steps=InitStaged(model,make);while(steps.MoveNext()){}
+        }
+        public static IEnumerator<float> CreateStaged(CarModel car,RefinedFrontChassis model,Transform parent,Func<string,Color,Material> make,Action<CarView> onReady)
+        {
+            var view=new CarView(car,parent);
+            var steps=view.InitStaged(model,make,true);
+            while(steps.MoveNext())yield return steps.Current;
+            onReady(view);
+        }
+        private CarView(CarModel car,Transform parent)
         {
             var style=CarCatalog.Style(car.Name);Style=style;
             Model=car;mirrors=new CarMirrors(DriverSeat.Middle,car.Tail);CarBodySkin.Runner=BendTogether;drops=new GlassDrops(car);
@@ -166,6 +191,11 @@ namespace VectorLab.Research
                 glassMaterial.SetBuffer("_Drops",dropBuffer);glassMaterial.SetBuffer("_Cells",cellBuffer);glassMaterial.SetBuffer("_Touching",touchBuffer);
                 glassMaterial.SetVectorArray("_DropPanes",drops.Panes);glassMaterial.SetFloatArray("_DropRows",drops.Rows);cellBuffer.SetData(drops.Cells);
             }
+        }
+        private IEnumerator<float> InitStaged(RefinedFrontChassis model,Func<string,Color,Material> make,bool asynchronous=false)
+        {
+            var car=Model;var style=Style;
+            var swSlice=System.Diagnostics.Stopwatch.StartNew();
             Material Make(CarModel.Group group)
             {
                 if(glassMaterial!=null&&(group.Role==CarModel.Role.Glass||group.Role==CarModel.Role.Cover))return glassMaterial;
@@ -218,11 +248,13 @@ namespace VectorLab.Research
             // Reflections follow the bending shape, not the one it was made with.
             GameObject Bends(GameObject item){item.GetComponent<MeshRenderer>().rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicGeometry;return item;}
             Material[] Materials(CarModel.Part part){var list=new Material[part.Groups.Length];for(int i=0;i<list.Length;i++)list[i]=Make(part.Groups[i]);return list;}
-            Piece Bent(string name,CarModel.Part part,int panel=-1)
+            CarBodySkin Bind(CarModel.Part part, CarBodySkin first) =>
+                new CarBodySkin(model,part.Vertices,part.Normals,car.Shift,car.Fit,first);
+            Piece Bent(string name,CarModel.Part part,int panel=-1,CarBodySkin prepared=null)
             {
                 var mesh=Build(name,part);mesh.MarkDynamic();
                 var kept=new int[part.Groups.Length][];for(int g=0;g<kept.Length;g++)kept[g]=new int[part.Groups[g].Indices.Length];
-                var piece=new Piece{Panel=panel,Part=part,Mesh=mesh,Kept=kept,Skin=new CarBodySkin(model,part.Vertices,part.Normals,car.Shift,car.Fit,pieces.Count>0?pieces[0].Skin:null),Object=Bends(Show(name,root.transform,mesh,Materials(part)))};
+                var piece=new Piece{Panel=panel,Part=part,Mesh=mesh,Kept=kept,Skin=prepared??Bind(part,pieces.Count>0?pieces[0].Skin:null),Object=Bends(Show(name,root.transform,mesh,Materials(part)))};
                 pieces.Add(piece);return piece;
             }
             Material Housing(){var dark=make("Mirror housing",new Color(.035f,.035f,.04f));materials.Add(dark);if(dark.HasProperty("_Smoothness"))dark.SetFloat("_Smoothness",.3f);return dark;}
@@ -233,15 +265,40 @@ namespace VectorLab.Research
                 if(part!=null){part=CarModel.Sides(part);if(panel<0)part=CarModel.TakeSteering(part,out steering);}
                 CarModel.Part cabin=null;
                 if(part!=null){var trim=panel<0?CarCabin.Join(CarCabin.Join(CarCabin.Inside(part,car.Plain,style),CarCabin.Trim(car)),car.Plain?null:CarCabin.Underbody()):CarCabin.Join(CarCabin.Door(part,panel,style),CarCabin.Frame(car,panel));cabin=CarCabin.Join(CarCabin.Take(part,out part),trim);style.Dress(cabin);}
+                if(swSlice.ElapsedMilliseconds>=16){yield return (panel+1.1f)/(car.Panels.Length+2f);swSlice.Restart();}
                 if(part!=null&&panel<0){Filler=FuelFiller.Cut(part,FuelFiller.Place(car,part));if(Filler!=null)part=Filler.Part;}
-                if(part!=null){var piece=Bent("Car body"+at,part,panel);var metal=new bool[part.Vertices.Length];foreach(var g in part.Groups)if(g.Role==CarModel.Role.Paint||g.Role==CarModel.Role.Trim||g.Role==CarModel.Role.Plain)foreach(int i in g.Indices)metal[i]=true;piece.Skin.MakeSheet(v=>metal[v]);piece.Worn=new float[metal.Length];piece.Way=new float[metal.Length];piece.Marks=new Color32[metal.Length];SetUv(piece.Mesh,part);body??=piece;mirrors.Take(part,piece.Skin,piece.Object.transform,panel<0,panel<0?Housing():null);if(panel<0&&Filler!=null)Refill(piece,Filler);}
+                // Skin binding only reads the chassis and managed vertex arrays. Unity mesh upload stays here.
+                CarBodySkin shellSkin=null;
+                if(asynchronous && part!=null && panel<0)
+                {
+                    var shell=part;
+                    var work=System.Threading.Tasks.Task.Run(()=>Bind(shell,null));
+                    while(!work.IsCompleted)yield return .035f;
+                    shellSkin=work.GetAwaiter().GetResult();
+                    swSlice.Restart();
+                }
+                if(part!=null){var piece=Bent("Car body"+at,part,panel,shellSkin);var metal=new bool[part.Vertices.Length];foreach(var g in part.Groups)if(g.Role==CarModel.Role.Paint||g.Role==CarModel.Role.Trim||g.Role==CarModel.Role.Plain)foreach(int i in g.Indices)metal[i]=true;piece.Skin.MakeSheet(v=>metal[v]);piece.Worn=new float[metal.Length];piece.Way=new float[metal.Length];piece.Marks=new Color32[metal.Length];SetUv(piece.Mesh,part);body??=piece;mirrors.Take(part,piece.Skin,piece.Object.transform,panel<0,panel<0?Housing():null);if(panel<0&&Filler!=null)Refill(piece,Filler);}
+                if(swSlice.ElapsedMilliseconds>=12){yield return (panel+1.25f)/(car.Panels.Length+2f);swSlice.Restart();}
                 if(cabin!=null&&panel<0)
                 {
                     cabin=DriverSeat.Take(cabin,out var low,out var high);
                     Piece Seat(string name,CarModel.Part of){if(of==null)return null;var seated=Bent(name,of);SetUv(seated.Mesh,of);seated.Mesh.RecalculateTangents();return seated;}
                     cushion=Seat("Driver's seat",low);backrest=Seat("Driver's seat back",high);
                 }
-                if(cabin!=null){var behind=panel<0&&Filler!=null?FuelFiller.Cut(cabin,Filler.Middle,false):null;if(behind!=null)cabin=behind.Part;var piece=Bent("Car cabin"+at,cabin,panel);if(behind!=null){liner=piece;linerHole=behind;Refill(piece,behind);}SetUv(piece.Mesh,cabin);piece.Mesh.RecalculateTangents();}
+                if(swSlice.ElapsedMilliseconds>=12){yield return (panel+1.5f)/(car.Panels.Length+2f);swSlice.Restart();}
+                if(cabin!=null){var behind=panel<0&&Filler!=null?FuelFiller.Cut(cabin,Filler.Middle,false):null;if(behind!=null)cabin=behind.Part;
+                    CarBodySkin cabinSkin=null;
+                    if(asynchronous && panel<0)
+                    {
+                        var interior=cabin;
+                        var first=pieces.Count>0?pieces[0].Skin:null;
+                        var work=System.Threading.Tasks.Task.Run(()=>Bind(interior,first));
+                        while(!work.IsCompleted)yield return 1.6f/(car.Panels.Length+2f);
+                        cabinSkin=work.GetAwaiter().GetResult();
+                        swSlice.Restart();
+                    }
+                    var piece=Bent("Car cabin"+at,cabin,panel,cabinSkin);if(behind!=null){liner=piece;linerHole=behind;Refill(piece,behind);}SetUv(piece.Mesh,cabin);piece.Mesh.RecalculateTangents();}
+                if(swSlice.ElapsedMilliseconds>=12){yield return (panel+1.75f)/(car.Panels.Length+2f);swSlice.Restart();}
                 if(steering!=null)
                 {
                     // The plain wheel of the file makes room for a finer one.
@@ -275,7 +332,9 @@ namespace VectorLab.Research
                     }
                 }
                 pane.Mesh.SetUVs(0,uv);pane.Object.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
+                if(swSlice.ElapsedMilliseconds>=12){yield return (panel+2f)/(car.Panels.Length+2f);swSlice.Restart();}
             }
+            if(swSlice.ElapsedMilliseconds>=12){yield return .95f;swSlice.Restart();}
 
             for(int i=0;i<car.Windows.Length;i++){var c=car.Windows[i].Corners;var m=(c[0]+c[1]+c[2]+c[3])*.25f;if(!car.Windows[i].Laminated&&m.z<-1&&Math.Abs((c[1]-c[0]).normalized.z)<.6f)RearWindow=i;if(i<blown.Length)blown[i]=Math.Abs(m.x)>.5f&&m.z>-.5f;}
             tire=new bool[car.Wheel.Vertices.Length];wheelVertices=new Vector3[tire.Length];
@@ -289,12 +348,12 @@ namespace VectorLab.Research
             for(int i=0;i<4;i++)drawnRadius[i]=-1;
             if(car.Caliper!=null){var caliperLook=Materials(car.Caliper);var caliper=Build("Car caliper",car.Caliper);for(int i=0;i<4;i++)calipers[i]=Show("Caliper "+i,root.transform,caliper,caliperLook);}
             if(!car.Plain)links=new WheelLinks((name,shape)=>Show(name,root.transform,Build(name,shape),Materials(shape)));
-            Resources.UnloadUnusedAssets();
+            yield break;
         }
         // Arms, dampers and shafts between the body and the wheels; both move, and whichever comes last sets them.
-        private readonly WheelLinks links;
-        private readonly Material[] wheelLook;
-        private readonly Func<int,Mesh> wheelBuild;
+        private WheelLinks links;
+        private Material[] wheelLook;
+        private Func<int,Mesh> wheelBuild;
         private static void SetUv(Mesh mesh,CarModel.Part part)
         {
             var uv=new List<Vector2>(part.U.Length);for(int i=0;i<part.U.Length;i++)uv.Add(new Vector2(part.U[i],part.V[i]));
@@ -305,7 +364,7 @@ namespace VectorLab.Research
         public void AddWheel(int i,GameObject hub)
         {
             wheelMeshes[i]=wheelBuild(i);
-            var item=new GameObject("Wheel "+(RefinedSuspensionSupport.Corner)i);item.transform.SetParent(hub.transform,false);
+            var item=new GameObject("Wheel "+(RefinedSuspensionSupport.Corner)i){layer=Layer};item.transform.SetParent(hub.transform,false);
             item.transform.localRotation=Side(i);drawnWheels[i]=item.transform;
             item.AddComponent<MeshFilter>().sharedMesh=wheelMeshes[i];var renderer=item.AddComponent<MeshRenderer>();renderer.sharedMaterials=wheelLook;renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicGeometry;
         }
@@ -485,7 +544,7 @@ namespace VectorLab.Research
         // Front left, front right, rear left, rear right: 0 dark, 1 bright.
         public void Signals(float[] lit,bool back)
         {
-            for(int i=0;i<4;i++)RenderMaterials.SetGlow(signals[i],new Color(4.2f,1.45f,.05f)*lit[i]);
+            for(int i=0;i<4;i++)RenderMaterials.SetGlow(signals[i],RenderMaterials.AmberLamp*lit[i]);
             RenderMaterials.SetGlow(backLamp,back?new Color(2.6f,2.5f,2.3f):Color.black);
         }
         // Keys, marks and the thin lines on doors and dashboard shine with the lamps of the car.
@@ -497,7 +556,7 @@ namespace VectorLab.Research
         // Share of its brightness each lamp has: head left and right, tail left and right.
         public void Lamps(float tail,float head,float[] works)
         {
-            foreach(var lamp in tailLamps){float k=tail*works[2+lamp.Side];RenderMaterials.SetGlow(lamp.Material,new Color(k,k*.05f,k*.03f));}
+            foreach(var lamp in tailLamps)RenderMaterials.SetGlow(lamp.Material,RenderMaterials.RearLamp(tail*works[2+lamp.Side]));
             foreach(var lamp in headLamps){float k=head*works[lamp.Side];RenderMaterials.SetGlow(lamp.Material,new Color(k,k*.95f,k*.86f));}
         }
         public void Release()

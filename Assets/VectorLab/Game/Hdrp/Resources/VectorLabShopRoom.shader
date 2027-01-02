@@ -24,7 +24,9 @@ Shader "Hidden/VectorLab/ShopRoom"
     #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
     #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/NormalBuffer.hlsl"
     TEXTURE2D(_MainTex);SAMPLER(sampler_MainTex);
+    CBUFFER_START(UnityPerMaterial)
     float _Glow,_Sorted;
+    CBUFFER_END
     TEXTURE2D_ARRAY(_Surfaces);SAMPLER(sampler_Surfaces);TEXTURE2D_ARRAY(_SurfaceBumps);TEXTURE2D_ARRAY(_SurfaceMasks);
     TEXTURE2D(_Things);TEXTURE2D(_ThingBumps);TEXTURE2D(_ThingMasks);
     // People whose shadow falls into the room: their feet and how far they sit, and the way they look.
@@ -97,6 +99,36 @@ Shader "Hidden/VectorLab/ShopRoom"
     }
     void Depth(Varyings i,out float4 buffer:SV_Target0)
     {Picture(i);NormalData d;ZERO_INITIALIZE(NormalData,d);d.normalWS=normalize(i.normal);d.perceptualRoughness=.8;EncodeIntoNormalBuffer(d,buffer);}
+    // The room uses its own forward lighting. Trace towards the broad ceiling
+    // light in the opaque depth buffer, including seats, props and moving doors.
+    float CeilingShadow(Varyings i,float3 n)
+    {
+        float ao=saturate(LOAD_TEXTURE2D_X(_AmbientOcclusionTexture,uint2(i.position.xy)).r);
+        float ambient=1-.62*ao;
+        float3 start=GetCameraRelativePositionWS(i.place)+n*.018;
+        float4 origin=TransformWorldToHClip(start);
+        float weight=(1-smoothstep(8,16,origin.w))*smoothstep(-.4,.3,n.y);
+        if(weight<=0 || unity_OrthoParams.w>.5)return ambient;
+
+        float4 ray=mul(UNITY_MATRIX_VP,float4(float3(0,1,0)+n*.32,0));
+        float blocked=0;
+        [unroll] for(int k=1;k<=10;k++)
+        {
+            float t=k*(.028+.006*k);
+            float4 projected=origin+ray*t;
+            if(projected.w<=_ProjectionParams.y)break;
+            float2 uv=projected.xy/projected.w*float2(.5,-.5)+.5;
+            float border=min(min(uv.x,uv.y),min(1-uv.x,1-uv.y));
+            if(border<=0)break;
+            float depth=LinearEyeDepth(LoadCameraDepth(uint2(uv*_ScreenSize.xy)),_ZBufferParams);
+            // Reject unrelated foreground surfaces. Accumulate partial coverage
+            // so a single thin edge cannot cast a solid stripe.
+            float gap=projected.w-depth;
+            float hit=smoothstep(.012,.055,gap)*(1-smoothstep(.14,.38,gap));
+            blocked+=hit*saturate(border*18)*(1-t);
+        }
+        return ambient*(1-.34*weight*(1-exp2(-blocked*.85)));
+    }
     float4 Frag(Varyings i):SV_Target0
     {
         // The same as in the pictures of these rooms: tools/ShopRooms.
@@ -104,7 +136,10 @@ Shader "Hidden/VectorLab/ShopRoom"
         // What shines by itself takes no shadow and mirrors nothing.
         if(i.mark.z<1.35)
         {
-            float dark=_VectorShades>.5?Shadow(i.place,normalize(i.normal)):1;Look l=Seen(i,picture);float light=i.mark.z*.8*dark;
+            float3 normalWS=normalize(i.normal);
+            float dark=_VectorShades>.5?Shadow(i.place,normalWS):1;
+            dark*=CeilingShadow(i,normalWS);
+            Look l=Seen(i,picture);float light=i.mark.z*.8*dark;
             // The light worked out for the flat face, bent by the pattern: most of it comes from above.
             float3 n=normalize(i.ownNormal),down=normalize(n*.55+float3(0,1,0));float bent=clamp((.35+saturate(dot(l.normal,down)))/(.35+saturate(dot(n,down))),.5,1.5);
             float3 eye=TransformWorldToObject(GetCameraRelativePositionWS(_WorldSpaceCameraPos_Internal));float3 v=normalize(i.own-eye),r=reflect(v,l.normal);

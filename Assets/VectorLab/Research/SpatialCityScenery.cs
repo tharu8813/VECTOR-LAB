@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -181,6 +182,7 @@ namespace VectorLab.Research
             public float Range(float a,float b)=>a+(b-a)*Next();
             public int Index(int n)=>Math.Min(n-1,(int)(Next()*n));
         }
+        internal static void EnsureLaid()=>Lay();
         private static void Lay()
         {
             if(Volatile.Read(ref buildings)!=null)return;
@@ -188,27 +190,48 @@ namespace VectorLab.Research
         }
         private static void LayAll()
         {
+            var sw=System.Diagnostics.Stopwatch.StartNew();double M(){double ms=sw.Elapsed.TotalMilliseconds;sw.Restart();return ms;}
             houses=new List<Building>();lanterns=new List<Lantern>();heads=new List<Head>();trees=new List<Tree>();poles=new List<StaticBoxContact>();
             stands=new List<Stand>();standOf=new Dictionary<int,int>();bits=new List<(Vector3,Vector3,Part)>();bars=new List<(Vector3,Vector3,float,float,Part,int)>();
             hips=new List<(float,float,float,float,float,float,Part)>();sheets=new List<(float,float,float,float,float,Part)>();pools=new List<(float,float,float)>();
             seats=new List<(float,float,float,bool)>();bushes=new List<(Vector3,float)>();things=new List<(string,Vector3,Vector3)>();slopes.Clear();plates.Clear();works.Clear();raises.Clear();glows.Clear();dice=new Dice(20261224);
-            foreach(var b in SpatialCity.Blocks)Fill(b);
+            foreach(var b in SpatialCity.Blocks)Fill(b);double fillMs=M();
             Surroundings();
+            OverpassThings();
             foreach(var l in SpatialCity.Links)Furnish(l);
             foreach(var l in SpatialCity.Links)FurnishKerb(l);
             FurnishRing();
-            foreach(var c in SpatialCity.Crossings)if(c.Signalled)Signals(c);
+            foreach(var c in SpatialCity.Crossings)if(c.Signalled)Signals(c);double furnishMs=M();
             Nest();CloseFronts();
-            foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,h.Foot,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));
-            Machines();PutOutside();Clutter();Rebuild();Enrich();CityTunnelThings();OverpassThings();OuterThings();Volatile.Write(ref buildings,houses);
+            foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,h.Foot,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));double nestMs=M();
+            Machines();PutOutside();Clutter();double clutterMs=M();
+            Rebuild();double rebuildMs=M();
+            Enrich();double enrichMs=M();
+            CityTunnelThings();BridgeSolids();OuterThings();double outerMs=M();
+            Volatile.Write(ref buildings,houses);
+#if UNITY_5_3_OR_NEWER
+            if(SpatialCity.Seoul)Debug.Log(FormattableString.Invariant($"VECTOR LAB LAY PROFILE | total={fillMs+furnishMs+nestMs+clutterMs+rebuildMs+enrichMs+outerMs:F0}ms fill={fillMs:F0} furnish={furnishMs:F0} nest={nestMs:F0} clutter={clutterMs:F0} rebuild={rebuildMs:F0} enrich={enrichMs:F0} outer={outerMs:F0}"));
+#endif
         }
         // What stands on something wider begins a storey below its roof; inside the lower house are the rooms of the shops.
         private static void Nest()
         {
-            foreach(var h in houses)foreach(var low in houses)
+            const float cell=64;
+            var grid=new Dictionary<(int,int),List<Building>>();
+            foreach(var h in houses)
             {
-                if(low==h||low.Solid!=h.Solid||h.Shops!=0||low.Top>=h.Top||h.X0<low.X0-.01f||h.X1>low.X1+.01f||h.Z0<low.Z0-.01f||h.Z1>low.Z1+.01f)continue;
-                h.From=Math.Max(h.From,Math.Min(h.Floors-1,Math.Max(1,(int)((low.Top-Base)/FloorHeight)-1)));
+                int x0=(int)Math.Floor(h.X0/cell),x1=(int)Math.Floor(h.X1/cell),z0=(int)Math.Floor(h.Z0/cell),z1=(int)Math.Floor(h.Z1/cell);
+                for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){if(!grid.TryGetValue((x,z),out var l))grid.Add((x,z),l=new List<Building>());l.Add(h);}
+            }
+            foreach(var h in houses)
+            {
+                if(h.Shops!=0)continue;
+                int x0=(int)Math.Floor((h.X0-.01f)/cell),x1=(int)Math.Floor((h.X1+.01f)/cell),z0=(int)Math.Floor((h.Z0-.01f)/cell),z1=(int)Math.Floor((h.Z1+.01f)/cell);
+                for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)if(grid.TryGetValue((x,z),out var l))foreach(var low in l)
+                {
+                    if(low==h||low.Solid!=h.Solid||low.Top>=h.Top||h.X0<low.X0-.01f||h.X1>low.X1+.01f||h.Z0<low.Z0-.01f||h.Z1>low.Z1+.01f)continue;
+                    h.From=Math.Max(h.From,Math.Min(h.Floors-1,Math.Max(1,(int)((low.Top-Base)/FloorHeight)-1)));
+                }
             }
         }
         private static Building House(float x0,float x1,float z0,float z1,int floors,Style style,int shops,int blind)
@@ -284,8 +307,13 @@ namespace VectorLab.Research
                     for(int n=0;n<=spaces;n++)
                     {
                         var foot=At(side*(half+off),from+3+n*step);
-                        if((n+(side>0?1:0))%3==0)Lamp(foot,l.AlongZ?new Vector3(-side,0,0):new Vector3(0,0,-side),Wide(l.Kind)?10.5f:7.4f,Wide(l.Kind)?3.2f:1.7f);
-                        else if(!narrow||n%3==1)Plant(foot.x,foot.z,narrow?dice.Range(4,5.2f):dice.Range(5.2f,7.2f));
+                        bool reserved=BridgeApproach(foot);
+                        if((n+(side>0?1:0))%3==0){if(!reserved)Lamp(foot,l.AlongZ?new Vector3(-side,0,0):new Vector3(0,0,-side),Wide(l.Kind)?10.5f:7.4f,Wide(l.Kind)?3.2f:1.7f);}
+                        else if(!narrow||n%3==1)
+                        {
+                            float height=narrow?dice.Range(4,5.2f):dice.Range(5.2f,7.2f);
+                            if(!reserved)Plant(foot.x,foot.z,height);
+                        }
                     }
                 }
             }
@@ -353,6 +381,9 @@ namespace VectorLab.Research
         public sealed class Piece
         {
             public Part Part;public SpatialDrivingRoadPreset.SurfaceMesh Mesh;public bool Far;public List<Share> Shares;
+#if UNITY_5_3_OR_NEWER
+            public MapMesh.Packed Packed;
+#endif
             // Small things are not worth drawing from further away than this from the middle of their tile.
             public float Reach;public Vector3 Center;
             // Belongs to the land outside.
@@ -385,13 +416,19 @@ namespace VectorLab.Research
         // One mesh per material and tile, so that the camera skips what it cannot see.
         public static List<Piece> CreateMeshes()
         {
-            Lay();Groves();var wellList=new List<(float,float,float,float)>(SpatialCityVenues.Wells());AddUnderpassWells(wellList);wells=wellList.ToArray();guests.Clear();rooms.Clear();Mechanics();var made=new Dictionary<int,MapBuilder[]>();var owned=new Dictionary<MapBuilder,List<Share>>();
-            // Things that only tell from near lie in tiles of half the size, which come and go sooner.
-            MapBuilder Near_(Part part,float x,float z)
+            StreetThings.Preload();
+            var sw=System.Diagnostics.Stopwatch.StartNew();
+            double Mark(){double ms=sw.Elapsed.TotalMilliseconds;sw.Restart();return ms;}
+            Lay();double layMs=Mark();
+            var outerTask=Task.Run(()=>CreateOuter());
+            var visitorsTask=Task.Run(()=>{var _=Visitors;});
+            var grovesTask=Task.Run(()=>Groves());
+            var wellList=new List<(float,float,float,float)>(SpatialCityVenues.Wells());AddUnderpassWells(wellList);wells=wellList.ToArray();guests.Clear();rooms.Clear();Mechanics();var made=new Dictionary<int,MapBuilder[]>();var owned=new Dictionary<MapBuilder,List<Share>>();
+            static MapBuilder NearGrid(Dictionary<int,MapBuilder[]> grid,Part part,float x,float z)
             {
-                int i=(int)Math.Floor((x-SpatialCity.EdgeMinX+20)/NearTile),j=(int)Math.Floor((z-SpatialCity.EdgeMinZ+20)/NearTile),key=(int)part+100*(10000+i+100*j);if(!made.TryGetValue(key,out var cells))made.Add(key,cells=new MapBuilder[Cuts*Cuts]);return cells[0]??=new MapBuilder();
+                int i=(int)Math.Floor((x-SpatialCity.EdgeMinX+20)/NearTile),j=(int)Math.Floor((z-SpatialCity.EdgeMinZ+20)/NearTile),key=(int)part+100*(10000+i+100*j);if(!grid.TryGetValue(key,out var cells))grid.Add(key,cells=new MapBuilder[Cuts*Cuts]);return cells[0]??=new MapBuilder();
             }
-            MapBuilder On(Part part,float x,float z)
+            static MapBuilder OnGrid(Dictionary<int,MapBuilder[]> grid,Part part,float x,float z)
             {
                 bool far=x<SpatialCity.EdgeMinX-20||x>SpatialCity.EdgeMaxX+20||z<SpatialCity.EdgeMinZ-20||z>SpatialCity.EdgeMaxZ+20;
                 int i=(int)Math.Floor((x-SpatialCity.EdgeMinX+20)/Tile),j=(int)Math.Floor((z-SpatialCity.EdgeMinZ+20)/Tile);
@@ -401,43 +438,159 @@ namespace VectorLab.Research
                     int u=(int)((x-SpatialCity.EdgeMinX+20-i*Tile)*Cuts/Tile),v=(int)((z-SpatialCity.EdgeMinZ+20-j*Tile)*Cuts/Tile);
                     cut=Math.Max(0,Math.Min(Cuts-1,u))+Cuts*Math.Max(0,Math.Min(Cuts-1,v));
                 }
-                if(!made.TryGetValue(key,out var cells))made.Add(key,cells=new MapBuilder[Cuts*Cuts]);return cells[cut]??=new MapBuilder();
+                if(!grid.TryGetValue(key,out var cells))grid.Add(key,cells=new MapBuilder[Cuts*Cuts]);return cells[cut]??=new MapBuilder();
             }
-            Ground(On);
-            foreach(var h in buildings)Draw(h,On);foreach(var s in SpatialCityVenues.All)if(s.Loose||s.Far)Underground(s);
-            Worn(On);DrawExtras(On);DrawBeyond(On);DrawMachines(On);StationNames(On);DrawPlates(On);DrawWorks((part,x,z,fine)=>fine?Near_(part,x,z):On(part,x,z));TowerPeople();DrawOutside(On);DrawClutter(On);DrawCityTunnels(On);DrawOverpasses(On);
-            for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
+            void MergeGrid(Dictionary<int,MapBuilder[]> src,Dictionary<MapBuilder,List<Share>> srcOwned=null)
             {
-                var s=stands[k];var b=On(part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;
-                if(!owned.TryGetValue(b,out var shares))owned.Add(b,shares=new List<Share>());shares.Add(new Share(k,first,b.Corners-first));
+                foreach(var pair in src)
+                {
+                    if(!made.TryGetValue(pair.Key,out var dstCells)){made.Add(pair.Key,pair.Value);if(srcOwned!=null)foreach(var cell in pair.Value)if(cell!=null&&srcOwned.TryGetValue(cell,out var sh))owned[cell]=sh;continue;}
+                    var srcCells=pair.Value;
+                    for(int c=0;c<srcCells.Length;c++)
+                    {
+                        var sc=srcCells[c];if(sc==null||sc.Corners==0)continue;
+                        List<Share> sh=null;srcOwned?.TryGetValue(sc,out sh);
+                        if(dstCells[c]==null){dstCells[c]=sc;if(sh!=null)owned[sc]=sh;}
+                        else
+                        {
+                            int baseCorner=dstCells[c].Corners;dstCells[c].Append(sc);
+                            if(sh!=null)
+                            {
+                                if(!owned.TryGetValue(dstCells[c],out var listSh))owned.Add(dstCells[c],listSh=new List<Share>());
+                                foreach(var s in sh)listSh.Add(new Share(s.Stand,s.First+baseCorner,s.Count));
+                            }
+                        }
+                    }
+                }
             }
+            MapBuilder On(Part part,float x,float z)=>OnGrid(made,part,x,z);
+
+            // Run ground, buildings, extras, stands, and tree pits with bounded P-core concurrency (6 workers) to avoid GC/E-core thrashing.
+            int workers=Math.Max(2,Math.Min(Environment.ProcessorCount/3,6));
+            var popts=new ParallelOptions{MaxDegreeOfParallelism=workers};
+            int bChunks=Math.Min(workers,Math.Max(1,buildings.Count));
+            int wChunks=Math.Min(4,Math.Max(1,works.Count));
+            int tChunks=Math.Min(workers,Math.Max(1,trees.Count));
+            int sChunks=Math.Min(4,Math.Max(1,stands.Count));
+            var bGrids=new Dictionary<int,MapBuilder[]>[bChunks];
+            var groundTask=Task.Run(()=>{var g=new Dictionary<int,MapBuilder[]>();Ground((p,x,z)=>OnGrid(g,p,x,z));return g;});
+            Parallel.For(0,bChunks,popts,chunk=>
+            {
+                var g=bGrids[chunk]=new Dictionary<int,MapBuilder[]>();
+                int from=chunk*buildings.Count/bChunks,to=(chunk+1)*buildings.Count/bChunks;
+                MapBuilder L(Part p,float x,float z)=>OnGrid(g,p,x,z);
+                for(int i=from;i<to;i++)Draw(buildings[i],L);
+            });
+            MergeGrid(groundTask.GetAwaiter().GetResult());
+            for(int c=0;c<bChunks;c++)MergeGrid(bGrids[c]);
+            foreach(var s in SpatialCityVenues.All)if(s.Loose||s.Far)Underground(s);
+            double buildAllMs=Mark();
+
+            var extraJobs=new List<Func<(Dictionary<int,MapBuilder[]> Grid,Dictionary<MapBuilder,List<Share>> Owned)>>();
+            extraJobs.Add(()=>{var g=new Dictionary<int,MapBuilder[]>();MapBuilder L(Part p,float x,float z)=>OnGrid(g,p,x,z);Worn(L);DrawBeyond(L);DrawMachines(L);StationNames(L);DrawPlates(L);DrawCityTunnels(L);DrawOverpasses(L);return (g,null);});
+            extraJobs.Add(()=>{var g=new Dictionary<int,MapBuilder[]>();DrawExtras((p,x,z)=>OnGrid(g,p,x,z));return (g,null);});
+            extraJobs.Add(()=>{var g=new Dictionary<int,MapBuilder[]>();DrawOutside((p,x,z)=>OnGrid(g,p,x,z));return (g,null);});
+            for(int chunk=0;chunk<wChunks;chunk++)
+            {
+                int from=chunk*works.Count/wChunks,to=(chunk+1)*works.Count/wChunks;
+                extraJobs.Add(()=>{var g=new Dictionary<int,MapBuilder[]>();for(int i=from;i<to;i++){var w=works[i];w.Draw(p=>w.Fine?NearGrid(g,p,w.X,w.Z):OnGrid(g,p,w.X,w.Z));}return (g,null);});
+            }
+            for(int chunk=0;chunk<bChunks;chunk++)
+            {
+                int from=chunk*buildings.Count/bChunks,to=(chunk+1)*buildings.Count/bChunks;
+                extraJobs.Add(()=>{var g=new Dictionary<int,MapBuilder[]>();DrawClutterRoofs(from,to,(p,x,z)=>OnGrid(g,p,x,z));return (g,null);});
+            }
+            PrepareClutterShopGrid();
+            for(int chunk=0;chunk<tChunks;chunk++)
+            {
+                int from=chunk*trees.Count/tChunks,to=(chunk+1)*trees.Count/tChunks;
+                extraJobs.Add(()=>{var g=new Dictionary<int,MapBuilder[]>();DrawClutterTrees(from,to,(p,x,z)=>OnGrid(g,p,x,z));return (g,null);});
+            }
+            for(int chunk=0;chunk<sChunks;chunk++)
+            {
+                int from=chunk*stands.Count/sChunks,to=(chunk+1)*stands.Count/sChunks;
+                extraJobs.Add(()=>
+                {
+                    var g=new Dictionary<int,MapBuilder[]>();var o=new Dictionary<MapBuilder,List<Share>>();
+                    for(int k=from;k<to;k++)foreach(var part in StandParts)
+                    {
+                        var s=stands[k];var b=OnGrid(g,part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;
+                        if(!o.TryGetValue(b,out var shares))o.Add(b,shares=new List<Share>());shares.Add(new Share(k,first,b.Corners-first));
+                    }
+                    return (g,o);
+                });
+            }
+            for(int chunk=0;chunk<tChunks;chunk++)
+            {
+                int from=chunk*trees.Count/tChunks,to=(chunk+1)*trees.Count/tChunks;
+                extraJobs.Add(()=>
+                {
+                    var g=new Dictionary<int,MapBuilder[]>();
+                    for(int i=from;i<to;i++)
+                    {
+                        var t=trees[i];float h=t.Height;
+                        if(!Raised(t.Foot)||SpatialCity.RingAt(t.Foot.x,t.Foot.z,out _,out _,out _)>-14)continue;
+                        float pit=h<5.2f?.40f:.60f,x=t.Foot.x,z=t.Foot.z;const float stone=.09f;var rim=OnGrid(g,Part.Curb,x,z);OnGrid(g,Part.Soil,x,z).Quad(new Vector3(x-pit,Base+.010f,z-pit),new Vector3(x-pit,Base+.010f,z+pit),new Vector3(x+pit,Base+.010f,z+pit),new Vector3(x+pit,Base+.010f,z-pit),Vector3.up);
+                        rim.Box(x-pit-stone,x+pit+stone,Base,Base+.028f,z-pit-stone,z-pit);rim.Box(x-pit-stone,x+pit+stone,Base,Base+.028f,z+pit,z+pit+stone);rim.Box(x-pit-stone,x-pit,Base,Base+.028f,z-pit,z+pit);rim.Box(x+pit,x+pit+stone,Base,Base+.028f,z-pit,z+pit);
+                    }
+                    return (g,null);
+                });
+            }
+            var jobResults=new (Dictionary<int,MapBuilder[]> Grid,Dictionary<MapBuilder,List<Share>> Owned)[extraJobs.Count];
+            Parallel.For(0,extraJobs.Count,popts,idx=>{jobResults[idx]=extraJobs[idx]();});
+            ClearClutterShopGrid();
+            for(int idx=0;idx<jobResults.Length;idx++)MergeGrid(jobResults[idx].Grid,jobResults[idx].Owned);
+            TowerPeople();
             foreach(var q in slopes)On(q.Part,q.A.x,q.A.z).Quad(q.A,q.B,q.C,q.D,q.Way);
             foreach(var b in bits)On(b.Part,b.Center.x,b.Center.z).Box(b.Center.x-b.Size.x*.5f,b.Center.x+b.Size.x*.5f,b.Center.y-b.Size.y*.5f,b.Center.y+b.Size.y*.5f,b.Center.z-b.Size.z*.5f,b.Center.z+b.Size.z*.5f,true);
             foreach(var t in things)StreetThings.Draw(On(Part.Street,t.At.x,t.At.z),t.Name,t.At,t.Way);
-            foreach(var t in trees)
-            {
-                float h=t.Height;
-                if(!Raised(t.Foot)||SpatialCity.RingAt(t.Foot.x,t.Foot.z,out _,out _,out _)>-14)continue;
-                // Bare earth round the foot of a street tree, in a frame of narrow kerb stones.
-                float pit=h<5.2f?.40f:.60f,x=t.Foot.x,z=t.Foot.z;const float stone=.09f;var rim=On(Part.Curb,x,z);On(Part.Soil,x,z).Quad(new Vector3(x-pit,Base+.010f,z-pit),new Vector3(x-pit,Base+.010f,z+pit),new Vector3(x+pit,Base+.010f,z+pit),new Vector3(x+pit,Base+.010f,z-pit),Vector3.up);
-                rim.Box(x-pit-stone,x+pit+stone,Base,Base+.028f,z-pit-stone,z-pit);rim.Box(x-pit-stone,x+pit+stone,Base,Base+.028f,z+pit,z+pit+stone);rim.Box(x-pit-stone,x-pit,Base,Base+.028f,z-pit,z+pit);rim.Box(x+pit,x+pit+stone,Base,Base+.028f,z-pit,z+pit);
-            }
+            double mergeMs=Mark();
+
             // Faces of all materials that lie in one plane, over the borders of the tiles as well.
             var every=new List<MapBuilder>();foreach(var pair in made)foreach(var cell in pair.Value)if(cell!=null&&cell.Corners>0)every.Add(cell);
-            Apart=Layered?MapBuilder.Settle(every):0;
-            var list=new List<Piece>();foreach(var pair in made)
+            Apart=Layered?MapBuilder.Settle(every):0;double settleMs=Mark();
+
+            // Parallelize mesh gathering + vertex packing together across all tiles.
+            var entries=new KeyValuePair<int,MapBuilder[]>[made.Count];int ei=0;foreach(var pair in made)entries[ei++]=pair;
+            var perEntry=new List<Piece>[entries.Length];
+            Parallel.For(0,entries.Length,popts,idx=>
             {
-                var part=(Part)(pair.Key%100);bool near=pair.Key/100>=10000,far=!near&&pair.Key/100>=2000;int from=list.Count;Gather(pair.Value,0,0,Cuts);
+                var pair=entries[idx];
+                var part=(Part)(pair.Key%100);bool near=pair.Key/100>=10000,far=!near&&pair.Key/100>=2000;
+                var local=new List<Piece>();
+                GatherInto(pair.Value,0,0,Cuts,local);
                 // All cuts of a tile come and go together, by the middle of the whole tile.
                 var lo=new Vector3(float.MaxValue,0,float.MaxValue);var hi=new Vector3(float.MinValue,0,float.MinValue);
-                for(int k=from;k<list.Count;k++)foreach(var v in list[k].Mesh.Vertices){lo=new Vector3(Math.Min(lo.x,v.x),0,Math.Min(lo.z,v.z));hi=new Vector3(Math.Max(hi.x,v.x),0,Math.Max(hi.z,v.z));}
-                for(int k=from;k<list.Count;k++){var p=list[k];p.Part=part;p.Far=far;p.Fine=near;p.Center=(lo+hi)*.5f;p.Reach=far?float.PositiveInfinity:near?Math.Min(NearReach,ReachOf(part)):ReachOf(part);}
-            }
-            list.AddRange(CreateOuter());return list;
-            void Gather(MapBuilder[] cells,int u,int v,int wide)
+                for(int k=0;k<local.Count;k++)foreach(var v in local[k].Mesh.Vertices){lo=new Vector3(Math.Min(lo.x,v.x),0,Math.Min(lo.z,v.z));hi=new Vector3(Math.Max(hi.x,v.x),0,Math.Max(hi.z,v.z));}
+                float reach=far?float.PositiveInfinity:near?Math.Min(NearReach,ReachOf(part)):ReachOf(part);
+                var center=(lo+hi)*.5f;
+                for(int k=0;k<local.Count;k++)
+                {
+                    var p=local[k];p.Part=part;p.Far=far;p.Fine=near;p.Center=center;p.Reach=reach;
+#if UNITY_5_3_OR_NEWER
+                    if(p.Mesh.Vertices.Length>0)p.Packed=MapMesh.Pack(p.Mesh);
+#endif
+                }
+                perEntry[idx]=local;
+            });
+            var list=new List<Piece>();for(int idx=0;idx<perEntry.Length;idx++)list.AddRange(perEntry[idx]);
+            double gatherPackMs=Mark();
+            var outerPieces=outerTask.GetAwaiter().GetResult();
+#if UNITY_5_3_OR_NEWER
+            Parallel.For(0,outerPieces.Count,popts,i=>{var p=outerPieces[i];if(p.Mesh.Vertices.Length>0)p.Packed=MapMesh.Pack(p.Mesh);});
+#endif
+            list.AddRange(outerPieces);
+            grovesTask.GetAwaiter().GetResult();
+            visitorsTask.GetAwaiter().GetResult();
+            double outerMs=Mark();
+#if UNITY_5_3_OR_NEWER
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SCENERY PROFILE | total={layMs+buildAllMs+mergeMs+settleMs+gatherPackMs+outerMs:F0}ms lay={layMs:F0} buildAll={buildAllMs:F0} merge={mergeMs:F0} settle={settleMs:F0} gatherPack={gatherPackMs:F0} outer={outerMs:F0} pieces={list.Count}"));
+#endif
+            return list;
+            void GatherInto(MapBuilder[] cells,int u,int v,int wide,List<Piece> target)
             {
                 int triangles=0;for(int j=v;j<v+wide;j++)for(int i=u;i<u+wide;i++)triangles+=cells[i+Cuts*j]?.Triangles??0;
-                if(triangles>MostTriangles&&wide>1){int half=wide/2;for(int q=0;q<4;q++)Gather(cells,u+q%2*half,v+q/2*half,half);return;}
+                if(triangles>MostTriangles&&wide>1){int half=wide/2;for(int q=0;q<4;q++)GatherInto(cells,u+q%2*half,v+q/2*half,half,target);return;}
                 MapBuilder all=null;List<Share> mine=null;bool own=false;
                 for(int j=v;j<v+wide;j++)for(int i=u;i<u+wide;i++)
                 {
@@ -448,7 +601,7 @@ namespace VectorLab.Research
                     if(shares!=null){mine??=new List<Share>();foreach(var s in shares)mine.Add(new Share(s.Stand,s.First+all.Corners,s.Count));}
                     all.Append(cell);
                 }
-                if(all!=null){if(!Layered||own)all.Settled();}if(all!=null)list.Add(new Piece{Mesh=all.ToMesh(),Shares=mine});
+                if(all!=null){if(!Layered||own)all.Settled();}if(all!=null)target.Add(new Piece{Mesh=all.ToMesh(),Shares=mine});
             }
         }
         public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox,Part.RoadSign,Part.Street,Part.GuideSign,Part.Blue,Part.LineWhite,Part.Dark};
@@ -655,6 +808,14 @@ namespace VectorLab.Research
             var list=new List<RefinedDrivingTrack.Mark>();const RefinedDrivingTrack.MarkKind white=RefinedDrivingTrack.MarkKind.White,yellow=RefinedDrivingTrack.MarkKind.Yellow;
             void Paint(bool alongZ,double middle,double across,double a,double b,double width,RefinedDrivingTrack.MarkKind kind)
             {
+                if(a>b)(a,b)=(b,a);
+                if(b-a<.05)return;
+                if(UnderpassSpan(alongZ,middle,across,out double r0,out double r1)&&b>r0&&a<r1)
+                {
+                    if(a<r0-.05)Paint(alongZ,middle,across,a,r0,width,kind);
+                    if(b>r1+.05)Paint(alongZ,middle,across,r1,b,width,kind);
+                    return;
+                }
                 double mx=alongZ?middle+across:(a+b)*.5,mz=alongZ?(a+b)*.5:middle+across;
                 if(InUnderpass(mx,mz))return;
                 list.Add(alongZ?new RefinedDrivingTrack.Mark((float)mx,(float)mz,(float)width,(float)(b-a),kind):

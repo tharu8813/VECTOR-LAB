@@ -83,7 +83,29 @@ namespace VectorLab
             }
             var poor=new TownWallet();while(poor.Pay(500000)){}var dear=new TownOrder();for(int i=0;i<6;i++)dear.Add(TownMenus.Pub[0]);while(poor.Pay(10000)){}Require(!dear.Add(TownMenus.Pub[1])&&!dear.Place(poor,0)&&dear.Now==TownOrder.State.Choosing,"No food without money");
             foreach(int sheet in new[]{16,17,18,19,20,21,22,23,24,26,27,28,30,32,35,56})foreach(var item in TownMenus.Shelf(sheet,ShopRooms.Fit.Market))Require(item.Won>0,"Goods have a price");
-            Debug.Log(F($"VECTOR LAB TRADE PASS | {w.Spent} won spent, {TownMenus.Burger.Length+TownMenus.Coffee.Length+TownMenus.Korean.Length+TownMenus.Kitchen.Length} dishes and more"));
+            // Driving career: payouts, ranks, streaks, clean-km, and save/load roundtrip with TownWallet.
+            var career=new DrivingCareer();var cw=new TownWallet();
+            int delPay=DrivingCareer.BasePayFor(DrivingJobKind.Delivery,400);
+            int taxiPay=DrivingCareer.BasePayFor(DrivingJobKind.Taxi,400);
+            int expPay=DrivingCareer.BasePayFor(DrivingJobKind.Express,400);
+            Require(delPay>0&&taxiPay>delPay&&expPay>taxiPay,"Job base pay scales by kind");
+            var p1=career.CompleteJob(DrivingJobKind.Delivery,delPay,true,true);cw.Earn(p1.Total);
+            var p2=career.CompleteJob(DrivingJobKind.Taxi,taxiPay,true,false);cw.Earn(p2.Total);
+            var p3=career.CompleteJob(DrivingJobKind.Express,expPay,true,true);cw.Earn(p3.Total);
+            Require(career.JobsDone==3&&career.Streak==3&&career.RankIndex==1&&p2.StreakBonus==2000&&p3.RankBonus>0,"Career rank and streak bonuses advance");
+            cw.Earn(career.RecordCleanKm());
+            string saved=career.Serialize(cw);
+            var loaded=new DrivingCareer();var lw=new TownWallet();
+            Require(loaded.LoadFrom(saved,lw)&&loaded.JobsDone==3&&loaded.BestStreak==3&&loaded.CleanKm==1&&lw.Account==cw.Account&&lw.Cash==cw.Cash&&lw.Loan==cw.Loan,"Career and wallet roundtrip");
+            loaded.FailOrCancelJob();Require(loaded.Streak==0&&loaded.BestStreak==3,"Cancel resets active streak only");
+            // DrivingJobController: full pickup -> dropoff -> payout lifecycle without Unity.
+            var jc=new DrivingJobController(42);var jw=new TownWallet();int startBal=jw.Account;
+            var origin=new VectorLab.Game.Traffic.TrafficVector(0,0);
+            jc.RefreshOffers(origin,true);Require(jc.Offers.Count==3,"Job board generates 3 distinct offers");
+            var pickOffer=jc.Offers[0];Require(jc.StartOffer(pickOffer,origin,0)&&jc.Active&&jc.Stage==DrivingJobStage.Pickup,"Starts offer at Pickup");
+            var rPick=jc.Step(0.1f,pickOffer.PickupAt,1.0f,false,jw);Require(rPick.PickedUp&&jc.Stage==DrivingJobStage.Dropoff,"Arriving at pickup advances to Dropoff");
+            var rDrop=jc.Step(0.1f,pickOffer.DropoffAt,1.0f,false,jw);Require(rDrop.Completed&&!jc.Active&&jw.Account>startBal&&jc.Career.JobsDone==1,"Completing dropoff pays wallet and increments career");
+            Debug.Log(F($"VECTOR LAB TRADE PASS | {w.Spent} won spent, {TownMenus.Burger.Length+TownMenus.Coffee.Length+TownMenus.Korean.Length+TownMenus.Kitchen.Length} dishes and more, career Lv.{career.RankIndex+1}"));
         }
         // The lane of the burger house: wide enough for the car, level, open to the street, and a clerk gets to every table.
         public static void Lanes(){Lane();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Lane();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
@@ -122,7 +144,146 @@ namespace VectorLab
                     foreach(var t in house.Things)if(t.Room==room&&t.What==ShopRooms.Use.Seat){seats++;var way=house.Route(room,clerk.At,t.At);if(way!=null&&(way[way.Count-1]-t.At).magnitude<1.5f)served++;}
                 }
             }
-            Require(lots==(SpatialCity.Seoul?6:2),"Burger houses with a lane: "+lots);Require(served>seats*.9,F($"Clerks get to the tables: {served} of {seats}"));Debug.Log(F($"VECTOR LAB DRIVE-THRU PASS | {SpatialCity.Current}: {lots} lanes, {least:F2} m to the nearest wall, {served} of {seats} seats served"));
+            Require(lots==(SpatialCity.Seoul?6:2),"Burger houses with a lane: "+lots);Require(served>seats*.9,F($"Clerks get to the tables: {served} of {seats}"));
+            var laneLife=new CityLife(0,16,seed:11);laneLife.PopulateStaff();int dtAgents=0;foreach(var p in laneLife.StaffAgents)if(p.Staff.Role==CityLife.StaffRole.DriveThruClerk)dtAgents++;Require(dtAgents>=lots*2,F($"Drive-thru clerks as CityLife agents: {dtAgents} of {lots*2}"));
+            Debug.Log(F($"VECTOR LAB DRIVE-THRU PASS | {SpatialCity.Current}: {lots} lanes, {least:F2} m to the nearest wall, {served} of {seats} seats served, {dtAgents} live drive-thru agents"));
+        }
+        // Living Citizens Rule: verify all human staff & palace guards are persistent CityLife.Person agents
+        // with schedules, customer/player awareness, breaks, vehicle hazard evasion, and distant persistence.
+        public static void ValidateRosterAndBuild()
+        {
+            StaffAgents();
+#if UNITY_EDITOR
+            CreateRefinedResearchScene.BuildSpatialDrivingWindows();
+#endif
+        }
+
+        public static void StaffAgents()
+        {
+            SpatialCity.Use(SpatialCity.Plan.Seoul);
+            try
+            {
+                SpatialCityScenery.CreateMeshes();
+                int expectedGuests=0;foreach(var g in SpatialCityScenery.Guests)if(g.Staff)expectedGuests++;
+                int expectedGuards=0;foreach(var v in SpatialCityScenery.Visitors)if(v.Dress==SpatialCityScenery.Dress.Guard||v.Dress==SpatialCityScenery.Dress.Officer)expectedGuards++;
+                var life=new CityLife(16,64,seed:23);
+                life.PopulateStaff();
+                int totalStaff=life.StaffAgents.Count;
+                int reliefCount=0, shops=0, continuous=0;
+                long roster=17;
+                foreach(var agent in life.StaffAgents)
+                {
+                    var staff=agent.Staff;
+                    Require(agent.HomeDoor.HasValue && agent.WorkDoor.HasValue && (staff.Home-staff.Post).Length>=25,"Real home and job for "+staff.Id);
+                    if(staff.Partner==null || staff.ShiftStart==8)
+                    {
+                        if(staff.Role==CityLife.StaffRole.ShopClerk)shops++;
+                        if(staff.Role==CityLife.StaffRole.Mechanic || staff.Role==CityLife.StaffRole.DriveThruClerk || staff.Role==CityLife.StaffRole.TicketClerk)continuous++;
+                    }
+                    unchecked
+                    {
+                        roster=roster*31+(int)staff.Role;
+                        roster=roster*31+(int)Math.Round(staff.Post.X*100);
+                        roster=roster*31+(int)Math.Round(staff.Post.Z*100);
+                        roster=roster*31+(int)(staff.ShiftStart*100);
+                        roster=roster*31+(int)(staff.ShiftEnd*100);
+                        roster=roster*31+(int)Math.Round(staff.Home.X*100);
+                        roster=roster*31+(int)Math.Round(staff.Home.Z*100);
+                    }
+                    if(staff.Open24Hours)
+                    {
+                        Require(staff.Partner!=null && staff.Partner!=agent && staff.Partner.Staff.Partner==agent,"Distinct paired roster");
+                        if(staff.ShiftStart==20)reliefCount++;
+                    }
+                }
+                Require(reliefCount==continuous+(shops+3)/4,"One relief worker per continuous station");
+                Debug.Log(F($"VECTOR LAB ROSTER | workers={totalStaff} night={reliefCount} roster={roster:X16}"));
+                Require(reliefCount>0 && totalStaff==expectedGuests+expectedGuards+reliefCount,F($"Staff count mismatch: {totalStaff} vs {expectedGuests}+{expectedGuards}"));
+                // Check every staff agent is in CityLife.People with unique persistent Id (zero duplicates).
+                var ids=new HashSet<int>();var inPeople=new HashSet<CityLife.Person>(life.People);var roles=new Dictionary<CityLife.StaffRole,int>();
+                foreach(var p in life.StaffAgents)
+                {
+                    Require(p.Staff!=null,"Staff profile present");
+                    Require(inPeople.Contains(p),"Staff agent registered in CityLife.People");
+                    Require(ids.Add(p.Staff.Id),"Unique persistent staff Id: "+p.Staff.Id);
+                    roles[p.Staff.Role]=roles.TryGetValue(p.Staff.Role,out int c)?c+1:1;
+                }
+                foreach(var role in new[]{CityLife.StaffRole.ShopClerk,CityLife.StaffRole.RestaurantStaff,CityLife.StaffRole.Mechanic,CityLife.StaffRole.DriveThruClerk,CityLife.StaffRole.TicketClerk,CityLife.StaffRole.TowerStaff,CityLife.StaffRole.FacilityGuide,CityLife.StaffRole.PalaceGuard,CityLife.StaffRole.PalaceOfficer})
+                    Require(roles.TryGetValue(role,out int rc)&&rc>0,"Missing staff role in Seoul: "+role);
+
+                // 1. Distant low-frequency simulation & off-duty -> commute -> working transitions.
+                life.Player.Position=new Game.Traffic.TrafficVector(9000,9000);
+                life.Hour=2.0;
+                for(int i=0;i<160;i++)life.Step();
+                int offDuty=0,working24=0;
+                foreach(var p in life.StaffAgents){if(p.Staff.State==CityLife.StaffState.OffDuty)offDuty++;else if(p.Staff.Open24Hours&&p.Staff.State==CityLife.StaffState.Working)working24++;}
+                Require(offDuty>50&&working24>0,F($"Night schedule: {offDuty} off-duty, {working24} 24h working"));
+
+                // Advance to midday: distant staff should transition onto shift and some into breaks.
+                life.Hour=12.4;
+                for(int i=0;i<240;i++)life.Step();
+                int workingDay=0,onBreak=0;
+                foreach(var p in life.StaffAgents)
+                {
+                    if(p.Staff.State==CityLife.StaffState.Working||p.Staff.State==CityLife.StaffState.CommutingIn||p.Staff.State==CityLife.StaffState.MovingToPost)workingDay++;
+                    if(p.Staff.State==CityLife.StaffState.MealBreak||p.Staff.State==CityLife.StaffState.Resting)onBreak++;
+                }
+                Require(workingDay>50&&onBreak>0,F($"Midday distant schedule: {workingDay} working, {onBreak} on break"));
+
+                // 2. Player approach & gaze reaction for an indoor clerk.
+                CityLife.Person clerk=null;foreach(var p in life.StaffAgents)if(p.Staff.Role==CityLife.StaffRole.ShopClerk&&p.Staff.State==CityLife.StaffState.Working&&p.Staff.ShiftStart<10.5){clerk=p;break;}
+                Require(clerk!=null,"Found working shop clerk");
+                life.Hour=10.5;
+                var approach=clerk.Staff.Post+Game.Traffic.TrafficVector.FromAngle(clerk.Staff.PostHeading)*2.0;
+                life.Player.Position=approach;
+                life.OnFoot(approach,default);
+                life.FootHigh=clerk.Staff.PostY;
+                for(int i=0;i<25;i++)life.Step();
+                Require(clerk.Staff.State==CityLife.StaffState.ServingCustomer,F($"Clerk serves approaching player, got {clerk.Staff.State}"));
+
+                // 3. Vehicle hazard evasion for a palace guard.
+                CityLife.Person guard=null;foreach(var p in life.StaffAgents)if(p.Staff.Role==CityLife.StaffRole.PalaceGuard){guard=p;break;}
+                Require(guard!=null,"Found palace guard");
+                life.OffFoot();
+                var startPos=guard.Position;
+                var carForward=Game.Traffic.TrafficVector.FromAngle(guard.Staff.PostHeading+Math.PI);
+                life.Player.Position=startPos-carForward*2.2;
+                life.Player.Heading=Math.Atan2(carForward.Z,carForward.X);
+                life.Player.Speed=6.0;
+                bool evaded=false;
+                for(int i=0;i<20;i++){life.Step();if(guard.Staff.State==CityLife.StaffState.EvadingDanger){evaded=true;break;}}
+                Require(evaded&&(guard.Position-startPos).Length>0.1,F($"Palace guard evades approaching car: state={guard.Staff.State}, moved={(guard.Position-startPos).Length:F2}m"));
+
+                life.Player.Speed=0;
+                life.Player.Position=new Game.Traffic.TrafficVector(9000,9000);
+                life.Hour=16;
+                CityLife.Person outgoing=null;
+                foreach(var a in life.StaffAgents)if(a.Staff.Open24Hours && a.Staff.ShiftStart==8 &&
+                    (a.Staff.Home-a.Staff.Post).Length<140 && (a.Staff.Partner.Staff.Home-a.Staff.Post).Length<140){outgoing=a;break;}
+                Require(outgoing!=null,"Local roster");
+                var incoming=outgoing.Staff.Partner;
+                var original=incoming.Position;
+                life.BeginStaffScript(incoming,Vector3.zero,0,0,0,TownPeople.Kind.Idle,default,0);
+                Require(!incoming.Staff.Scripted && (incoming.Position-original).Length==0,"Off-duty script rejected");
+                life.Hour=19.7;
+                life.Player.Position=outgoing.Staff.Post+new Game.Traffic.TrafficVector(16,0);
+                bool walked=false, exchanged=false, returned=false;
+                for(int tick=0;tick<48000;tick++)
+                {
+                    if(tick%4000==0)Debug.Log(F($"VECTOR LAB SHIFT TRACE | t={tick*CityLife.Dt:F0} in={incoming.Staff.State} toPost={(incoming.Position-incoming.Staff.Post).Length:F1} out={outgoing.Staff.State} toHome={(outgoing.Position-outgoing.Staff.Home).Length:F1} {outgoing.Staff.RouteDetail(outgoing)}"));
+                    if(tick==100)life.Hour=20.01;
+                    life.Step();
+                    if(incoming.Staff.State==CityLife.StaffState.CommutingIn && (incoming.Position-original).Length>10)walked=true;
+                    if(outgoing.Staff.State==CityLife.StaffState.ShiftChange)exchanged=true;
+                    if(outgoing.Staff.State==CityLife.StaffState.OffDuty){returned=true;break;}
+                }
+                Require(walked && exchanged && returned && (outgoing.Position-outgoing.Staff.Home).Length<.2 &&
+                    life.FindStaffByGuest(outgoing.Staff.GuestIndex)==incoming && life.CanServe(incoming),
+                    F($"Handover walked={walked} exchanged={exchanged} returned={returned} current={incoming.Staff.State} old={outgoing.Staff.State} atHome={(outgoing.Position-outgoing.Staff.Home).Length} postDist={(incoming.Position-incoming.Staff.Post).Length} owner={life.FindStaffByGuest(outgoing.Staff.GuestIndex)==incoming} ready={life.CanServe(incoming)} arrived={incoming.Staff.ArrivedAtPost} time={life.Hour} route={outgoing.Staff.RouteDetail(outgoing)}"));
+                string roleSummary="";foreach(var kv in roles)roleSummary+=F($" {kv.Key}={kv.Value}");
+                Debug.Log(F($"VECTOR LAB STAFF AGENTS PASS | total={totalStaff} (guests={expectedGuests}, guards={expectedGuards}) |{roleSummary}"));
+            }
+            finally{SpatialCity.Use(SpatialCity.Plan.Town);}
         }
         // Up the stairs and down again on foot, step by step as the game does it.
         public static void Stairs()

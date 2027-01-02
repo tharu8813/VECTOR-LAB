@@ -472,6 +472,11 @@ namespace VectorLab.Research
         {
             int aheadAt=Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-ahead-check");
             if(aheadAt>=0&&drivingMode&&spatialDrivingMode){yield return CheckAhead(aheadAt+1<Environment.GetCommandLineArgs().Length&&int.TryParse(Environment.GetCommandLineArgs()[aheadAt+1],out int ticks)?ticks:1200);yield break;}
+            if(drivingMode&&!Application.isBatchMode&&Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-seoul-perf-bench")>=0)
+            {
+                yield return RunSeoulPerfBench();
+                yield break;
+            }
             // Windowed render check through the normal player loop (needs a real
             // window; batch-mode Camera.Render does not exercise HDRP's frame loop).
             if(drivingMode&&!Application.isBatchMode&&(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-png")>=0||
@@ -891,6 +896,11 @@ namespace VectorLab.Research
             Debug.Log("VECTOR LAB SPATIAL TIRE UI PASS | preset, independent mesh, runtime heat, curb, legacy reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL FULL PASS | launch {launch:F4} m/s | brake {stopped:F4} m/s | reverse | steering | locked axle | detached wheel | reset | residual {maxResidual:F6} Ns"));
         }
+        private static readonly Unity.Profiling.ProfilerMarker LoadGroundMark=new Unity.Profiling.ProfilerMarker("VectorLab.Load.Ground");
+        private static readonly Unity.Profiling.ProfilerMarker LoadCarMark=new Unity.Profiling.ProfilerMarker("VectorLab.Load.Car");
+        private static readonly Unity.Profiling.ProfilerMarker LoadSceneryMark=new Unity.Profiling.ProfilerMarker("VectorLab.Load.Scenery");
+        private static readonly Unity.Profiling.ProfilerMarker LoadLifeMark=new Unity.Profiling.ProfilerMarker("VectorLab.Load.Life");
+        private static readonly Unity.Profiling.ProfilerMarker LoadFinishMark=new Unity.Profiling.ProfilerMarker("VectorLab.Load.Finish");
         private void Initialize(){var steps=Build(false);while(steps.MoveNext()){}}
         // The same work in pieces. Staged, what needs no Unity is done beside the game.
         private System.Collections.Generic.IEnumerator<Loading> Build(bool staged)
@@ -905,7 +915,10 @@ namespace VectorLab.Research
             {
                 if(spatialDrivingMode)
                 {
-                    if(CityActive)ChooseTown(spatialMap==SpatialMap.Seoul?SpatialCity.Plan.Seoul:SpatialCity.Plan.Town);
+                    var swGround=System.Diagnostics.Stopwatch.StartNew();
+                    var targetTown=spatialMap==SpatialMap.Seoul?SpatialCity.Plan.Seoul:SpatialCity.Plan.Town;
+                    if(CityActive)PrepareTownCleanup(targetTown);
+                    double chooseTownMs=swGround.Elapsed.TotalMilliseconds;swGround.Restart();
                     drivingScenario=CrashAreaActive?RefinedDrivingTrack.Mode.CrashArea:
                         RunwayActive?RefinedDrivingTrack.Mode.Runway:MeadowActive?RefinedDrivingTrack.Mode.Meadow:CityActive?RefinedDrivingTrack.Mode.City:CircuitActive?RefinedDrivingTrack.Mode.Circuit:RefinedDrivingTrack.Mode.Free;
                     bool advancedTires=spatialTireMode!=0;
@@ -914,12 +927,27 @@ namespace VectorLab.Research
                         spatialTcs&&assists.Has(SpatialAssistOptions.Esc);
                     int townBodies=TownBodies;
                     if(CityActive)StreetThings.Preload();
+                    var rawCarBytes=staged?CarView.ReadRawBytes(carName):null;
+                    double preloadThingsMs=swGround.Elapsed.TotalMilliseconds;
+                    double useTownMs=0,fieldMs=0,sessionMs=0,cityLifeMs=0;
                     var making=Beside(staged,()=>
                     {
+                    var swBg=System.Diagnostics.Stopwatch.StartNew();
+                    if(CityActive)SpatialCity.Use(targetTown);
+                    if(rawCarBytes!=null)CarView.ParseRawBytes(carName,rawCarBytes);
+                    useTownMs=swBg.Elapsed.TotalMilliseconds;swBg.Restart();
+                    if(CityActive)
+                    {
+                        SpatialCityScenery.EnsureLaid();
+                        if(townPieces==null||townPlan!=SpatialCity.Current)
+                            townPreload=System.Threading.Tasks.Task.Run(()=>SpatialCityScenery.CreateMeshes());
+                    }
+                    SpatialObstacleField cityField=CityActive?SpatialCityScenery.CreateField():null;
+                    fieldMs=swBg.Elapsed.TotalMilliseconds;swBg.Restart();
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,car:CarSpec.For(carName),road:tireRoad??(MapActive?new RefinedDrivingTrack(drivingScenario).CreateRoad():null),breakable:spatialBreakable||CrashAreaActive,
                         obstacles:CrashAreaActive?new RefinedDrivingTrack(drivingScenario).Obstacles:null,
-                        obstacleField:MeadowActive?SpatialMeadowScenery.CreateField():RunwayActive?SpatialRunwayScenery.CreateField():CityActive?SpatialCityScenery.CreateField():CircuitActive?CircuitScenery.CreateField():null,movingSlots:CityActive?6:0,
+                        obstacleField:MeadowActive?SpatialMeadowScenery.CreateField():RunwayActive?SpatialRunwayScenery.CreateField():CityActive?cityField:CircuitActive?CircuitScenery.CreateField():null,movingSlots:CityActive?6:0,
                         experimentalHillHold:advancedTires,
                         alignInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         settleInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
@@ -943,15 +971,16 @@ namespace VectorLab.Research
                         experimentalTorqueSensitiveLsd:driftReady,experimentalAsymmetricLsd:driftReady,experimentalLsdCondition:driftReady,
                         experimentalDriftMode:driftReady,startInDriftMode:false);
                     spatialSession.Rig.Solver.TrackProjectionEnergy=false;
+                    sessionMs=swBg.Elapsed.TotalMilliseconds;swBg.Restart();
                     if(CityActive)
                     {
-                        // Overlap heavy city mesh generation with CityLife & car initialization across CPU cores.
-                        if(townPieces==null||townPlan!=SpatialCity.Current)townPreload=System.Threading.Tasks.Task.Run(()=>SpatialCityScenery.CreateMeshes());
                         cityLife=new CityLife();cityLife.PlayerDrives(CarCatalog.Index(carName));cityLife.GiveBodies(spatialSession.Road,spatialSession.ObstacleField,townBodies);
+                        cityLifeMs=swBg.Elapsed.TotalMilliseconds;
                     }
                     });
                     while(!making.IsCompleted)yield return new Loading("Ground",.04f,true);
                     making.GetAwaiter().GetResult();
+                    if(CityActive)Debug.Log(FormattableString.Invariant($"VECTOR LAB GROUND PROFILE | chooseTown={chooseTownMs:F0}ms preloadThings={preloadThingsMs:F0}ms useTown={useTownMs:F0}ms field={fieldMs:F0}ms session={sessionMs:F0}ms cityLife={cityLifeMs:F0}ms"));
                     spatialSession.Rig.SteadyBody=spatialSession.Rig.HubsBend=true;spatialSession.Harm=new EngineHarm();spatialSession.CrashStop=new SpatialCrashStop();
                     spatialSession.Powertrain.RoadManners=true;spatialSession.Powertrain.PedalLever=gameSettings==null||gameSettings.Gears==GearMode.Automatic;
                     if(FreeSpeed(driftReady)){spatialSession.Powertrain.ReverseLimit=8;spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
@@ -1016,7 +1045,12 @@ namespace VectorLab.Research
             var car=spatialSession!=null?CarView.Load(carName):null;
             if(car!=null)
             {
-                carView=new CarView(car,model,transform,(name,color)=>MakeMaterial(name,color));
+                if(staged)
+                {
+                    var carSteps=CarView.CreateStaged(car,model,transform,(name,color)=>MakeMaterial(name,color),v=>carView=v);
+                    while(carSteps.MoveNext())yield return new Loading("Car",.25f+.09f*carSteps.Current,true);
+                }
+                else carView=new CarView(car,model,transform,(name,color)=>MakeMaterial(name,color));
                 if(drivingMode){carView.Panels=carPanels=new CarPanels(car,spatialSession);carView.Scrapes=carScrapes=new CarScrapes(spatialSession);}
                 foreach(var panel in panels)panel.SetActive(false);
             }
@@ -1072,6 +1106,7 @@ namespace VectorLab.Research
         private void Update()
         {
             JoinAhead();frameFrom=System.Diagnostics.Stopwatch.GetTimestamp();
+            StepCitizenDebugInput();
             if(drivingMode)
             {
                 PollPads();FrameMarkers.Took("pads");
@@ -1155,6 +1190,15 @@ namespace VectorLab.Research
                 long frameStart=System.Diagnostics.Stopwatch.GetTimestamp();
                 while(tickClock.HasTick&&ticks<maxTicks&&completed<limit)
                 {
+                    // The 40 Hz city step is the expensive third 120 Hz tick.
+                    // When it is the last due tick, give it to the existing LateUpdate
+                    // worker alongside rendering. Keep the debt until NextTick joins
+                    // it. Always make progress and drain larger backlogs normally.
+                    if(ticks>0 && !ahead && aheadOn && !aheadInline && drivingMode &&
+                        spatialSession!=null && cityLife!=null &&
+                        cityLife.Tick==CityLife.TicksPerStep-1 &&
+                        tickClock.PendingSeconds<2*tickClock.TickSeconds && !BuildingScene &&
+                        padDraft==null && (menu==null||!menu.Open) && Time.timeScale>0)break;
                     NextTick();tickClock.ConsumeTick();ticks++;
                     if(spatialSession!=null)spatialRenderDirty=true;
                     if(drivingMode&&(System.Diagnostics.Stopwatch.GetTimestamp()-frameStart)*1000.0/System.Diagnostics.Stopwatch.Frequency>=DrivingPhysicsBudgetMs)break;
@@ -1249,16 +1293,33 @@ namespace VectorLab.Research
             tickMs=SinceTick;
         }
         // On another thread while the picture is drawn: the session alone, nothing of the engine.
+        private CarWorker peopleWorker;
+        private bool preparedPeople;
+        private Action preparePeople;
         private void TickCar()
         {
             if(!drivingMode||spatialSession==null)return;
-            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();CarMark.Begin();try{tickResult=spatialSession.Step(tickInput);}finally{CarMark.End();tickMs+=SinceTick;carTicksMs+=SinceTick;}
+            preparedPeople=aheadOn&&!aheadInline&&cityLife!=null&&cityLife.Threads&&
+                cityLife.Tick==CityLife.TicksPerStep-1&&cityLife.People.Count>=1024;
+            if(preparedPeople)
+            {
+                peopleWorker??=new CarWorker("Citizen snapshots");
+                peopleWorker.Begin(preparePeople??=()=>cityLife.PreparePeople());
+            }
+            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();
+            CarMark.Begin();
+            try{tickResult=spatialSession.Step(tickInput);}
+            finally
+            {
+                CarMark.End();tickMs+=SinceTick;carTicksMs+=SinceTick;
+                if(preparedPeople)peopleWorker.Finish();
+            }
         }
         // What the town makes of that tick; on the same thread as the car and right after it. Nothing of the engine either.
         private void TickTown()
         {
             if(!drivingMode||spatialSession==null||cityLife==null)return;
-            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();TownMark.Begin();try{cityLife.After(spatialSession);}finally{TownMark.End();tickMs+=SinceTick;}
+            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();TownMark.Begin();try{cityLife.After(spatialSession,preparedPeople);}finally{TownMark.End();tickMs+=SinceTick;}
         }
         private void TickRest()
         {
@@ -1320,10 +1381,25 @@ namespace VectorLab.Research
             completed++;if(aheadCheck)AheadSum();
             lastStepMs=tickMs+SinceTick;if(aheadCompare)NoteAge();
         }
+        private int runtimeRecoveries;
         private void StopOnError(Exception e)
         {
-            failed=true;PausePreview();Debug.LogException(e,this);
+            Debug.LogException(e,this);
             if(drivingMode&&!Application.isBatchMode)SaveDrivingDiagnostic("runtime-failure",e);
+            // In live interactive play, attempt bounded safe recovery instead of permanently bricking the session.
+            if(drivingMode&&!menuCheck&&!Application.isBatchMode&&!scriptedDrive&&spatialSession!=null&&runtimeRecoveries<3)
+            {
+                runtimeRecoveries++;
+                DropAhead();
+                try
+                {
+                    ResetCar();
+                    Toast(UiIcon.Warning,PlayerKorean?"극한 충돌로 차량을 안전 복구했습니다":"Vehicle safely recovered after extreme impact");
+                    return;
+                }
+                catch(Exception){}
+            }
+            failed=true;PausePreview();
         }
         private void SaveDrivingDiagnostic(string reason,Exception error)
         {
@@ -1682,11 +1758,11 @@ namespace VectorLab.Research
         }
         private const float OpenFarClip=6000;
         private readonly System.Collections.Generic.List<Material> mapMaterials=new System.Collections.Generic.List<Material>();
-        // The shapes of the town last built and what the card holds of them. Nothing changes them: a felled pole gets a copy.
-        private readonly System.Collections.Generic.Dictionary<SpatialDrivingRoadPreset.SurfaceMesh,Mesh> townMeshes=new System.Collections.Generic.Dictionary<SpatialDrivingRoadPreset.SurfaceMesh,Mesh>();
-        private System.Collections.Generic.List<SpatialCityScenery.Piece> townPieces;
-        private System.Threading.Tasks.Task<System.Collections.Generic.List<SpatialCityScenery.Piece>> townPreload;private SpatialCity.Plan townPlan;private bool keepingTown;
-        private void ForgetTown(){foreach(var mesh in townMeshes.Values)if(mesh!=null)Destroy(mesh);townMeshes.Clear();townPieces=null;keepingTown=false;}
+        // The shapes of the town last built and what the card holds of them. CPU-side SurfaceMesh buffers are released right after GPU upload.
+        private sealed class KeptTownPiece{public SpatialCityScenery.Part Part;public Mesh Mesh;public System.Collections.Generic.List<SpatialCityScenery.Share> Shares;public Vector3 Center;public float Reach,Cast;public bool Flat,House,Outer;}
+        private System.Collections.Generic.List<KeptTownPiece> townPieces;
+        private System.Threading.Tasks.Task<System.Collections.Generic.List<SpatialCityScenery.Piece>> townPreload;private SpatialCity.Plan townPlan;
+        private void ForgetTown(){if(townPieces!=null)foreach(var p in townPieces)if(p.Mesh!=null)Destroy(p.Mesh);townPieces=null;}
         private readonly System.Collections.Generic.List<Mesh> mapMeshes=new System.Collections.Generic.List<Mesh>();
         private SpatialMeadowGrassView meadowGrass;
         private const double RunwaySpeedLimit=70;
@@ -1709,10 +1785,8 @@ namespace VectorLab.Research
             // One mesh of the map under the current road object.
             Renderer Piece(string name,SpatialDrivingRoadPreset.SurfaceMesh data,Material material,Transform under=null)
             {
-                bool known=townMeshes.TryGetValue(data,out var mesh)&&mesh!=null;
-                if(!known){mesh=new Mesh{name=name,indexFormat=data.Vertices.Length>65000?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16};
-                MapMesh.Fill(mesh,data);
-                if(keepingTown){mesh.UploadMeshData(true);townMeshes[data]=mesh;}else mapMeshes.Add(mesh);}
+                var mesh=new Mesh{name=name,indexFormat=data.Vertices.Length>65000?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16};
+                MapMesh.Fill(mesh,data);mesh.UploadMeshData(true);mapMeshes.Add(mesh);
                 var piece=new GameObject(name);piece.transform.SetParent(under!=null?under:roadObject.transform,false);
                 piece.AddComponent<MeshFilter>().sharedMesh=mesh;var renderer=piece.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;
                 return renderer;
@@ -1760,11 +1834,8 @@ namespace VectorLab.Research
             else if(CityActive&&cityLife!=null)
             {
                 roadObject=new GameObject("Town (visual only)");roadObject.transform.SetParent(transform,false);
-                bool freshTown=townPieces==null||townPlan!=SpatialCity.Current;
                 var town=CreateCity(Piece,staged);while(town.MoveNext())yield return town.Current;
-                // Reclaim procedural construction buffers before the first playable frame.
-                // Cached map resets do not need a full heap walk.
-                if(freshTown&&!Application.isEditor)GC.Collect();
+                if(staged)yield return new Loading("Finish",.92f);
             }
             else if(CircuitActive&&road?.Terrain!=null){var circuit=CreateCircuit(Piece,staged);while(circuit.MoveNext())yield return circuit.Current;}
             else if(track.Strips.Length>0)
@@ -1807,6 +1878,7 @@ namespace VectorLab.Research
                 mapMaterials.Add(land);mapMaterials.Add(forest);
                 Piece("Far land",horizon.CreateGround(),land).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 if(!CityActive)Piece("Far forest",horizon.CreateForest(),forest).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                if(staged)yield return new Loading("Finish",.93f);
             }
             if(road?.Terrain!=null&&road.Terrain.RampCount>0)
             {
@@ -1831,11 +1903,13 @@ namespace VectorLab.Research
             // Avoid floating flat markings on nonflat analytic roads.
             if(!custom||road.Shape==RefinedSpatialRoad.Profile.Flat)
             CreateSigns(Piece);
+            if(staged)yield return new Loading("Finish",.94f);
             for(int kind=0;kind<trackMarkMaterials.Length;kind++)
             {
                 var paint=new System.Collections.Generic.List<MapMesh.Box>();
                 foreach(var mark in track.Markings)if((int)mark.Kind==kind)paint.Add(new MapMesh.Box(mark.Center,mark.Size,mark.Yaw));
                 if(paint.Count>0)Piece("Painted "+(RefinedDrivingTrack.MarkKind)kind,MapMesh.Boxes(paint),trackMarkMaterials[kind],trackVisualRoot.transform).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                if(staged&&paint.Count>0)yield return new Loading("Finish",.94f+.002f*kind);
             }
             // Map scenery draws its own solids.
             var solids=new System.Collections.Generic.List<MapMesh.Box>();
@@ -1867,7 +1941,7 @@ namespace VectorLab.Research
             {
                 wheels[i]=new GameObject("Wheel "+((RefinedSuspensionSupport.Corner)i));
                 wheels[i].transform.SetParent(transform,false);
-                if(carView!=null){wheels[i].name="Hub "+i;carView.AddWheel(i,wheels[i]);continue;}
+                if(carView!=null){wheels[i].name="Hub "+i;carView.AddWheel(i,wheels[i]);if(staged)yield return new Loading("Finish",.948f+.0005f*i);continue;}
                 var filter=wheels[i].AddComponent<MeshFilter>();
                 filter.sharedMesh=drivingWheelMesh;
                 if(spatialSession!=null&&spatialSession.Rig.ExperimentalPressureMechanics)
@@ -2009,35 +2083,73 @@ namespace VectorLab.Research
             var pane=Resources.Load<Shader>("VectorLabShopGlass");var panes=pane!=null&&pane.isSupported?new Material(pane){name="Town ShopGlass"}:null;
             if(panes!=null){mapMaterials.Add(panes);look.Add(SpatialCityScenery.Part.ShopGlass,panes);}
             var spray=Resources.Load<Shader>("VectorLabFountain");if(spray!=null&&spray.isSupported){var water=new Material(spray){name="Town Spray"};mapMaterials.Add(water);look.Add(SpatialCityScenery.Part.Spray,water);}
-            var owned=new System.Collections.Generic.List<(Renderer Drawn,SpatialCityScenery.Piece Piece)>();
-            System.Collections.Generic.List<SpatialCityScenery.Piece> meshes=null;int done=0;
+            var swCity=System.Diagnostics.Stopwatch.StartNew();
+            double CityMark(){double ms=swCity.Elapsed.TotalMilliseconds;swCity.Restart();return ms;}
+            var owned=new System.Collections.Generic.List<(Renderer Drawn,KeptTownPiece Piece)>();
+            double matCityMs=CityMark(),waitMeshMs=0,uploadMeshMs=0,instMs=0;
             // The same town again, as after a reset, stands already: only its owner is new.
-            if(townPieces!=null&&townPlan==SpatialCity.Current){meshes=townPieces;townPreload=null;}
-            else
+            if(townPieces==null||townPlan!=SpatialCity.Current)
             {
                 ForgetTown();
                 StreetThings.Preload();
+                System.Collections.Generic.List<SpatialCityScenery.Piece> meshes=null;
                 var making=townPreload??Beside(staged,()=>meshes=SpatialCityScenery.CreateMeshes());
                 townPreload=null;
                 while(!making.IsCompleted)yield return new Loading("Scenery",.4f,true);
                 if(making is System.Threading.Tasks.Task<System.Collections.Generic.List<SpatialCityScenery.Piece>> typed)meshes=typed.GetAwaiter().GetResult();
                 else making.GetAwaiter().GetResult();
+                waitMeshMs=CityMark();
+                var kept=new System.Collections.Generic.List<KeptTownPiece>(meshes.Count);
+                var swSlice=System.Diagnostics.Stopwatch.StartNew();
+                for(int i=0;i<meshes.Count;i++)
+                {
+                    if(staged&&swSlice.ElapsedMilliseconds>=20){yield return new Loading("Scenery",.55f+.2f*i/Math.Max(1,meshes.Count));swSlice.Restart();}
+                    var p=meshes[i];meshes[i]=null;
+                    if(p.Part==SpatialCityScenery.Part.ShopGlass&&panes==null||p.Part==SpatialCityScenery.Part.Wear&&!RenderMaterials.IsHdrp)continue;
+                    var data=p.Mesh;var mesh=new Mesh{name="Town "+p.Part,indexFormat=data.Vertices.Length>65000?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16};
+                    if(p.Packed!=null){MapMesh.ApplyPacked(mesh,p.Packed);p.Packed=null;}
+                    else MapMesh.Fill(mesh,data);
+                    if(p.Shares==null||p.Shares.Count==0)mesh.UploadMeshData(true);
+                    kept.Add(new KeptTownPiece{Part=p.Part,Mesh=mesh,Shares=p.Shares,Center=p.Center,Reach=p.Reach,Cast=p.Cast,Flat=p.Flat,House=p.House,Outer=p.Outer});
+                }
+                townPieces=kept;townPlan=SpatialCity.Current;
+                uploadMeshMs=CityMark();
             }
-            foreach(var p in meshes)
+            else townPreload=null;
+            var swInst=System.Diagnostics.Stopwatch.StartNew();
+            for(int pi=0;pi<townPieces.Count;pi++)
             {
-                if((done++%48)==0)yield return new Loading("Scenery",.55f+.2f*done/meshes.Count);
+                var p=townPieces[pi];
+                if(p.Part==SpatialCityScenery.Part.Spray&&!look.ContainsKey(p.Part))continue;
                 if(p.Part==SpatialCityScenery.Part.ShopGlass&&panes==null||p.Part==SpatialCityScenery.Part.Wear&&!RenderMaterials.IsHdrp)continue;
-                keepingTown=true;var drawn=piece("Town "+p.Part,p.Mesh,p.Part==SpatialCityScenery.Part.Road?roadMaterial:look[p.Part],null);keepingTown=false;
+                if(staged&&swInst.ElapsedMilliseconds>=20){yield return new Loading("Scenery",.75f+.01f*pi/Math.Max(1,townPieces.Count));swInst.Restart();}
+                var go=new GameObject("Town "+p.Part);go.transform.SetParent(roadObject.transform,false);
+                go.AddComponent<MeshFilter>().sharedMesh=p.Mesh;var drawn=go.AddComponent<MeshRenderer>();drawn.sharedMaterial=p.Part==SpatialCityScenery.Part.Road?roadMaterial:look[p.Part];
                 owned.Add((drawn,p));
                 // Flat things and the far skyline cast nothing anybody could see.
                 if(p.Flat)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 // Plain roofs are made like yards and cast nothing: the walls stop the light from inside as well, or it would fall through the house.
                 else if(p.House)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.TwoSided;
             }
-            townPieces=meshes;townPlan=SpatialCity.Current;
+            instMs=CityMark();
             yield return new Loading("Life",.76f);
-            cityView=new CityView(cityLife,roadObject.transform,(name,color)=>MakeMaterial(name,color),DaytimeRenderer,look);
-            foreach(var o in owned){cityView.Own(o.Drawn,o.Piece.Shares);cityView.Limit(o.Drawn,o.Piece.Center,OuterLand.Here&&!o.Piece.Outer&&float.IsInfinity(o.Piece.Reach)?4000:o.Piece.Reach,o.Piece.Cast);}
+            swCity.Restart();
+            if(staged)
+            {
+                var cvSteps=CityView.CreateStaged(cityLife,roadObject.transform,(name,color)=>MakeMaterial(name,color),DaytimeRenderer,look,v=>cityView=v);
+                while(cvSteps.MoveNext())yield return new Loading("Life",.76f+.13f*cvSteps.Current);
+            }
+            else cityView=new CityView(cityLife,roadObject.transform,(name,color)=>MakeMaterial(name,color),DaytimeRenderer,look);
+            double cvMs=CityMark();
+            var swOwn=System.Diagnostics.Stopwatch.StartNew();
+            for(int oi=0;oi<owned.Count;oi++)
+            {
+                var o=owned[oi];
+                cityView.Own(o.Drawn,o.Piece.Shares);cityView.Limit(o.Drawn,o.Piece.Center,OuterLand.Here&&!o.Piece.Outer&&float.IsInfinity(o.Piece.Reach)?4000:o.Piece.Reach,o.Piece.Cast,o.Piece.House&&!o.Piece.Outer);
+                if(staged&&swOwn.ElapsedMilliseconds>=20){yield return new Loading("Life",.89f+.03f*oi/Math.Max(1,owned.Count));swOwn.Restart();}
+            }
+            double ownMs=CityMark();
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB CREATECITY PROFILE | mat={matCityMs:F0}ms waitMesh={waitMeshMs:F0}ms uploadMesh={uploadMeshMs:F0}ms({townPieces.Count}) inst={instMs:F0}ms({owned.Count}) cityView={cvMs:F0}ms ownReg={ownMs:F0}ms"));
         }
         private void CreateMapLights(Color[] colors)
         {
@@ -2069,7 +2181,7 @@ namespace VectorLab.Research
         // Material groups of the source sedan.
         private const int TailLampPanel=5,HeadLampPanel=6;
         private Material windowMaterial;
-        private float TailGlow=>lastBrake>.02f||powertrain.BrakeTorque>1?2.5f:HeadlightsOn?.45f:0;
+        private float TailGlow=>lastBrake>.02f||powertrain.BrakeTorque>1?RenderMaterials.BrakeLamp:HeadlightsOn?RenderMaterials.RunningLamp:0;
         // What the lamps of this picture were given. The next tick, begun beside the drawing, may already want something else.
         private float tailShown;
         private void UpdateLamps()
@@ -2078,7 +2190,7 @@ namespace VectorLab.Research
             if(sedanMaterials!=null&&sedanMaterials.Length>HeadLampPanel)
             {
                 float tail=tailShown*Mathf.Max(lampWorks[2],lampWorks[3]);
-                RenderMaterials.SetGlow(sedanMaterials[TailLampPanel],new Color(tail,tail*.05f,tail*.03f));
+                RenderMaterials.SetGlow(sedanMaterials[TailLampPanel],RenderMaterials.RearLamp(tail));
                 float head=HeadlightGlow*(lampWorks[0]+lampWorks[1])*.5f;
                 RenderMaterials.SetGlow(sedanMaterials[HeadLampPanel],new Color(head,head*.95f,head*.86f));
             }
@@ -2092,7 +2204,7 @@ namespace VectorLab.Research
             // The lamps stay broken until the car is built anew.
             if(headlightDamage?.Model!=model)headlightDamage=new HeadlightDamage(model);
             headlightDamage.Follow(solver.Position,DrivingCenter,up,forward);
-            float tail=Mathf.Min(1,TailGlow/2.5f);
+            float tail=TailGlow/RenderMaterials.BrakeLamp;
             var right=Vector3.Cross(up,forward).normalized;
             for(int i=0;i<2;i++)
             {
@@ -2112,7 +2224,7 @@ namespace VectorLab.Research
                 headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.13f:high?.012f:.038f),up);
             }
         }
-        private void OnDestroy(){carWorker?.Dispose();carWorker=null;ForgetTown();radio.Dispose();ReleaseTv();CloseEyes();ReleaseMenu();ReleaseFootSounds();ReleaseDispatch();ReleasePhone();DaytimeRenderer?.Release();}
+        private void OnDestroy(){carWorker?.Dispose();carWorker=null;peopleWorker?.Dispose();peopleWorker=null;ForgetTown();radio.Dispose();ReleaseTv();CloseEyes();ReleaseMenu();if(!menuCheck&&wallet!=null)SaveCareer();ReleaseFootSounds();ReleaseDispatch();ReleasePhone();DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
             FrameMarkers.Took("update");VideoMemory.Spare();MemoryPace.Step(drivingMode&&running&&!failed&&!BuildingScene&&Time.timeScale>0&&(menu==null||!menu.Open),Mathf.Abs(DrivingForwardSpeed)+(OnFoot?1:0),Time.unscaledDeltaTime);
@@ -3133,7 +3245,7 @@ namespace VectorLab.Research
         private void OnGUI()
         {
             JoinAhead();
-            if(drivingMode&&Application.isPlaying){FrameMarkers.Took("cameras and rendering");StepMotion();if(!BuildingScene||menu!=null&&menu.Open){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawWheels();if(mapMove>0){PrepareUiPictures();DrawMapMove(UiHeight);}}}DrawScenes();DrawFrameCounter();FrameMarkers.Took("interface");return;}
+            if(drivingMode&&Application.isPlaying){FrameMarkers.Took("cameras and rendering");StepMotion();if(!BuildingScene||menu!=null&&menu.Open){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawWheels();if(mapMove>0){PrepareUiPictures();DrawMapMove(UiHeight);}}}DrawScenes();DrawFrameCounter();DrawCitizenDebugOverlay();FrameMarkers.Took("interface");return;}
             if(!showControls||!Application.isPlaying)return;
             GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
@@ -3226,11 +3338,11 @@ namespace VectorLab.Research
             if(paused){StopVirtualFeedback("Application paused");if(drivingMode&&Initialized)PausePreview();}
         }
         private void OnApplicationQuit(){StopVirtualFeedback("Quit");}
-        private void OnDisable(){running=false;padDraft=null;ffbProfilesDraft=null;virtualProfileDraft=default;StopVirtualFeedback("Disabled");Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
+        private void OnDisable(){running=false;padDraft=null;ffbProfilesDraft=null;virtualProfileDraft=default;StopVirtualFeedback("Disabled");carWorker?.Drop();Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
             DropAhead();
-            gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;ResetControls();ReleaseFoot();ReleaseTownHorns();ReleasePlaceThings();ReleaseFuel();ResetFuel();
+            gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;ResetControls();ReleaseFoot();ReleaseWounds();ReleaseTownHorns();ReleasePlaceThings();ReleaseFuel();ResetFuel();
             DrivingEffectsSlot.Current?.End();
             drivingAudio?.Dispose();drivingAudio=null;ResetSounds();
             binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;
@@ -3241,7 +3353,7 @@ namespace VectorLab.Research
             if(trackMarkMaterials!=null)foreach(var material in trackMarkMaterials)if(material!=null)Destroy(material);
             trackMarkMaterials=null;track=null;driftMetrics=null;outsideTrack=false;
             for(int i=0;i<4;i++){if(wheels[i]!=null){wheels[i].SetActive(false);Destroy(wheels[i]);}wheels[i]=null;}
-            meadowGrass?.Release();meadowGrass=null;cityView?.Release();cityView=null;cityLife=null;ForgetServices();
+            meadowGrass?.Release();meadowGrass=null;cityView?.Release();cityView=null;cityLife?.StopBackgroundWork();cityLife=null;ForgetServices();
             foreach(var mesh in mapMeshes)if(mesh!=null)Destroy(mesh);mapMeshes.Clear();
             foreach(var material in mapMaterials)if(material!=null)Destroy(material);mapMaterials.Clear();
             if(spatialRoadMesh!=null)Destroy(spatialRoadMesh);spatialRoadMesh=null;

@@ -18,7 +18,7 @@ Shader "Hidden/VectorLab/CarGlass"
     #pragma only_renderers d3d11 vulkan
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
     #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
-    float _Light,_Inside,_Water,_Falling;
+    float _Light,_Inside,_Water,_Falling;int _VectorGlassReflectionSteps;
     // Mist on the windscreen in 12 by 6 fields from its lower edge, and on every window; the heated window and how warm it is.
     float _MistFront[72],_MistPane[8];float4 _MistAt;
     // Towards the sun, and how strong it is behind the glass.
@@ -121,7 +121,7 @@ Shader "Hidden/VectorLab/CarGlass"
             if(grown<=0)continue;
             float r=(.16+.30*Hash(c+seed+19))*sqrt(grown);float2 d=q-c-.5-.7*(float2(Hash(c+seed+5),Hash(c+seed+11))-.5);
             d.y*=.86;d.x*=1+.35*(Hash(c+seed+31)-.5);
-            float h=length(d)/r;if(h<1&&h*r<1){float cover=smoothstep(1,.86,h);if(cover>found.z)found=float3(d/r,cover);}
+            float h=length(d)/max(r,1e-5);if(h<1&&h*r<1){float cover=smoothstep(1,.86,h);if(cover>found.z)found=float3(d/max(r,1e-5),cover);}
         }
         return float3(found.xy*(1-far),lerp(found.z,wet*.18,far));
     }
@@ -143,9 +143,10 @@ Shader "Hidden/VectorLab/CarGlass"
             // Hanging ones are never quite round; running ones are blunt in front and drawn out behind.
             float turn=atan2(d.y,d.x),r=o.r*(1+still*(.10*sin(2*turn+o.seed*40)+.07*sin(3*turn+o.seed*97)));
             float2 e=float2(x*(1+.25*q1+(behind>0?.5*q1*saturate(behind/(r*(1+q1))):0)),behind/(behind>0?1+q1:1+.1*q1));
-            float h=length(e)/r;if(h>=1)continue;
-            float cover=smoothstep(1,1-clamp(wide/r,.14,1),h)*min(1,r*r/(wide*wide));
-            if(cover>found.z)found=float3((over*e.x-to*e.y)/r,cover);
+            float rSafe=max(r,1e-5);
+            float h=length(e)/rSafe;if(h>=1)continue;
+            float cover=smoothstep(1,1-clamp(wide/rSafe,.14,1),h)*min(1,rSafe*rSafe/max(wide*wide,1e-12));
+            if(cover>found.z)found=float3((over*e.x-to*e.y)/rSafe,cover);
         }
         return float4(found*float3(1,1,saturate((.006-wide)*500)),swept);
     }
@@ -164,14 +165,61 @@ Shader "Hidden/VectorLab/CarGlass"
         else if(pane==(int)_MistAt.y)m*=lerp(1,smoothstep(.15,.95,abs(frac(p.y/.032)-.5)*2),_MistAt.z*step(.02,m));
         return saturate(m*(.86+.28*Cloudy(p*140)));
     }
+    bool ReflectionDepth(float3 world,out float2 uv,out float rayDepth,out float delta)
+    {
+        float3 projected=ComputeNormalizedDeviceCoordinatesWithZ(world,UNITY_MATRIX_VP);
+        uv=projected.xy;
+        rayDepth=-TransformWorldToView(world).z;
+        if(any(uv<=.001)||any(uv>=.999)||rayDepth<=0){delta=0;return false;}
+        float sceneDepth=LinearEyeDepth(SampleCameraDepth(uv),_ZBufferParams);
+        if(sceneDepth<=0||sceneDepth>=_ProjectionParams.z*.999){delta=0;return false;}
+        delta=sceneDepth-rayDepth;
+        return true;
+    }
+    float3 ScreenReflection(float3 origin,float3 direction,float3 fallback)
+    {
+        int steps=clamp(_VectorGlassReflectionSteps,0,32);
+        if(steps==0)return fallback;
+        const float maxDistance=50;
+        float previousDistance=0,previousDelta=0;bool previousValid=false;
+        [loop]for(int step=0;step<32;step++)
+        {
+            if(step>=steps)break;
+            float fraction=(step+1)/(float)steps;
+            float distance=.12+(maxDistance-.12)*fraction*fraction;
+            float2 uv;float rayDepth,delta;
+            if(!ReflectionDepth(origin+direction*distance,uv,rayDepth,delta))
+            {previousValid=false;continue;}
+            if(previousValid&&previousDelta>0&&delta<=0)
+            {
+                float low=previousDistance,high=distance;
+                [unroll]for(int refine=0;refine<4;refine++)
+                {
+                    float middle=(low+high)*.5;float2 middleUv;float middleDepth,middleDelta;
+                    if(ReflectionDepth(origin+direction*middle,middleUv,middleDepth,middleDelta)&&middleDelta>0)low=middle;
+                    else high=middle;
+                }
+                float hitDistance=(low+high)*.5;
+                if(!ReflectionDepth(origin+direction*hitDistance,uv,rayDepth,delta))return fallback;
+                float thickness=max(.08,rayDepth*.01),gap=abs(delta);
+                if(gap>thickness)return fallback;
+                float edge=min(min(uv.x,1-uv.x),min(uv.y,1-uv.y));
+                float confidence=saturate(edge*12)*(1-smoothstep(25,maxDistance,hitDistance))*(1-saturate(gap/thickness));
+                return lerp(fallback,SampleCameraColor(uv,0),confidence);
+            }
+            previousDistance=distance;previousDelta=delta;previousValid=true;
+        }
+        return fallback;
+    }
     float4 Frag(Varyings i):SV_Target0
     {
-        float3 view=normalize(-i.world),normal=normalize(i.normal);normal*=dot(normal,view)<0?-1:1;
+        float3 view=SafeNormalize(-i.world),normal=SafeNormalize(i.normal);normal*=dot(normal,view)<0?-1:1;
         float facing=saturate(dot(normal,view)),fresnel=.045+.955*pow(1-facing,5);
         float3 way=reflect(-view,normal);
         // Below the horizon stands the ground, darker than the sky.
         float3 sky=SampleSkyTexture(float3(way.x,max(way.y,.02),way.z),0,0).rgb*GetCurrentExposureMultiplier()*lerp(.35,1,saturate(way.y*4+.5));
         sky=Surrounding(i.world,way,sky);
+        sky=ScreenReflection(i.world+normal*.04+way*.08,way,sky);
         float tint=lerp(.50,.06,_Inside),white=0;fresnel*=lerp(1,.22,_Inside);
         int pane=(int)(i.pane+.5);
         if(pane>=8)tint=.10;
@@ -223,7 +271,8 @@ Shader "Hidden/VectorLab/CarGlass"
             float toward=saturate(dot(-view,_Glare.xyz));color+=float3(1,.90,.74)*_Glare.w*(.5*pow(toward,60)+.12*pow(toward,9))*(1+1.2*mist+.6*_Water);
         }
         color=lerp(color,float3(.62,.70,.72)*_Light,white*.8);alpha=lerp(alpha,.92,white);
-        return float4(color,alpha);
+        color=any(!isfinite(color))?0:clamp(color,0,65000);
+        return float4(color,saturate(alpha));
     }
     ENDHLSL
     SubShader

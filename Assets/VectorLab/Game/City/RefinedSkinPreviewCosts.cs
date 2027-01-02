@@ -42,7 +42,7 @@ namespace VectorLab.Research
             var undo=new List<Action>();
             foreach(string part in parts.Split(','))
             {
-                int at=part.IndexOf('=');string key=part.Substring(0,at),text=part.Substring(at+1);
+                int at=part.IndexOf('=');if(at<=0)continue;string key=part.Substring(0,at),text=part.Substring(at+1);
                 if(key[0]=='@'){string knob=key.Substring(1);PictureTrials.Try(knob,float.Parse(text,CultureInfo.InvariantCulture));undo.Add(()=>PictureTrials.Try(knob,null));continue;}
                 var own=typeof(Game.Menu.GraphicsOptions).GetField(char.ToUpperInvariant(key[0])+key.Substring(1));object was=own.GetValue(gameSettings.Picture);
                 object value=own.FieldType==typeof(bool)?(object)(text=="true"):own.FieldType.IsEnum?Enum.Parse(own.FieldType,text):float.Parse(text,CultureInfo.InvariantCulture);
@@ -55,7 +55,7 @@ namespace VectorLab.Research
             yield return MeasureCost();yield return MeasureCost();var before=(double[])costSums.Clone();
             foreach(string trial in trials.Split(';'))
             {
-                int colon=trial.IndexOf(':');string called=trial.Substring(0,colon);var saved=new List<double>[4];for(int i=0;i<4;i++)saved[i]=new List<double>();double moved=0,basis=0;
+                int colon=trial.IndexOf(':');if(colon<=0)continue;string called=trial.Substring(0,colon);var saved=new List<double>[4];for(int i=0;i<4;i++)saved[i]=new List<double>();double moved=0,basis=0;
                 for(int turn=0;turn<3;turn++)
                 {
                     var undo=TryPicture(trial.Substring(colon+1));

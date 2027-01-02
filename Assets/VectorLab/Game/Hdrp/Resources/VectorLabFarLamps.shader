@@ -26,7 +26,9 @@ Shader "Hidden/VectorLab/FarLamps"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            CBUFFER_START(UnityPerMaterial)
             float4 _Colour;float _Near;
+            CBUFFER_END
             // The corner of the pool, and in it the way from its middle.
             struct Attributes{float3 position:POSITION;float2 way:TEXCOORD0;};
             struct Varyings{float4 position:SV_POSITION;float3 data:TEXCOORD0;};

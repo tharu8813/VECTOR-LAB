@@ -21,6 +21,7 @@ namespace VectorLab.Research
         public bool Deposit(int won){if(won<=0||Cash<won)return false;Cash-=won;Account+=won;return true;}
         public bool Borrow(int won){if(won<=0||Loan+won>MostLoan)return false;Loan+=won;Account+=won;return true;}
         public int Repay(){int won=Math.Min(Loan,Account);Loan-=won;Account-=won;return won;}
+        public void Restore(int account,int cash,int loan){Account=Math.Max(0,account);Cash=Math.Max(0,cash);Loan=Math.Max(0,Math.Min(MostLoan,loan));}
     }
     // Something for sale. Its name in both languages of the game, its price, how it looks, and how long the kitchen needs.
     public sealed class TownItem

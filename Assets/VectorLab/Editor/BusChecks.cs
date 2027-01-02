@@ -15,7 +15,7 @@ namespace VectorLab
 
         public static void Lines()=>Seoul(()=>
         {
-                        var lines=BusStops.Lines;Require(lines.Length==6,F($"{lines.Length} lines"));
+                        var lines=BusStops.Lines;Require(lines.Length==6,F($"{lines.Length} lines: {string.Join(", ",Array.ConvertAll(lines,l=>l.Number+":"+l.Stops.Count))}"));
             foreach(var l in lines)
             {
                 // The two that leave the city: to the country with its two villages, the circuit and the proving ground, and to the airport.

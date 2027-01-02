@@ -39,7 +39,7 @@ namespace VectorLab.Research
         // Struck in this step, going at that speed before.
         private bool Tumble(Person p,TrafficVector before,TrafficVector push)
         {
-            if(!p.Embodied||p.Within||p.Tours||p.Hub||p.InLift||(p.Position-Player.Position).Length>FallsFrom&&(!footOut||(p.Position-footAt).Length>FallsFrom))return false;
+            if(!p.Embodied||p.Within||p.InLift||(p.Hub&&p.HubId>=100)||Math.Abs(p.Depth)>.35||(p.Position-Player.Position).Length>FallsFrom&&(!footOut||(p.Position-footAt).Length>FallsFrom))return false;
             tumbling=0;foreach(var q in People)if(q.Body!=null&&!q.Body.Asleep)tumbling++;if(tumbling>=FallsMost)return false;
             var b=p.Posed(FloorAt(p.Position.X,p.Position.Z),before.Length);b.Go(new Vector3((float)before.X,0,(float)before.Z));if(push.SquareLength>0)b.Push(new Vector3((float)push.X,0,(float)push.Z)*73,1.15f);
             b.Wetness=wetness;p.Body=b;p.Lying=0;return true;
@@ -65,7 +65,7 @@ namespace VectorLab.Research
                 // From here the recorded way up goes on, from the same place.
                 p.Position=b.Stand;p.Heading=b.Heading;p.Velocity=default;p.Lying=1;p.Body=null;return false;
             }
-            if(b.Caught){Staggers++;p.Body=null;p.Lying=0;p.Velocity=default;p.Doing=Doing.Walk;p.Since=0;p.Arrived=-1;p.Path.Insert(0,Off(p));}
+            if(b.Caught){Staggers++;p.Body=null;p.Lying=0;p.Velocity=default;p.Doing=Doing.Walk;p.Since=0;p.Arrived=-1;if(p.Tours||p.Hub){p.On=null;p.Path.Clear();}else p.Path.Insert(0,Off(p));}
             else if(p.Doing==Doing.Down)
             {
                 double lies=p.Hurt==null?2.6:Wounds.Lies(p.Hurt.Now,4.5);if(p.Since>lies&&(b.Quiet&&!under||p.Since>lies+10)){b.Rise();p.Doing=Doing.Rise;p.Since=0;}
@@ -75,7 +75,7 @@ namespace VectorLab.Research
         // Somebody runs into them: they stumble or go down, and have something to say about it.
         public bool Bump(Person p,TrafficVector push,TrafficVector from)
         {
-            if(p.Within||p.Tours||p.Hub||p.Body!=null||p.Act==Act.Away||p.Doing==Doing.Down||p.Doing==Doing.Rise||p.Doing==Doing.Aboard||p.Seat>0||p.Bike!=null&&p.Bike.On||p.Cab!=null)return false;
+            if(p.Within||p.InLift||(p.Hub&&p.HubId>=100)||Math.Abs(p.Depth)>.35||p.Body!=null||p.Act==Act.Away||p.Doing==Doing.Down||p.Doing==Doing.Rise||p.Doing==Doing.Aboard||p.Seat>0||p.Bike!=null&&p.Bike.On||p.Cab!=null)return false;
             var way=p.HeadingBefore;p.HeadingBefore=p.Heading;if(!Tumble(p,p.Velocity,push)){p.HeadingBefore=way;return false;}if(p.Act!=Act.None)End(p);p.Doing=Doing.Down;p.Since=0;p.Velocity=push;p.Angry=true;p.Blames=from;if(footOut&&(from-footAt).SquareLength<4)Harms(null,p,false);Bumps++;Register(p,true);return true;
         }
     }

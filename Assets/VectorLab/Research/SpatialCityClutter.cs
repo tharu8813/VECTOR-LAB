@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace VectorLab.Research
@@ -30,7 +31,7 @@ namespace VectorLab.Research
                 for(int n=0;n<spaces;n++)
                 {
                     float pick=d.Next();var foot=At(side*(half+.72),from+3+(n+.5)*step);
-                    if(pick>.08f||SpatialCityStation.Clear(foot.x,foot.z)||SpatialCityEntrances.Before(foot.x,foot.z))continue;
+                    if(pick>.08f||BridgeApproach(foot)||SpatialCityStation.Clear(foot.x,foot.z)||SpatialCityEntrances.Before(foot.x,foot.z))continue;
                     // Only where nothing else stands.
                     bool taken=false;foreach(var p in poles)if(p.Max.x>foot.x-1.5f&&p.Min.x<foot.x+1.5f&&p.Max.z>foot.z-1.5f&&p.Min.z<foot.z+1.5f){taken=true;break;}
                     if(!taken)foreach(var t in things)if((t.At-foot).sqrMagnitude<3){taken=true;break;}
@@ -153,6 +154,14 @@ namespace VectorLab.Research
             foreach(var h in buildings)if(h.Solid&&h.Shape!=Shape.Cottage)Roof(h,part=>on(part,(h.X0+h.X1)*.5f,(h.Z0+h.Z1)*.5f));
             foreach(var t in trees)Fallen(t,on);
         }
+        private static void DrawClutterRoofs(int from,int to,Func<Part,float,float,MapBuilder> on)
+        {
+            for(int i=from;i<to;i++){var h=buildings[i];if(h.Solid&&h.Shape!=Shape.Cottage)Roof(h,part=>on(part,(h.X0+h.X1)*.5f,(h.Z0+h.Z1)*.5f));}
+        }
+        private static void DrawClutterTrees(int from,int to,Func<Part,float,float,MapBuilder> on)
+        {
+            for(int i=from;i<to;i++)Fallen(trees[i],on);
+        }
         private static void Roof(Building h,Func<Part,MapBuilder> B)
         {
             var d=new Dice(h.Seed*13+7);float top=h.Top,x0=h.X0+.9f,x1=h.X1-.9f,z0=h.Z0+.9f,z1=h.Z1-.9f;if(x1-x0<4||z1-z0<4)return;
@@ -178,6 +187,12 @@ namespace VectorLab.Research
                 if(along)metal.Box(a,b,top+.35f,top+.80f,at-.3f,at+.3f,true);else metal.Box(at-.3f,at+.3f,top+.35f,top+.80f,a,b,true);
                 for(float q=a+.3f;q<b;q+=2.5f){if(along)B(Part.Dark).Box(q-.04f,q+.04f,top,top+.36f,at-.26f,at+.26f);else B(Part.Dark).Box(at-.26f,at+.26f,top,top+.36f,q-.04f,q+.04f);}
             }
+            if(low)
+            {
+                // Iconic Seoul green waterproof urethane rooftop floor and stainless water tank on low/mid buildings.
+                if(h.Seed%2==0)B(Part.RoofGreen).Quad(new Vector3(x0-.3f,top+.03f,z0-.3f),new Vector3(x0-.3f,top+.03f,z1+.3f),new Vector3(x1+.3f,top+.03f,z1+.3f),new Vector3(x1+.3f,top+.03f,z0-.3f),Vector3.up);
+                if(h.Seed%3==0){float wx=d.Range(x0+1f,x1-1f),wz=d.Range(z0+1f,z1-1f);metal.Rod(new Vector3(wx,top+.35f,wz),new Vector3(wx,top+1.85f,wz),.62f,.62f,12);metal.Rod(new Vector3(wx,top+1.85f,wz),new Vector3(wx,top+2.12f,wz),.62f,.15f,12);B(Part.Dark).Box(wx-.55f,wx+.55f,top,top+.35f,wz-.55f,wz+.55f,true);}
+            }
             if(low)for(int k=0;k<1+d.Index(3);k++)
             {
                 int edge=d.Index(4);float along=d.Next();var p=new Vector3(edge<2?(edge==0?h.X0+.3f:h.X1-.3f):h.X0+.6f+(h.X1-h.X0-1.2f)*along,h.Top+.9f,edge<2?h.Z0+.6f+(h.Z1-h.Z0-1.2f)*along:(edge==2?h.Z0+.3f:h.Z1-.3f));
@@ -194,18 +209,39 @@ namespace VectorLab.Research
             }
             if(!low)
             {
-                // High houses carry a mast with a red lamp and cooling towers.
-                var p=new Vector3((x0+x1)*.5f+d.Range(-1,1),top,(z0+z1)*.5f+d.Range(-1,1));metal.Rod(p,p+Vector3.up*7.5f,.09f,.04f,6);for(int k=1;k<4;k++)metal.Rod(p+Vector3.up*(k*1.9f)-Vector3.right*.4f,p+Vector3.up*(k*1.9f)+Vector3.right*.4f,.02f,.02f,4);B(Part.Red).Rod(p+Vector3.up*7.5f,p+Vector3.up*7.75f,.1f,.1f,8);
+                // High houses carry a mast with an illuminated aviation obstruction beacon and cooling towers.
+                var p=new Vector3((x0+x1)*.5f+d.Range(-1,1),top,(z0+z1)*.5f+d.Range(-1,1));metal.Rod(p,p+Vector3.up*7.5f,.09f,.04f,6);for(int k=1;k<4;k++)metal.Rod(p+Vector3.up*(k*1.9f)-Vector3.right*.4f,p+Vector3.up*(k*1.9f)+Vector3.right*.4f,.02f,.02f,4);B(Part.Red).Rod(p+Vector3.up*7.45f,p+Vector3.up*7.62f,.11f,.11f,8);B(Part.Lamp).Rod(p+Vector3.up*7.62f,p+Vector3.up*7.88f,.12f,.10f,8);
                 for(int k=0;k<2;k++){float x=d.Range(x0+1.2f,x1-1.2f),z=d.Range(z0+1.2f,z1-1.2f);B(Part.Trim).Box(x-1.1f,x+1.1f,top+.3f,top+2.4f,z-1.1f,z+1.1f,true);metal.Rod(new Vector3(x,top+2.4f,z),new Vector3(x,top+2.75f,z),.8f,.9f,14);B(Part.Dark).Rod(new Vector3(x,top+2.74f,z),new Vector3(x,top+2.76f,z),.8f,.8f,14);}
             }
         }
+        private static Dictionary<(int,int),List<Building>> clutterShopGrid;
+        private static void PrepareClutterShopGrid()
+        {
+            const float cell=64;
+            var grid=new Dictionary<(int,int),List<Building>>();
+            foreach(var h in buildings)if(h.Solid&&h.Shops!=0)
+            {
+                int x0=(int)Math.Floor((h.X0-7)/cell),x1=(int)Math.Floor((h.X1+7)/cell),z0=(int)Math.Floor((h.Z0-7)/cell),z1=(int)Math.Floor((h.Z1+7)/cell);
+                for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){if(!grid.TryGetValue((x,z),out var l))grid.Add((x,z),l=new List<Building>());l.Add(h);}
+            }
+            clutterShopGrid=grid;
+        }
+        private static void ClearClutterShopGrid()=>clutterShopGrid=null;
         // Shops put their sacks and cartons out at the trees along the kerb, where the cart of the town picks them up. Not in the streets of offices only.
         private static void Rubbish(Tree t,Func<Part,float,float,MapBuilder> on)
         {
             var d=new Dice((int)(t.Foot.x*53)*17^(int)(t.Foot.z*91));if(d.Next()>.16f)return;
             // Towards the wall is where people walk: everything lies along the kerb.
             double kerb=SpatialCity.Curb(t.Foot.x,t.Foot.z,out double kx,out double kz);if(kerb>-.3||kerb<-1.6)return;
-            bool shops=false;foreach(var h in buildings)if(h.Solid&&h.Shops!=0&&h.X0-7<t.Foot.x&&h.X1+7>t.Foot.x&&h.Z0-7<t.Foot.z&&h.Z1+7>t.Foot.z){shops=true;break;}if(!shops)return;
+            bool shops=false;
+            var grid=clutterShopGrid;
+            if(grid!=null)
+            {
+                int cx=(int)Math.Floor(t.Foot.x/64f),cz=(int)Math.Floor(t.Foot.z/64f);
+                if(grid.TryGetValue((cx,cz),out var list))foreach(var h in list)if(h.X0-7<t.Foot.x&&h.X1+7>t.Foot.x&&h.Z0-7<t.Foot.z&&h.Z1+7>t.Foot.z){shops=true;break;}
+            }
+            else foreach(var h in buildings)if(h.Solid&&h.Shops!=0&&h.X0-7<t.Foot.x&&h.X1+7>t.Foot.x&&h.Z0-7<t.Foot.z&&h.Z1+7>t.Foot.z){shops=true;break;}
+            if(!shops)return;
             bool alongZ=Math.Abs(kx)>Math.Abs(kz);int count=2+d.Index(4);float at=.85f,side=d.Next()<.5f?-1:1;
             for(int k=0;k<count;k++)
             {

@@ -103,9 +103,9 @@ namespace VectorLab.Research
             o.Tip=new Vector3(0,mast+.12f,reach+.10f);m.Rod(new Vector3(0,mast,-1.10f),o.Tip,.075f,.055f,10);Of_(7).Rod(o.Tip+new Vector3(-.06f,-.02f,0),o.Tip+new Vector3(.06f,-.02f,0),.075f,.075f,14);
             Of_(4).Rod(new Vector3(-.17f,bed+.24f,-1.0f),new Vector3(.17f,bed+.24f,-1.0f),.12f,.12f,14);Of_(7).Rod(new Vector3(0,bed+.36f,-1.0f),new Vector3(0,mast+.05f,-1.35f),.010f,.010f,6);Of_(7).Rod(new Vector3(0,mast+.07f,-1.35f),o.Tip+Vector3.up*.05f,.010f,.010f,6);
             var fork=new MapBuilder();fork.Box(-.06f,.06f,-.06f,.06f,-(float)CityLife.Boom,.25f,true);fork.Box(-.82f,.82f,-.06f,.04f,-(float)CityLife.Boom-.12f,-(float)CityLife.Boom,true);foreach(float x in new[]{-.70f,.70f}){fork.Box(x-.13f,x+.13f,-.06f,.0f,-(float)CityLife.Boom-.62f,-(float)CityLife.Boom-.12f,true);fork.Box(x-.13f,x+.13f,-.06f,.14f,-(float)CityLife.Boom-.68f,-(float)CityLife.Boom-.60f,true);}
-            o.Fork=Item("Fork",d.Root.transform,Build(fork.ToMesh()),new[]{Ink(4)}).transform;o.Fork.localPosition=new Vector3(0,.42f,back);var rope=new MapBuilder();rope.Rod(Vector3.zero,Vector3.forward,.014f,.014f,6);var r_=Item("Cable",d.Root.transform,Build(rope.ToMesh()),new[]{Ink(7)});r_.shadowCastingMode=ShadowCastingMode.Off;o.Cable=r_.transform;o.Cable.localPosition=o.Tip;
+            o.Fork=Item("Fork",o.Skin.transform,Build(fork.ToMesh()),new[]{Ink(4)}).transform;o.Fork.localPosition=new Vector3(0,.42f,back);var rope=new MapBuilder();rope.Rod(Vector3.zero,Vector3.forward,.014f,.014f,6);var r_=Item("Cable",o.Skin.transform,Build(rope.ToMesh()),new[]{Ink(7)});r_.shadowCastingMode=ShadowCastingMode.Off;o.Cable=r_.transform;o.Cable.localPosition=o.Tip;
             // The hook itself, a hand high, with its eye and its red block above.
-            var hook=new MapBuilder();var bend=new[]{new Vector3(0,.10f,0),new Vector3(0,.0f,.0f),new Vector3(0,-.07f,.03f),new Vector3(0,-.11f,.09f),new Vector3(0,-.09f,.15f),new Vector3(0,-.02f,.17f)};for(int i=0;i+1<bend.Length;i++)hook.Rod(bend[i],bend[i+1],i<4?.028f:.022f,i<3?.028f:.016f,8);hook.Box(-.05f,.05f,.09f,.22f,-.05f,.05f,true);o.Hook=Item("Hook",d.Root.transform,Build(hook.ToMesh()),new[]{Ink(1)}).transform;
+            var hook=new MapBuilder();var bend=new[]{new Vector3(0,.10f,0),new Vector3(0,.0f,.0f),new Vector3(0,-.07f,.03f),new Vector3(0,-.11f,.09f),new Vector3(0,-.09f,.15f),new Vector3(0,-.02f,.17f)};for(int i=0;i+1<bend.Length;i++)hook.Rod(bend[i],bend[i+1],i<4?.028f:.022f,i<3?.028f:.016f,8);hook.Box(-.05f,.05f,.09f,.22f,-.05f,.05f,true);o.Hook=Item("Hook",o.Skin.transform,Build(hook.ToMesh()),new[]{Ink(1)}).transform;
             foreach(var pair in parts)Item("Gear",o.Skin.transform,Build(pair.Value.ToMesh()),new[]{Ink(pair.Key)});return o;
         }
         private static void Turn_(GameObject what,bool on){if(what.activeSelf!=on)what.SetActive(on);}
@@ -122,7 +122,7 @@ namespace VectorLab.Research
             {
                 var load=unit.Load;CityLife.Pose(load,alpha,out var p,out double h,out _);double end=load.Body.Length*(unit.ByRear?-.47:.47);var held=new Vector3((float)(p.X+Math.Cos(h)*end),place.y+.44f+.40f*lift,(float)(p.Z+Math.Sin(h)*end));to=Vector3.Lerp(rest,Quaternion.Inverse(d.Root.transform.localRotation)*(held-place),Mathf.SmoothStep(0,1,hooked));
             }
-            o.Hook.localPosition=to;var line=to+Vector3.up*.2f-o.Tip;o.Cable.localRotation=Quaternion.LookRotation(line,Vector3.forward);o.Cable.localScale=new Vector3(1,1,line.magnitude);
+            o.Hook.localPosition=to;var line=to+Vector3.up*.2f-o.Tip;if(line.sqrMagnitude>1e-6f){o.Cable.localRotation=Quaternion.LookRotation(line,Vector3.forward);o.Cable.localScale=new Vector3(1,1,line.magnitude);}else o.Cable.localScale=Vector3.zero;
         }
         private static void Show_(Renderer r,Material m){if(r.sharedMaterial!=m)r.sharedMaterial=m;}
         // Amber on the walls and the road round the nearest two.
@@ -162,7 +162,7 @@ namespace VectorLab.Research
         private void Redress(int i)
         {
             var d=cars[i];if(d.Car!=life.Own||d.Car.Hidden||d.Shape==d.Car.Model&&ownPainted==OwnPaint)return;if(!bodies.TryGetValue(d.Car.Model,out var body)&&(body=Fleet(d.Car.Model))!=null)bodies[d.Car.Model]=body;if(body==null)return;
-            Drop_(d);ownPainted=OwnPaint;colours[Own_]=OwnPaint;paints[Own_]=Painted("Paint of the player",Own_,null);body.Paints.Remove(Own_);cars[i]=Show(d.Car,body);
+            Drop_(d);ownPainted=OwnPaint;colours[Own_]=OwnPaint;if(paints[Own_]!=null){foreach(string slot in new[]{"_BaseColor","_Color"})if(paints[Own_].HasProperty(slot))paints[Own_].SetColor(slot,OwnPaint);}else paints[Own_]=Painted("Paint of the player",Own_,null);body.Paints.Remove(Own_);cars[i]=Show(d.Car,body);
         }
         private void Drop_(DrawnCar d){if(d.Riding!=null){Drop(ref d.Riding.Driver);Drop(ref d.Riding.Beside);Drop(ref d.Riding.Fare);}if(d.Bent!=null)UnityEngine.Object.Destroy(d.Bent);UnityEngine.Object.Destroy(d.Root);}
         private const int Own_=12;

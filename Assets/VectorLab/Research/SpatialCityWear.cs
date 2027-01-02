@@ -25,6 +25,8 @@ namespace VectorLab.Research
                     for(int piece=(int)Math.Floor(from/WornPiece);piece*WornPiece<to;piece++)
                     {
                         float s=Math.Max(from,piece*WornPiece),e=Math.Min(to,(piece+1)*WornPiece);if(e-s<.05f)continue;
+                        float midA=(a+b)*.5f,midS=(s+e)*.5f;
+                        if(InUnderpass(l.AlongZ?midA:midS,l.AlongZ?midS:midA))continue;
                         float u=Half(number,piece),v0=s/WornPiece-piece,v1=e/WornPiece-piece;
                         Vector3 P(float across,float along)=>l.AlongZ?new Vector3(across,Film,along):new Vector3(along,Film,across);
                         var m=P((a+b)*.5f,(s+e)*.5f);on(Part.Wear,m.x,m.z).Quad(P(a,s),P(a,e),P(b,e),P(b,s),Vector3.up,new Vector3(u+.002f,v0,0),new Vector3(u+.002f,v1,0),new Vector3(u+.498f,v1,0),new Vector3(u+.498f,v0,0));

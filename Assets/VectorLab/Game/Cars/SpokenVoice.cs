@@ -14,7 +14,7 @@ namespace VectorLab.Research
         private readonly AutoResetEvent wake=new AutoResetEvent(false);
         private readonly Queue<(string Text,bool Korean)> wanted=new Queue<(string,bool)>();
         private readonly Queue<Sentence> made=new Queue<Sentence>();
-        private readonly Dictionary<string,Sentence> known=new Dictionary<string,Sentence>();
+        private readonly Dictionary<(string Text,bool Korean),Sentence> known=new Dictionary<(string Text,bool Korean),Sentence>();
         private readonly string folder;
         private volatile bool over;
         private volatile string trouble;
@@ -26,12 +26,13 @@ namespace VectorLab.Research
             this.folder=folder;this.shape=shape;if(pitch!=0||pace!=0){before="<pitch absmiddle=\""+pitch+"\"/><rate absspeed=\""+pace+"\"/>";}new Thread(Run){IsBackground=true,Name="Spoken voice"}.Start();
         }
         // Only what is said last matters when the driver is quicker than the voice.
-        public void Say(string text,bool korean){lock(wanted){wanted.Clear();wanted.Enqueue((text,korean));}wake.Set();}
+        public void Say(string text,bool korean){lock(wanted){wanted.Clear();wanted.Enqueue((text,korean));}try{wake.Set();}catch(ObjectDisposedException){}}
         public Sentence Take(){lock(made)return made.Count>0?made.Dequeue():null;}
-        public void Dispose(){over=true;wake.Set();}
+        public void Dispose(){over=true;try{wake.Set();}catch(ObjectDisposedException){}}
 
         private const CallingConvention Std=CallingConvention.StdCall;
         [DllImport("ole32.dll",ExactSpelling=true)]private static extern int CoInitializeEx(IntPtr none,int kind);
+        [DllImport("ole32.dll",ExactSpelling=true)]private static extern void CoUninitialize();
         [DllImport("ole32.dll",ExactSpelling=true)]private static extern int CoCreateInstance(ref Guid what,IntPtr outer,int where,ref Guid id,out IntPtr made);
         [UnmanagedFunctionPointer(Std)]private delegate int LetGo(IntPtr me);
         [UnmanagedFunctionPointer(Std)]private delegate int SetInt(IntPtr me,int value);
@@ -47,24 +48,24 @@ namespace VectorLab.Research
 
         private void Run()
         {
-            IntPtr voice=IntPtr.Zero;
+            IntPtr voice=IntPtr.Zero;bool com=CoInitializeEx(IntPtr.Zero,0)>=0;
             try
             {
-                CoInitializeEx(IntPtr.Zero,0);Check(CoCreateInstance(ref voiceClass,IntPtr.Zero,23,ref voiceId,out voice),"Voice");Slot<SetInt>(voice,28)(voice,1);
+                Check(CoCreateInstance(ref voiceClass,IntPtr.Zero,23,ref voiceId,out voice),"Voice");Slot<SetInt>(voice,28)(voice,1);
                 while(!over)
                 {
                     (string Text,bool Korean) next;lock(wanted){if(wanted.Count==0)next=(null,false);else next=wanted.Dequeue();}
                     if(next.Text==null){wake.WaitOne(1000);continue;}
-                    if(!known.TryGetValue(next.Text,out var said))
+                    if(!known.TryGetValue((next.Text,next.Korean),out var said))
                     {
                         try{said=Speak(voice,next.Text,next.Korean);}catch(Exception e) when(!(e is DllNotFoundException)){trouble=e.Message;continue;}
-                        if(known.Count>150)known.Clear();known[next.Text]=said;
+                        if(known.Count>150)known.Clear();known[(next.Text,next.Korean)]=said;
                     }
                     lock(made){made.Clear();made.Enqueue(said);}
                 }
             }
             catch(Exception e){trouble=e.Message;}
-            finally{Free(voice);}
+            finally{Free(voice);if(com)CoUninitialize();wake.Dispose();}
         }
         private Sentence Speak(IntPtr voice,string text,bool korean)
         {
@@ -85,8 +86,19 @@ namespace VectorLab.Research
         // Without the silence before and after.
         private static float[] Trimmed(byte[] wav)
         {
-            int at=12;while(at+8<wav.Length&&!(wav[at]=='d'&&wav[at+1]=='a'&&wav[at+2]=='t'&&wav[at+3]=='a'))at+=8+BitConverter.ToInt32(wav,at+4);
-            at+=8;int count=Math.Max(0,(wav.Length-at)/2),from=0,to=count;short V(int i)=>BitConverter.ToInt16(wav,at+i*2);
+            if(wav==null||wav.Length<44)return Array.Empty<float>();
+            int at=12;
+            while(at+8<=wav.Length)
+            {
+                if(wav[at]=='d'&&wav[at+1]=='a'&&wav[at+2]=='t'&&wav[at+3]=='a')break;
+                int size=BitConverter.ToInt32(wav,at+4);
+                if(size<0||(long)at+8+size>wav.Length)return Array.Empty<float>();
+                at+=8+size+(size&1);
+            }
+            if(at+8>wav.Length||!(wav[at]=='d'&&wav[at+1]=='a'&&wav[at+2]=='t'&&wav[at+3]=='a'))return Array.Empty<float>();
+            int dataSize=BitConverter.ToInt32(wav,at+4);
+            if(dataSize<0||(long)at+8+dataSize>wav.Length)dataSize=Math.Max(0,wav.Length-at-8);
+            at+=8;int count=dataSize/2,from=0,to=count;short V(int i)=>BitConverter.ToInt16(wav,at+i*2);
             while(from<to&&Math.Abs((int)V(from))<120)from++;while(to>from&&Math.Abs((int)V(to-1))<120)to--;from=Math.Max(0,from-200);to=Math.Min(count,to+1500);
             var data=new float[to-from];for(int i=0;i<data.Length;i++)data[i]=V(from+i)/32768f;return data;
         }

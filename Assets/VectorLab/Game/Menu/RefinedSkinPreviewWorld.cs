@@ -28,8 +28,37 @@ namespace VectorLab.Research
                 foreach(var (course,x,z) in SpatialCityScenery.Courses)if(course==spatialDriftCourse){worldCourse=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Free,course);s.X+=x;s.Z+=z;worldCourseAt=new Vector3((float)s.X,0,(float)s.Z);}
             if(s.X==0&&s.Z==0)return;PutCarAt(s.X,s.Z,Math.PI*.5-s.Quarters*Math.PI*.5);
         }
+        // Only for initial placement. Never move a live driver out of a genuine collision.
+        private readonly int[] spawnBoxes=new int[48];
+        private bool SpawnFits(double x,double z,double heading)
+        {
+            var field=spatialSession.ObstacleField;
+            if(field==null)return true;
+            int n=field.Select(x,z,5,spawnBoxes);
+            double y=SpatialCityHill.Rise(x,z);
+            double c=Math.Abs(Math.Cos(heading)),s=Math.Abs(Math.Sin(heading));
+            double rx=c*2.55+s*1.05,rz=s*2.55+c*1.05;
+            for(int i=0;i<n;i++)
+            {
+                var box=field.Box(spawnBoxes[i]);
+                if(box.Max.y<y+.09 || box.Min.y>y+1.65)continue;
+                if(box.Min.x<x+rx && box.Max.x>x-rx && box.Min.z<z+rz && box.Max.z>z-rz)return false;
+            }
+            return n<spawnBoxes.Length;
+        }
+
         private void PutCarAt(double x,double z,double heading)
         {
+            if(!SpawnFits(x,z,heading))
+            {
+                // Search along the original lane, keeping the selected road and heading.
+                for(int d=1;d<=8;d++)
+                {
+                    double a=x-d*Math.Cos(heading),b=z-d*Math.Sin(heading);
+                    if(!SpawnFits(a,b,heading))continue;
+                    x=a;z=b;break;
+                }
+            }
             spatialSession.Put(new Vector3((float)x,(float)SpatialCityHill.Rise(x,z),(float)z),heading,0);driveHeading=spatialSession.Heading;spatialSnapshots?.Invalidate();cameraSnap=true;
         }
 

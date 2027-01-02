@@ -54,12 +54,27 @@ namespace VectorLab.Research
         public struct Errand{public Vector3 At;public double Heading,Stride,Speed;public TownPeople.Kind Kind;public Vector3 Hand;public float Reach;public bool Seated;}
         private readonly Dictionary<int,Errand> errands=new Dictionary<int,Errand>();
         private readonly HashSet<int> scriptErrands=new HashSet<int>();
-        public void SendGuest(int guest,Errand at){scriptErrands.Add(guest);errands[guest]=at;}
-        public void FreeGuest(int guest){scriptErrands.Remove(guest);if(!errands.Remove(guest)||!guests.TryGetValue(guest,out var d))return;var g=SpatialCityScenery.Guests[guest];Stand(d,g.Position,g.Heading);}
+        public void SendGuest(int guest,Errand at)
+        {
+            var p=life.FindStaffByGuest(guest);
+            if(!life.CanServe(p))return;
+            scriptErrands.Add(guest);errands[guest]=at;
+            life.BeginStaffScript(p,at.At,at.Heading,at.Stride,at.Speed,at.Kind,at.Hand,at.Reach);
+        }
+        public void FreeGuest(int guest)
+        {
+            scriptErrands.Remove(guest);errands.Remove(guest);
+            var p=life.FindStaffByGuest(guest);
+            if(p!=null)life.EndStaffScript(p);
+        }
         // The palm of the right hand of somebody who is drawn.
         public bool GuestPalm(int guest,out Vector3 palm)
         {
-            palm=default;if(!guests.TryGetValue(guest,out var d))return false;Vector3 hand=d.Bones[(int)TownPeople.Bone.RightHand].position,elbow=d.Bones[(int)TownPeople.Bone.RightForearm].position;palm=root.transform.InverseTransformPoint(hand+(hand-elbow).normalized*.09f);return true;
+            palm=default;
+            var clerk=life.FindStaffByGuest(guest);
+            if(clerk==null||!staffModels.TryGetValue(clerk,out var d)||d.Bones==null)return false;
+            Vector3 hand=d.Bones[(int)TownPeople.Bone.RightHand].position,elbow=d.Bones[(int)TownPeople.Bone.RightForearm].position;
+            palm=root.transform.InverseTransformPoint(hand+(hand-elbow).normalized*.09f);return true;
         }
         private static void Stand(DrawnPerson d,Vector3 at,double heading){d.Root.transform.localPosition=at;d.Root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));}
     }

@@ -39,7 +39,7 @@ namespace VectorLab.Game.Menu
             Yaw=(Yaw+yaw)%360;if(Yaw>180)Yaw-=360;else if(Yaw<-180)Yaw+=360;
             Pitch=Math.Max(-Highest,Math.Min(Highest,Pitch+pitch));rest=0;home=false;
         }
-        public void Magnify(float steps){Zoom=Math.Max(MinZoom,Math.Min(MaxZoom,Zoom*(float)Math.Pow(.9,steps)));if(Math.Abs(Zoom-1)<.04f)Zoom=1;}
+        public void Magnify(float steps){if(float.IsNaN(steps)||float.IsInfinity(steps))return;Zoom=Math.Max(MinZoom,Math.Min(MaxZoom,Zoom*(float)Math.Pow(.9,steps)));if(Math.Abs(Zoom-1)<.04f)Zoom=1;}
         public void Center(){Yaw=Pitch=rest=0;home=false;}
         // Back behind the car by the hand of the player: quickly, but not in one jump.
         public void Home()=>home=!(Yaw==0&&Pitch==0);

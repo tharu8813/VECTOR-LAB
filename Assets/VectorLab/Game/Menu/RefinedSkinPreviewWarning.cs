@@ -20,7 +20,8 @@ namespace VectorLab.Research
             }
             else
             {
-                int pad=PressedPadButton();if(Input.GetKeyDown(KeyCode.Escape)||pad==1){Application.Quit();return true;}
+                int pad=PressedPadButton();
+                if(built&&startWarning.Ready&&(Input.GetKeyDown(KeyCode.Escape)||pad==1)){Application.Quit();return true;}
                 yes=built&&(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)||Input.GetMouseButtonDown(0)||pad==0);
             }
             warningBuilt=built;bool read=startWarning.Read;startWarning.Step(Time.unscaledDeltaTime,yes);if(startWarning.Read&&!read)MenuPlay(MenuSound.Kind.Select);return !startWarning.Done;
@@ -38,7 +39,7 @@ namespace VectorLab.Research
             UiPicture(UiIcon.Warning,x,y+4,40,UiCaution);UiLabel(Scaled(x+58,y,wide-58,48),StartWarning.Title(korean),menuHeading,UiText);y+=76;
             for(int i=0;i<StartWarning.Parts;i++)
             {
-                string text=StartWarning.Text(i,korean);float tall=warningText.CalcHeight(new GUIContent(text),(wide-52)*menuScale)/menuScale+4;
+                string text=StartWarning.Text(i,korean);float tall=warningText.CalcHeight(UiContent(text),(wide-52)*menuScale)/menuScale+4;
                 UiBox(x,y,wide,tall+58,UiPanel,10);UiBox(x,y+14,3,tall+30,i<2?UiCaution:UiMark,1);
                 UiLabel(Scaled(x+26,y+12,wide-52,28),StartWarning.Heading(i,korean),menuCard,i<2?UiCaution:UiText);UiLabel(Scaled(x+26,y+46,wide-52,tall),text,warningText,UiText);y+=tall+72;
             }

@@ -14,6 +14,7 @@ namespace VectorLab.Research
         public CitySight Sight{get;private set;}
         public StreetRecord Record=>World.Record;
         private readonly Dictionary<int,Crosswalk> crosswalks=new Dictionary<int,Crosswalk>();
+        private readonly Dictionary<Crosswalk,int> signalArms=new Dictionary<Crosswalk,int>();
         private TrafficVehicle footWaits;
         private TrafficVector footLast;
         private readonly List<int> coming=new List<int>();
@@ -27,6 +28,7 @@ namespace VectorLab.Research
                 TrafficVector a=overX?new TrafficVector(c.X-h,c.Z+middle):new TrafficVector(c.X+middle,c.Z-h),b=overX?new TrafficVector(c.X+h,a.Z):new TrafficVector(a.X,c.Z+h),back=(b-a).Normalized*.1;
                 while(SpatialCity.Curb(a.X,a.Z,out _,out _)>-.45)a-=back;while(SpatialCity.Curb(b.X,b.Z,out _,out _)>-.45)b+=back;
                 crosswalks.Add(c.Id*4+arm,World.Network.AddCrosswalk(a,b,2,c.Signalled));
+                if(c.Signalled)signalArms.Add(crosswalks[c.Id*4+arm],c.Id*4+arm);
             }
         }
         public Crosswalk CrosswalkAt(SpatialCity.Crossing c,int arm)=>crosswalks.TryGetValue(c.Id*4+arm,out var w)?w:null;
@@ -92,6 +94,29 @@ namespace VectorLab.Research
         private void Note(Person p,StreetChoice choice,TrafficVehicle seen,double meeting,double distance,bool hidden)=>
             Record.Add(new StreetDecision{Time=World.Time,Who=p.Look,Seen=seen?.Id??-1,Crosswalk=p.On?.Id??-1,Hidden=hidden,Meeting=meeting,Distance=distance,Choice=choice,At=p.Position});
         private bool Later(Person p,double seconds){if(World.Time<p.NextLook)return false;p.NextLook=World.Time+seconds;return true;}
+        private bool ClosedForEntry(Crosswalk at)
+        {
+            return at!=null&&at.Signalled&&signalArms.TryGetValue(at,out int key)
+                &&WalkSignal(SpatialCity.Crossings[key/4],key%2==0)!=Walk.Go;
+        }
+
+        // A green at the back of a queue can expire before the first step off
+        // the pavement. Clear the marker on entry so nobody stops mid-crossing.
+        private void CheckDeparture(Person p)
+        {
+            var next=p.Path[0];
+            if(!next.OnRoad||next.Gate||next.Over==null||next.Over!=p.On)return;
+            if(SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>=0)
+            {
+                next.Over=null;p.Path[0]=next;return;
+            }
+            if(!ClosedForEntry(next.Over))return;
+            var at=next.Over;
+            var start=(next.P-at.B).SquareLength<(next.P-at.A).SquareLength?at.A:at.B;
+            p.Path.Insert(0,new Goal{P=start,At=next.At,Along=next.Along,Over=at,Gate=true});
+            p.Stood=null;p.Arrived=-1;p.Held=0;p.Velocity=p.WalkingIntent=default;
+        }
+
         // May they start? Called at the kerb in every step until they do.
         private bool Decide(Person p,Goal goal)
         {
@@ -107,7 +132,7 @@ namespace VectorLab.Research
             if(!go)
             {
                 // Waiting for the figure: a look at the street now and then.
-                double turn=now/2.6+p.Look*.37;int part=(int)Math.Floor(turn);p.GazeWish=turn-part<.45?((part*7+p.Look*3)%5-2)*.32:0;p.Ready=-1;return false;
+                double turn=now/(2.2+.8*p.Side)+p.Look*.37;int part=(int)Math.Floor(turn);p.GazeWish=turn-part<.45?((part*7+p.Look*3)%5-2)*.32:0;p.Ready=-1;return false;
             }
             if(p.Ready<0)p.Ready=now+random.Range(.3,1.7);
             // First to the left, where the nearer cars come from, then to the right.
@@ -150,7 +175,7 @@ namespace VectorLab.Research
             var worst=Judge(p,at,forward,p.Held>0?.7:.25,false,out double meeting,out double distance,out bool hidden,out _,out bool within);
             if(worst==null){p.Held=0;p.Mind=-1;double u=TrafficVector.Dot(p.Position-at.A,at.Way)/at.Length;if(!forward)u=1-u;p.GazeWish=u<.12||u>.88?0:u<.42?.75:-.75;return false;}
             p.GazeWish=Bearing(p,worst.Position);
-            if(within)
+            if(within||p.Held>8)
             {
                 if(p.Mind!=worst.Id){p.Mind=worst.Id;Note(p,StreetChoice.Hurry,worst,meeting,distance,hidden);}
                 p.Hurry=Math.Max(p.Hurry,.6);p.Held=0;return false;
@@ -229,6 +254,10 @@ namespace VectorLab.Research
             return d>-car.Length*.5-at.HalfWidth&&d<62&&across>-1&&across<length+1;
         }
         // The head follows the wish as fast as a neck does.
-        private void Glance(Person p){p.GazeBefore=p.Gaze;double wish=World.Time<p.AlarmUntil?Bearing(p,p.Alarm):p.GazeWish;p.Gaze+=TrafficMath.Clamp(wish-p.Gaze,-3.6*Dt,3.6*Dt);p.SeenLeft|=p.Gaze>.5;p.SeenRight|=p.Gaze<-.4;}
+        private void Glance(Person p){p.GazeBefore=p.Gaze;double wish=p.GazeWish;
+            if(p.Trip!=null&&(p.Act==Act.Queue||p.Act==Act.Sit)&&World.Time<p.BusLookUntil)
+                wish=TrafficMath.Clamp(Bearing(p,p.BusLookAt),-1.2,1.2);
+            if(World.Time<p.AlarmUntil)wish=Bearing(p,p.Alarm);
+            p.Gaze+=TrafficMath.Clamp(wish-p.Gaze,-3.6*Dt,3.6*Dt);p.SeenLeft|=p.Gaze>.5;p.SeenRight|=p.Gaze<-.4;}
     }
 }

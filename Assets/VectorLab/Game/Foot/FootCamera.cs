@@ -54,11 +54,13 @@ namespace VectorLab.Research
         }
         public void Step(float dt,Vector3 at,double heading,double speed,Func<Vector3,Vector3,float> sight,Func<double,double,double> ground,Vector3? eyes=null)
         {
-            if(Scope.HasValue){double lean=Pitch*Math.PI/180;Eye=Scope.Value;Look=Eye+Forward*(float)Math.Cos(lean)+Vector3.down*(float)Math.Sin(lean);Fov=14/Zoom;placed=false;return;}
+            if(Scope.HasValue){double lean=Pitch*Math.PI/180;Eye=Scope.Value;Look=Eye+Forward*(float)Math.Cos(lean)+Vector3.down*(float)Math.Sin(lean);Fov=14*Zoom;inside=false;placed=false;return;}
             if(First&&eyes.HasValue)
             {
                 // With the head, but only half as restless as it.
-                var off=eyes.Value-at;sway=inside?sway+(off-sway)*(1-(float)Math.Exp(-13*dt)):off;double lean=Pitch*Math.PI/180;Eye=at+sway;float least=(float)ground(Eye.x,Eye.z)+.12f;if(Eye.y<least)Eye=new Vector3(Eye.x,least,Eye.z);
+                var off=eyes.Value-at;sway=inside?sway+(off-sway)*(1-(float)Math.Exp(-13*dt)):off;double lean=Pitch*Math.PI/180;Eye=at+sway;
+                if(sight!=null){var origin=new Vector3(at.x,at.y+Eyes,at.z);float clear=sight(origin,Eye);if(clear<1)Eye=origin+(Eye-origin)*Math.Max(.06f,clear);}
+                float least=(float)ground(Eye.x,Eye.z)+.12f;if(Eye.y<least)Eye=new Vector3(Eye.x,least,Eye.z);
                 Look=Eye+Forward*(float)Math.Cos(lean)+Vector3.down*(float)Math.Sin(lean);float open_=Wide+5*RunBlend(speed,3);Fov=inside?Fov+(open_-Fov)*(1-(float)Math.Exp(-4*dt)):open_;inside=true;placed=false;return;
             }
             inside=false;rest+=dt;

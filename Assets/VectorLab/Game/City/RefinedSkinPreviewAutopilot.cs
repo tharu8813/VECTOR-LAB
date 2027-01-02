@@ -15,7 +15,7 @@ namespace VectorLab.Research
         private TrafficVector pilotNamed;private string pilotName;
         private string PilotGoalName{get{var to=cityLife.PilotGoal.Value;if(pilotName==null||(to-pilotNamed).Length>.5){pilotNamed=to;pilotName=guide!=null&&(guide.Goal-to).Length<1?GoalName:Say("목적지","Destination");}return pilotName;}}
         // The driver of the traffic signals its turns; which way it did last.
-        private int pilotSignal;
+        private int pilotSignal,manualSignalLane=-1;
         // For checks, which hold the pedals themselves otherwise.
         private bool pilotCheck;
         private string PilotSpeed=>Mathf.RoundToInt((float)cityLife.PilotPace*(gameSettings.Mph?2.2369363f:3.6f)).ToString();
@@ -29,7 +29,7 @@ namespace VectorLab.Research
             if(!cityLife.PilotStarts(CityLife.Limits(spatialSession.Car),unchecked((int)completed)+1)){No("Pilot."+cityLife.PilotSays);return;}
             if(!controls.EngineOn&&!controls.Cranking)controls.Crank();spatialParkingBrake=false;handBrake.Reset();if(spatialSession.DriftModeActive)ToggleDriftMode();gearRequest.Clear();
             if(!SimpleAutomatic&&!powertrain.ManualTransmission&&powertrain.Lever!=RefinedDrivingPowertrain.GearLever.Drive&&DrivingForwardSpeed>-.3f)powertrain.Select(RefinedDrivingPowertrain.GearLever.Drive,DrivingForwardSpeed);
-            pilotWas=true;pilotSignal=0;if(Guiding)cityLife.PilotTo(guide.Goal);FootNoise(FootSound.Kind.Bell,.3f);
+            pilotWas=true;pilotSignal=0;manualSignalLane=-1;if(Guiding)cityLife.PilotTo(guide.Goal);FootNoise(FootSound.Kind.Bell,.3f);
             Toast(UiIcon.Wheel,PlayerText("Key.Autopilot")+"  ·  "+(cityLife.PilotGoal.HasValue?GoalName:PlayerText("Pilot.Along")));
         }
         private void StopAutopilot(string why)
@@ -69,16 +69,23 @@ namespace VectorLab.Research
             {
                 // Player manually toggled the blinker: steer autopilot turn or guided lane change.
                 bool accepted=cityLife.PilotIndicate(userSide);
-                pilotSignal=accepted?userSide:0;
+                pilotSignal=userSide;
+                manualSignalLane=userSide==0?-1:cityLife.Player.Lane;
                 if(!accepted&&controls.Turning!=CarControls.Signal.Off)
                 {
-                    controls.Indicate(controls.Turning);
+                    // Keep the signal even when the route cannot change.
                     if(userSide!=0&&cityLife.PilotGoal.HasValue)Toast(UiIcon.Wheel,Say("경로 유지를 위해 차선 변경 불가","Keeping lane for route"));
                 }
             }
             else
             {
-                int side=cityLife.Player.Indicator;if(side!=pilotSignal&&!controls.Hazards)
+                int side=cityLife.Player.Indicator;
+                if(manualSignalLane>=0)
+                {
+                    if(cityLife.Player.Lane==manualSignalLane&&(side==0||side==pilotSignal))return;
+                    manualSignalLane=-1;
+                }
+                if(side!=pilotSignal&&!controls.Hazards)
                 {
                     var want=side>0?CarControls.Signal.Left:side<0?CarControls.Signal.Right:CarControls.Signal.Off;if(controls.Turning!=want)controls.Indicate(want==CarControls.Signal.Off?controls.Turning:want);pilotSignal=side;
                 }

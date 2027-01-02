@@ -81,7 +81,7 @@ namespace VectorLab.Research
             void Detail(float x0,float x1,float y0,float y1,float z0,float z1,Part part)=>list.Add(new Block(x0,x1,y0,y1,z0,z1,part,false));
             // Pit wall with a stripe, and the wall before the stand.
             Solid(PitWallX-.2f,PitWallX+.2f,-.5f,1,-180,180,Part.Concrete);Detail(PitWallX-.21f,PitWallX+.21f,.78f,.9f,-180,180,Part.Red);
-            Solid(StandWallX-.2f,StandWallX+.2f,-.5f,1.1f,-200,200,Part.Concrete);Detail(StandWallX-.21f,StandWallX+.21f,.86f,.98f,-200,200,Part.Blue);
+            Solid(StandWallX-.2f,StandWallX+.2f,-.5f,3.4f,-200,200,Part.Concrete);Detail(StandWallX-.21f,StandWallX+.21f,.86f,.98f,-200,200,Part.Blue);
             for(int z=-200;z<=200;z+=5)Detail(StandWallX-.05f,StandWallX+.05f,1.1f,3.4f,z-.05f,z+.05f,Part.Steel);
             for(int i=0;i<5;i++)Detail(StandWallX-.02f,StandWallX+.02f,1.45f+.45f*i,1.48f+.45f*i,-200,200,Part.Steel);
             // Pit building: garages below, glass above, and the tower at its end.
@@ -189,9 +189,9 @@ namespace VectorLab.Research
         {
             var made=new Dictionary<Part,MapBuilder>();MapBuilder Of(Part part){if(!made.TryGetValue(part,out var b))made.Add(part,b=new MapBuilder());return b;}
             void Sheet(Part part,double x0,double x1,double z0,double z1,float y)=>Of(part).Quad(new Vector3((float)x0,y,(float)z0),new Vector3((float)x0,y,(float)z1),new Vector3((float)x1,y,(float)z1),new Vector3((float)x1,y,(float)z0),Vector3.up);
-            // The pit lane and its lines.
-            Sheet(Part.Road,Circuit.PitMinX,Circuit.PitMaxX,Circuit.PitMinZ,Circuit.PitMaxZ,.004f);
-            Sheet(Part.White,18.4,18.6,-180,180,.024f);for(int i=0;i<21;i++){float z=-126+12*i;Sheet(Part.Yellow,19.5,29.5,z-.07,z+.07,.024f);}
+            // The pit lane flush with the main straight (.016f) and crisp pit lines (.022f).
+            Sheet(Part.Road,Circuit.PitMinX,Circuit.PitMaxX,Circuit.PitMinZ,Circuit.PitMaxZ,.016f);
+            Sheet(Part.White,18.4,18.6,-180,180,.022f);for(int i=0;i<21;i++){float z=-126+12*i;Sheet(Part.Yellow,19.5,29.5,z-.07,z+.07,.022f);}
             // The line in squares, and the places of the grid behind it.
             for(int i=0;i<26;i++)for(int k=0;k<3;k++)Sheet((i+k)%2==0?Part.White:Part.Black,-6.5+.5*i,-6+.5*i,Circuit.LineAt-.75+.5*k,Circuit.LineAt-.25+.5*k,.03f);
             for(int i=0;i<16;i++)

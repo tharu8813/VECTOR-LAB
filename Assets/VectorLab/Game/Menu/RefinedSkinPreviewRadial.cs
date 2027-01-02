@@ -128,7 +128,7 @@ namespace VectorLab.Research
             }
             Work(carWheel,car,true);Work(lifeWheel,life,false);
             // For as long as the confirm button is held on it, like the lever in the car.
-            washHeld=carWheel.Open&&carWheel.Pick==2&&PadButtonHeld(0,0);
+            washHeld=carWheel.Open&&carWheel.Pick==3&&PadButtonHeld(0,0);
             if(lifeWheel.Open&&!OnFoot)
             {
                 float side=DPad(5),up=DPad(6);
@@ -250,7 +250,7 @@ namespace VectorLab.Research
                 stateStyle.alignment=TextAnchor.MiddleLeft;
                 var help=new List<(PadIcon Icon,string Text)>{(PadIconForButton(gameSettings.PadButton(wheelCar?PadAction.CarMenu:PadAction.LifeMenu)),PlayerText("Wheel.LetGo")),(PadIcon.A,PlayerText("Wheel.Again")),(PadIcon.B,PlayerText("Cancel"))};
                 if(!wheelCar&&!OnFoot){help.Add((PadIcon.DUD,PlayerText("Wheel.Volume")));help.Add((PadIcon.DLR,PlayerText("Wheel.Station")));}
-                float Wide(string text)=>stateStyle.CalcSize(new GUIContent(text)).x/menuScale+4;
+                float Wide(string text)=>stateStyle.CalcSize(UiContent(text)).x/menuScale+4;
                 float all=-18;foreach(var one in help)all+=24+7+Wide(one.Text)+18;
                 float hx=cx-all*.5f,hy=cy+outer+16;UiBox(hx-16,hy-6,all+32,36,new Color(UiPanel.r,UiPanel.g,UiPanel.b,.72f));
                 foreach(var one in help){DrawPadIconAt(hx,hy,one.Icon,24);float wide=Wide(one.Text);UiLabel(Scaled(hx+31,hy,wide,24),one.Text,stateStyle,UiText);hx+=24+7+wide+18;}

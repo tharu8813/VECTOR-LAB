@@ -395,9 +395,11 @@ namespace VectorLab.Research
             float bx0=Third+.2f,bx1=Math.Min(W-.85f,Third+1.95f);
             if(bx1-bx0>.8f)
             {
-                Against(bx0,bx1,.42f);Box(0,length,.76f,.80f,0,.38f,Cell(11),1,true);foreach(float e in new[]{.06f,length-.1f})Box(e,e+.04f,0,.76f,.04f,.34f,Ink(Graphite));
+                // Place the bar slightly inside the window with stools behind it (inside the room, never clipping the glass).
+                o=new Vector3(X(bx0),0,.16f);along=Vector3.right;out_=Vector3.forward;length=bx1-bx0;
+                Box(0,length,.76f,.80f,0,.38f,Cell(11),1,true);foreach(float e in new[]{.06f,length-.1f})Box(e,e+.04f,0,.76f,.04f,.34f,Ink(Graphite));
                 for(float a=.28f;a+.2f<length;a+=.62f)Stool(a,.56f,.52f,Orange);
-                // Microwave + hot-water kettle at one end of the bar.
+                // Microwave + hot-water kettle facing inward at one end of the bar.
                 Box(.04f,.48f,.80f,1.08f,.03f,.34f,Ink(Silver),Ink(Graphite));Front(.07f,.34f,.84f,1.04f,.344f,Ink(Black),1,.9f);Front(.36f,.45f,.84f,1.04f,.344f,Ink(White));
                 Round(.58f,.18f,.80f,1.06f,.08f,.08f,Ink(Silver),Ink(Graphite),8);
             }
@@ -598,7 +600,7 @@ namespace VectorLab.Research
                 // Fitting room cubicle with curtain in the back corner.
                 Back(.04f,.95f);Box(0,.90f,2.15f,2.20f,0,.90f,Ink(Black));Box(.86f,.90f,0,2.20f,0,.90f,Ink(White));Front(.04f,.86f,.12f,2.15f,.88f,Cell(59),1);
             }
-            float x0=Third+.35f,x1=W-.85f;if(x1-x0>.5f){Against(x0,x1,Deep?2.55f:1.6f);Box(0,length,0,.78f,0,.7f,Cell(sport?12:11));Box(-.03f,length+.03f,.78f,.82f,-.02f,.72f,Cell(11),1,true);for(float a=.05f;a+.3f<length;a+=.36f){int r=N(4);Box(a,a+.3f,.82f,.98f,.35f,.62f,Cell(28).Cut(N(4)*.25f+.01f,r*.25f+.01f,.25f,r*.25f+.19f).Cut(0,0,1,1),Ink(45));}}
+            float x0=Third+.35f,x1=W-.85f;if(x1-x0>.5f){Against(x0,x1,Deep?2.55f:1.6f);Box(0,length,0,.78f,0,.7f,Cell(sport?12:11));Box(-.03f,length+.03f,.78f,.82f,-.02f,.72f,Cell(11),1,true);for(float a=.05f;a+.3f<length;a+=.36f){int r=N(4);float u0=N(4)*.25f+.01f;Box(a,a+.3f,.82f,.98f,.35f,.62f,Cell(28).Cut(u0,r*.25f+.01f,u0+.23f,r*.25f+.19f),Ink(45));}}
             // Figures in the window on raised pedestals.
             int n=x1-Third>1.8f?3:2;for(int i=0;i<n;i++){o=new Vector3(X(Third+.4f+i*.62f),0,.42f+(i%2)*.18f);along=Vector3.right;out_=Vector3.back;Round(0,0,0,.08f,.24f,.23f,Ink(White),Ink(Cream),12);int m=(i+sign)%2;Front(-.44f,.44f,.07f,1.85f,0,Cell(58).Cut(m*.5f,0,m*.5f+.5f,1),1.05f);}
             // Full-length framed mirror, floor rug + try-on ottoman bench + paper shopping bags.
@@ -687,7 +689,9 @@ namespace VectorLab.Research
                 Round(.94f,.88f,0,1.42f,.02f,.02f,Ink(Silver),Ink(Silver),6);Round(.94f,.88f,0,.04f,.18f,.16f,Ink(Black),Ink(Silver),8);Round(.94f,.88f,1.38f,1.62f,.15f,.11f,Ink(Graphite),Ink(Silver),10);
             }
             Person(W-1.75f,D-1.0f,FromDoor,TownPeople.Kind.Idle,true);Back(Deep?1.15f:.15f,W-1.3f);if(length>1)Counter(0,Math.Min(length,1.6f),Deep?.8f:.35f,Deep?1.25f:.75f,11,11,1.05f);Frame(.1f,Math.Min(length-.1f,1.5f),1.45f,2.45f,Cell(43),Silver);
-            Against(Third+.2f,W-1.5f,.5f);if(length>.5f){Box(0,length,.2f,.44f,0,.55f,Ink(Red));Box(0,length,.44f,.8f,-.02f,.12f,Ink(Red));Points.Add(new Point(Use.Seat,P(length*.5f,0,.32f),out_,0));Person(Third+.5f,.35f,ToBack,TownPeople.Kind.Sit);}Plant(.3f,D-.35f,1.3f,N(4));
+            // Waiting sofa inside the front window facing into the salon (backrest against the glass, never clipping outside).
+            o=new Vector3(X(Third+.2f),0,.24f);along=Vector3.right;out_=Vector3.forward;length=W-1.5f-(Third+.2f);
+            if(length>.5f){Box(0,length,.2f,.44f,0,.55f,Ink(Red));Box(0,length,.44f,.8f,0,.14f,Ink(Red));Points.Add(new Point(Use.Seat,P(length*.5f,0,.32f),out_,0));Person(Third+.5f,.56f,ToBack,TownPeople.Kind.Sit);}Plant(.3f,D-.35f,1.3f,N(4));
         }
         private void Pub()
         {

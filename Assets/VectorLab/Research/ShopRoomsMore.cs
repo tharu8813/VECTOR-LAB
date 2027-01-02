@@ -10,7 +10,7 @@ namespace VectorLab.Research
         // ---- Vacant (For Lease / 공실 상가) ----
         private void Vacant()
         {
-            ambient=.18f;
+            ambient=.18f;lamps.Clear();
             // Bare concrete floor, unfinished plaster/brick walls, dark exposed ceiling.
             Shell(3,sign%2==0?4:14,4,9,1.2f,Graphite);
             // Exposed ceiling pipes and unlit fluorescent housings.
@@ -242,8 +242,8 @@ namespace VectorLab.Research
                     Box(-.32f,.32f,.38f,.48f,-.36f,.52f,Ink(Cream),Ink(White));
                     Box(-.34f,.34f,.38f,.78f,-.86f,-.80f,Ink(Silver));Box(-.34f,.34f,.72f,.78f,-.86f,-.72f,Ink(Graphite));
                 }
-                Back(.2f,W-.2f);
-                // Yoga mat storage rack + exercise balls.
+                Back(Deep?1.25f:.2f,W-.2f);
+                // Yoga mat storage rack + exercise balls (offset right of the back-left locker bank when Deep).
                 Box(.1f,1.15f,0,.55f,.05f,.36f,Cell(11));
                 for(int k=0;k<5;k++)Round(.22f+k*.19f,.20f,.10f,.82f,.062f,.062f,Ink(new[]{32,25,20,30,Cream}[k]),Ink(White),8);
                 Round(1.55f,.36f,0,.56f,.28f,.28f,Ink(25),Ink(25),12);

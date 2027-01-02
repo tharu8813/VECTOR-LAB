@@ -20,14 +20,17 @@ namespace VectorLab.Research
         private int stride,rows;
         private IntPtr decoder,output,outputBuffer;
         private int outputBytes;
+        private bool com,mf;
         private const int Changed=unchecked((int)0xC00D6D61),Full=unchecked((int)0xC00D36B5);
         private static readonly Guid Major=new Guid("48eba18e-f8c9-4687-bf11-0a74c9f96a8f"),Sub=new Guid("f7e34c9a-42e8-4714-b74b-cb29d72c35e5"),Video=new Guid("73646976-0000-0010-8000-00aa00389b71"),
             H264=new Guid("34363248-0000-0010-8000-00aa00389b71"),Nv12=new Guid("3231564e-0000-0010-8000-00aa00389b71"),SizeKey=new Guid("1652c33d-d6b2-4012-b834-72030849a37d"),
             StrideKey=new Guid("644b4e48-1e02-4516-b0eb-c01ca9d49ac6"),ApertureKey=new Guid("d7388766-18fe-48c6-a177-ee894867c8c4");
 
         [DllImport("ole32.dll")] private static extern int CoInitializeEx(IntPtr reserved,int kind);
+        [DllImport("ole32.dll")] private static extern void CoUninitialize();
         [DllImport("ole32.dll")] private static extern int CoCreateInstance(ref Guid kind,IntPtr outer,int context,ref Guid wanted,out IntPtr made);
         [DllImport("mfplat.dll")] private static extern int MFStartup(uint version,uint flags);
+        [DllImport("mfplat.dll")] private static extern int MFShutdown();
         [DllImport("mfplat.dll")] private static extern int MFCreateMediaType(out IntPtr type);
         [DllImport("mfplat.dll")] private static extern int MFCreateSample(out IntPtr sample);
         [DllImport("mfplat.dll")] private static extern int MFCreateMemoryBuffer(int bytes,out IntPtr buffer);
@@ -56,9 +59,10 @@ namespace VectorLab.Research
         // On the thread that will also decode.
         public VideoDecoder()
         {
-            CoInitializeEx(IntPtr.Zero,0);Need(MFStartup(0x20070,1),"Media Foundation");
+            com=CoInitializeEx(IntPtr.Zero,0)>=0;
             try
             {
+                Need(MFStartup(0x20070,1),"Media Foundation");mf=true;
                 var kind=new Guid("62ce7e72-4c71-4d20-b15d-452831a87d9d");var wanted=new Guid("bf94c121-5b05-4e6f-8000-ba598961414d");
                 Need(CoCreateInstance(ref kind,IntPtr.Zero,1,ref wanted,out decoder),"Picture decoder");
                 Need(MFCreateMediaType(out var type),"Type");
@@ -123,6 +127,6 @@ namespace VectorLab.Research
         // After a gap in what is sent.
         public void Flush(){if(decoder!=IntPtr.Zero)Slot<Message>(decoder,23)(decoder,0,IntPtr.Zero);}
         private static void Drop(ref IntPtr x){if(x!=IntPtr.Zero)Marshal.Release(x);x=IntPtr.Zero;}
-        public void Dispose(){Drop(ref outputBuffer);Drop(ref output);Drop(ref decoder);}
+        public void Dispose(){Drop(ref outputBuffer);Drop(ref output);Drop(ref decoder);if(mf){MFShutdown();mf=false;}if(com){CoUninitialize();com=false;}}
     }
 }

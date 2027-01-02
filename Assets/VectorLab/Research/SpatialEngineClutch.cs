@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace VectorLab.Research
 {
@@ -22,6 +22,8 @@ namespace VectorLab.Research
                 case 4:return .98;
                 case 5:return .97;
                 case 6:return .96;
+                case 7:return .95;
+                case 8:return .94;
                 default:throw new ArgumentOutOfRangeException(nameof(gear));
             }
         }
@@ -64,7 +66,7 @@ namespace VectorLab.Research
             public Control(int gear,double throttle,double engagement,double maxDriveWheelTorque,bool ignitionSimulation=false,bool starterRequested=false,bool drivetrainLosses=false,CarSpec car=null)
             {
                 Car=car;
-                RefinedDrivingPowertrain.SignedOverallRatio(gear);
+                RefinedDrivingPowertrain.SignedOverallRatio(gear,car);
                 if(!Finite(throttle)||throttle<0||throttle>1||!Finite(engagement)||engagement<0||engagement>1||
                     !Finite(maxDriveWheelTorque)||maxDriveWheelTorque<0||maxDriveWheelTorque>RefinedWheelRotation.MaximumTorque)
                     throw new ArgumentException("Invalid physical powertrain control");

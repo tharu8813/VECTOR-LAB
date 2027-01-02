@@ -168,7 +168,7 @@ namespace VectorLab.Research
         {
             bool cranking=controls.Cranking;
             WorkElectrics();WorkRadio();WorkMusic();
-            if(running)controls.Step(Mathf.Min(Time.deltaTime,.1f),steering,CarRain);
+            if(running)controls.Step(Mathf.Min(Time.deltaTime,.1f),Piloted?0:steering,CarRain);
             if(cranking&&controls.EngineOn)Toast(UiIcon.Ignition,PlayerText("EngineStarted"));
             bool inside=InDriverSeat;
             Shader.SetGlobalFloat(RainNearId,inside?1.7f:.7f);

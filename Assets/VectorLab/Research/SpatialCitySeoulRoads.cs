@@ -83,6 +83,7 @@ namespace VectorLab.Research
             void Bar(double x,double y,double wide,double length,double turn)
             {
                 double side=l.AlongZ?way:-way,u=l.At+across+side*x,v=along+way*y;
+                if(l.AlongZ?InUnderpass(u,v):InUnderpass(v,u))return;
                 float yaw=(float)((l.AlongZ?way>0?0:180:way>0?90:270)+turn);
                 list.Add(l.AlongZ?new RefinedDrivingTrack.Mark((float)u,(float)v,(float)wide,(float)length,RefinedDrivingTrack.MarkKind.White,yaw):new RefinedDrivingTrack.Mark((float)v,(float)u,(float)wide,(float)length,RefinedDrivingTrack.MarkKind.White,yaw));
             }
@@ -137,8 +138,8 @@ namespace VectorLab.Research
                     double odx=ax[outArm],odz=az[outArm],orx=odz,orz=-odx;
                     for(int k=0;k<=turnLanes;k++)
                     {
-                        double inOff=k==0?.18:k*inWide;
-                        double outOff=k==0?.18:Math.Min(k,outLanes)*outWide;
+                        double inOff=k==0?.26:k*inWide;
+                        double outOff=k==0?.26:Math.Min(k,outLanes)*outWide;
                         double p0x=c.X+ax[inArm]*d+irx*inOff,p0z=c.Z+az[inArm]*d+irz*inOff;
                         double p2x=c.X+ax[outArm]*d+orx*outOff,p2z=c.Z+az[outArm]*d+orz*outOff;
                         double a=(p2x-p0x)*idx+(p2z-p0z)*idz;
@@ -151,6 +152,7 @@ namespace VectorLab.Research
                         {
                             double t=(i+.5)/dashes,u=1-t;
                             double x=u*u*p0x+2*u*t*p1x+t*t*p2x,z=u*u*p0z+2*u*t*p1z+t*t*p2z;
+                            if(SpatialCityScenery.InUnderpass(x,z))continue;
                             double tx=2*u*(p1x-p0x)+2*t*(p2x-p1x),tz=2*u*(p1z-p0z)+2*t*(p2z-p1z);
                             float yaw=(float)(Math.Atan2(tx,tz)*180/Math.PI);
                             list.Add(new RefinedDrivingTrack.Mark((float)x,(float)z,.13f,.85f,white,yaw));
