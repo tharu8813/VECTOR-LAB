@@ -230,7 +230,7 @@ namespace VectorLab.Research
         }
         public bool Contains(Vector3 point)
         {
-            if(Scenario==Mode.City&&OuterLand.Here&&(point.x>OuterLand.RingEast+15||point.x<OuterLand.RingWest-15))return OuterLand.Open(point.x,point.z);
+            if(Scenario==Mode.City&&OuterLand.Here&&(point.x>OuterLand.RingEast+15||point.x<OuterLand.RingWest-15||point.z<OuterLand.RingSouth-15))return OuterLand.Open(point.x,point.z);
             return Math.Abs(point.x)<=BoundHalfWidth&&point.z>=BoundMinZ&&point.z<=BoundMaxZ;
         }
     }

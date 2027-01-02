@@ -7,10 +7,10 @@ namespace VectorLab.Research
     // What people have built out there, and the trees.
     public static partial class SpatialCityScenery
     {
-        private static void OuterPlaces(){outerTrees.Clear();outerRows.Clear();LayVillages();AirportThings();CoastThings();ReservoirThings();MotorsportThings();OuterTunnelThings();OuterTrees();OuterFoil();}
+        private static void OuterPlaces(){outerTrees.Clear();outerRows.Clear();LayVillages();AirportThings();CoastThings();ReservoirThings();MotorsportThings();OuterTunnelThings();NewTownThings();OuterTrees();OuterFoil();}
         private static void OuterDraw(OuterBuild on)
         {
-            DrawVillages(on);DrawAirport(on);DrawCoast(on);DrawRiverBridge(on);DrawReservoir(on);DrawMotorsport(on);DrawOuterTunnels(on);
+            DrawVillages(on);DrawAirport(on);DrawCoast(on);DrawRiverBridge(on);DrawReservoir(on);DrawMotorsport(on);DrawOuterTunnels(on);DrawNewTown(on);
             // The bare bank round the reservoir.
             {
                 const int cuts=96;Vector3 B(int k,double r){double a=k*2*Math.PI/cuts,x=OuterLand.PondX+r*Math.Cos(a),z=OuterLand.PondZ+r*Math.Sin(a);return new Vector3((float)x,(float)OuterLand.Rise(x,z)+.05f,(float)z);}
@@ -145,47 +145,51 @@ namespace VectorLab.Research
         {
             if(!OuterLand.Here)return;
             void Solid(float a0,float a1,float y0,float y1,float b0,float b1)=>outerSolids.Add(new StaticBoxContact(new Vector3(a0,y0,b0),new Vector3(a1,y1,b1)));
-            // Circuit paddock welcome arch outer pillars (x = 4790, z = 512, well outside road half-width).
-            foreach(int s in new[]{-1,1}){float x=4790+s*11.5f,y=(float)OuterLand.Rise(x,512);Solid(x-.9f,x+.9f,y-1,y+9,511.1f,512.9f);}
+            float cdx=(float)(OuterLand.CircuitX-4650),cdz=(float)(OuterLand.CircuitZ-1080);
+            float pdx=(float)(OuterLand.ProvingX-4550),pdz=(float)(OuterLand.ProvingZ+960);
+            // Circuit paddock welcome arch outer pillars (well outside road half-width).
+            foreach(int s in new[]{-1,1}){float x=4790+cdx+s*11.5f,z=512+cdz,y=(float)OuterLand.Rise(x,z);Solid(x-.9f,x+.9f,y-1,y+9,z-.9f,z+.9f);}
             void PutModel(string name,Vector3 at,Vector3 way,float scale=1){if(!OldStreets&&SpatialCity.Curb(at.x,at.z,out _,out _)<-.2)models.Add(new Model(name,at,way,scale));}
-            // Three team hospitality pavilions beside the circuit paddock entrance (x = 4750, z = 528..576).
-            foreach(float z in new[]{530f,552,574})
+            // Three team hospitality pavilions beside the circuit paddock entrance.
+            foreach(float z0 in new[]{530f,552,574})
             {
-                float x=4750,y=(float)OuterLand.Rise(x,z);
+                float x=4750+cdx,z=z0+cdz,y=(float)OuterLand.Rise(x,z);
                 Solid(x-6.5f,x+6.5f,y-1,y+4.5f,z-6.5f,z+6.5f);
                 PutModel("Planter",new Vector3(x+7.4f,y,z-3.5f),Vector3.right);
                 PutModel("Chair",new Vector3(x+7.6f,y,z+2.2f),Vector3.right,.95f);
             }
-            // Proving ground control centre (east of Gate pad, x = 4624, z = -372) and crash test garage (west, x = 4478, z = -372).
+            // Proving ground control centre (east of Gate pad) and crash test garage (west).
             {
-                float ey=(float)OuterLand.Rise(4624,-372);
-                Solid(4609,4639,ey-1,ey+13,-392,-352);
-                PutModel("Planter",new Vector3(4607,ey,-360),Vector3.left);
-                PutModel("Planter",new Vector3(4607,ey,-384),Vector3.left);
-                float wy=(float)OuterLand.Rise(4478,-372);
-                Solid(4464,4494,wy-1,wy+8,-394,-350);
-                PutModel("Crate",new Vector3(4495.5f,wy,-362),Vector3.right);
-                PutModel("Box",new Vector3(4495.5f,wy,-364),Vector3.right,.95f);
+                float ex=4624+pdx,ez=-372+pdz,ey=(float)OuterLand.Rise(ex,ez);
+                Solid(ex-15,ex+15,ey-1,ey+13,ez-20,ez+20);
+                PutModel("Planter",new Vector3(ex-17,ey,ez+12),Vector3.left);
+                PutModel("Planter",new Vector3(ex-17,ey,ez-12),Vector3.left);
+                float wx=4478+pdx,wz=-372+pdz,wy=(float)OuterLand.Rise(wx,wz);
+                Solid(wx-14,wx+16,wy-1,wy+8,wz-22,wz+22);
+                PutModel("Crate",new Vector3(wx+17.5f,wy,wz+10),Vector3.right);
+                PutModel("Box",new Vector3(wx+17.5f,wy,wz+8),Vector3.right,.95f);
             }
-            // Proving ground gate arch outer columns (x = 4550 +/- 11.5, z = -316).
-            foreach(int s in new[]{-1,1}){float x=4550+s*11.5f,y=(float)OuterLand.Rise(x,-316);Solid(x-.85f,x+.85f,y-1,y+8,-316.9f,-315.1f);}
+            // Proving ground gate arch outer columns.
+            foreach(int s in new[]{-1,1}){float x=4550+pdx+s*11.5f,z=-316+pdz,y=(float)OuterLand.Rise(x,z);Solid(x-.85f,x+.85f,y-1,y+8,z-.9f,z+.9f);}
         }
         private static void DrawMotorsport(OuterBuild on)
         {
             if(!OuterLand.Here)return;
+            float cdx=(float)(OuterLand.CircuitX-4650),cdz=(float)(OuterLand.CircuitZ-1080);
+            float pdx=(float)(OuterLand.ProvingX-4550),pdz=(float)(OuterLand.ProvingZ+960);
             // ---- Circuit paddock approach: racing arch, team hospitality tents and flag row ----
             {
-                float ax=4790,az=512,ay=(float)OuterLand.Rise(ax,az);
+                float ax=4790+cdx,az=512+cdz,ay=(float)OuterLand.Rise(ax,az);
                 foreach(int s in new[]{-1,1})on.On(Part.White,See.Wide,ax+s*11.5f,az).Box(ax+s*11.5f-.8f,ax+s*11.5f+.8f,ay-1,ay+8.6f,az-.8f,az+.8f);
                 on.On(Part.Red,See.Wide,ax,az).Box(ax-12.5f,ax+12.5f,ay+7.2f,ay+9.1f,az-1.2f,az+1.2f,true);
                 on.On(Part.White,See.Wide,ax,az).Box(ax-11.5f,ax+11.5f,ay+7.55f,ay+8.75f,az-1.26f,az+1.26f);
                 on.On(Part.Lamp,See.Middle,ax,az).Box(ax-10,ax+10,ay+7.12f,ay+7.20f,az-.3f,az+.3f,true);
                 // Three team hospitality marquees.
                 var teamCols=new[]{Part.Red,Part.Blue,Part.Orange};
-                float[] tz={530f,552,574};
+                float[] tz={530f+cdz,552+cdz,574+cdz};
                 for(int i=0;i<3;i++)
                 {
-                    float x=4750,z=tz[i],y=(float)OuterLand.Rise(x,z);
+                    float x=4750+cdx,z=tz[i],y=(float)OuterLand.Rise(x,z);
                     on.On(Part.White,See.Middle,x,z).Box(x-6,x+6,y-.8f,y+3.4f,z-6,z+6);
                     on.On(Part.LitGlass,See.Middle,x,z).Box(x+5.96f,x+6.06f,y+.4f,y+2.9f,z-4.8f,z+4.8f);
                     on.On(teamCols[i],See.Middle,x,z).Box(x-6.4f,x+6.4f,y+3.4f,y+4.1f,z-6.4f,z+6.4f,true);
@@ -195,7 +199,7 @@ namespace VectorLab.Research
                 var flags=new[]{Part.Red,Part.White,Part.Blue,Part.LineYellow,Part.Red,Part.Blue};
                 for(int k=0;k<6;k++)
                 {
-                    float fx=4810,fz=516+k*12,fy=(float)OuterLand.Rise(fx,fz);
+                    float fx=4810+cdx,fz=516+cdz+k*12,fy=(float)OuterLand.Rise(fx,fz);
                     on.On(Part.Metal,See.Middle,fx,fz).Rod(new Vector3(fx,fy-.5f,fz),new Vector3(fx,fy+8.5f,fz),.07f,.045f,6);
                     on.On(flags[k],See.Middle,fx,fz).Quad(new Vector3(fx,fy+8.3f,fz),new Vector3(fx,fy+6.8f,fz),new Vector3(fx+2.2f,fy+6.8f,fz),new Vector3(fx+2.2f,fy+8.3f,fz),Vector3.forward);
                     on.On(flags[k],See.Middle,fx,fz).Quad(new Vector3(fx,fy+8.3f,fz-.01f),new Vector3(fx+2.2f,fy+8.3f,fz-.01f),new Vector3(fx+2.2f,fy+6.8f,fz-.01f),new Vector3(fx,fy+6.8f,fz-.01f),Vector3.back);
@@ -203,29 +207,29 @@ namespace VectorLab.Research
             }
             // ---- Proving ground: entrance gate arch, test control centre, crash test garage and floodlights ----
             {
-                float gx=4550,gz=-316,gy=(float)OuterLand.Rise(gx,gz);
+                float gx=4550+pdx,gz=-316+pdz,gy=(float)OuterLand.Rise(gx,gz);
                 foreach(int s in new[]{-1,1})on.On(Part.Cladding,See.Wide,gx+s*11.5f,gz).Box(gx+s*11.5f-.75f,gx+s*11.5f+.75f,gy-1,gy+7.8f,gz-.75f,gz+.75f);
                 on.On(Part.Orange,See.Wide,gx,gz).Box(gx-12.4f,gx+12.4f,gy+6.6f,gy+8.2f,gz-1.0f,gz+1.0f,true);
                 on.On(Part.Dark,See.Wide,gx,gz).Box(gx-11.2f,gx+11.2f,gy+6.9f,gy+7.9f,gz-1.06f,gz+1.06f);
                 // East test control centre (3-storey glass & cladding building with roof antenna).
-                float ex=4624,ez=-372,ey=(float)OuterLand.Rise(ex,ez);
+                float ex=4624+pdx,ez=-372+pdz,ey=(float)OuterLand.Rise(ex,ez);
                 on.On(Part.Cladding,See.Wide,ex,ez).Box(ex-14,ex+14,ey-1,ey+11.5f,ez-19,ez+19);
                 on.On(Part.LitGlass,See.Wide,ex,ez).Box(ex-14.12f,ex-14.02f,ey+1.6f,ey+10.0f,ez-16,ez+16);
                 for(float y=4.6f;y<10;y+=3.2f)on.On(Part.White,See.Middle,ex,ez).Box(ex-14.2f,ex+14.2f,ey+y,ey+y+.35f,ez-19.2f,ez+19.2f,true);
                 on.On(Part.Orange,See.Wide,ex,ez).Box(ex-14.3f,ex+14.3f,ey+11.2f,ey+12.1f,ez-19.3f,ez+19.3f,true);
                 on.On(Part.Metal,See.Wide,ex,ez).Rod(new Vector3(ex,ey+12,ez),new Vector3(ex,ey+20,ez),.16f,.05f,6);
                 // West crash test workshop / 3-bay garage.
-                float wx=4479,wz=-372,wy=(float)OuterLand.Rise(wx,wz);
+                float wx=4479+pdx,wz=-372+pdz,wy=(float)OuterLand.Rise(wx,wz);
                 on.On(Part.WallStucco,See.Wide,wx,wz).Box(wx-14,wx+14,wy-1,wy+6.8f,wz-21,wz+21);
                 on.On(Part.Cladding,See.Wide,wx,wz).Box(wx-14.6f,wx+14.6f,wy+6.8f,wy+7.6f,wz-21.6f,wz+21.6f,true);
                 on.On(Part.Orange,See.Wide,wx,wz).Box(wx-14.7f,wx+14.7f,wy+6.1f,wy+6.7f,wz-21.7f,wz+21.7f,true);
-                foreach(float bayZ in new[]{-384f,-372,-360})
+                foreach(float bayZ in new[]{-384f+pdz,-372+pdz,-360+pdz})
                 {
                     on.On(Part.Dark,See.Middle,wx+14,bayZ).Box(wx+13.95f,wx+14.12f,wy,wy+4.4f,bayZ-4.2f,bayZ+4.2f);
                     on.On(Part.LineYellow,See.Near,wx+14,bayZ).Box(wx+14.05f,wx+14.16f,wy+4.4f,wy+4.75f,bayZ-4.4f,bayZ+4.4f);
                 }
                 // Floodlight masts at the four corners of the proving ground gate pad.
-                foreach(float fx in new[]{4502f,4598})foreach(float fz in new[]{-416f,-324})
+                foreach(float fx in new[]{4502f+pdx,4598+pdx})foreach(float fz in new[]{-416f+pdz,-324+pdz})
                 {
                     float fy=(float)OuterLand.Rise(fx,fz);
                     on.On(Part.Metal,See.Wide,fx,fz).Rod(new Vector3(fx,fy-.5f,fz),new Vector3(fx,fy+16,fz),.24f,.14f,6);
@@ -244,7 +248,7 @@ namespace VectorLab.Research
             var foot=new Vector3((float)x,(float)OuterLand.Rise(x,z)-.05f,(float)z);// The usual ones stand with those of the city; the great one of a village is drawn by itself.
             if(high<=TallestTree*1.02f){streetKind=kind;trees.Add(new Tree(foot,high/TreeGrowth));streetKind=null;outerCount++;}else outerTrees.Add(new Planted(foot,d.Next()*6.28f,high*d.Range(.86f,1.1f),high,kind,d.Index(TreeShape.Shapes)));float r=.1f+.012f*high;if(solid)outerSolids.Add(new StaticBoxContact(foot-new Vector3(r,.8f,r),foot+new Vector3(r,3,r)));
         }
-        private static bool Wood(double x,double z){if(OuterLand.OnCircuit(x,z)||OuterLand.OnProving(x,z)||HomeNear(x,z,14))return false;double d=Math.Sqrt((x-OuterLand.PondX)*(x-OuterLand.PondX)+(z-OuterLand.PondZ)*(z-OuterLand.PondZ));return d>OuterLand.PondR+9;}
+        private static bool Wood(double x,double z){if(OuterLand.OnCircuit(x,z)||OuterLand.OnProving(x,z)||HomeNear(x,z,14)||NewTownNear(x,z,10))return false;double d=Math.Sqrt((x-OuterLand.PondX)*(x-OuterLand.PondX)+(z-OuterLand.PondZ)*(z-OuterLand.PondZ));return d>OuterLand.PondR+9;}
         private static void OuterTrees()
         {
             outerCount=0;var d=new Dice(4411);HillGrid(out float ox,out float oz,out _,out _);
@@ -258,16 +262,16 @@ namespace VectorLab.Research
                     OuterTree(x,z,d.Range(5.5f,8.5f),isle?TreeShape.Kind.Zelkova:w.Kind==OuterLand.Kind.Country?TreeShape.Kind.Cherry:TreeShape.Kind.Zelkova,d);
                 }
             }
-            for(int k=0;k<5200&&outerCount<1500;k++)
+            for(int k=0;k<6200&&outerCount<1800;k++)
             {
-                double x=3130+d.Next()*2250,z=-1330+d.Next()*2660,wild=Math.Sin(x/173+1)*Math.Sin(z/151+2)+.5*Math.Sin((x-z)/97);if(wild>-.62||OuterLand.Edge(x,z,out _,out _)<7||!Wood(x,z))continue;int i=(int)Math.Floor((x-ox)/LandCell),j=(int)Math.Floor((z-oz)/LandCell);
+                double x=1600+d.Next()*3600,z=-2500+d.Next()*4200,wild=Math.Sin(x/173+1)*Math.Sin(z/151+2)+.5*Math.Sin((x-z)/97);if(wild>-.62||!OuterLand.Beyond(x,z)||OuterLand.Edge(x,z,out _,out _)<7||!Wood(x,z)||OuterLand.RiverDistance(x,z)<OuterLand.RiverHalfWidth+8)continue;int i=(int)Math.Floor((x-ox)/LandCell),j=(int)Math.Floor((z-oz)/LandCell);
                 if(FieldAt(i,j,ox+(i+.5)*LandCell,oz+(j+.5)*LandCell)>0)continue;OuterTree(x,z,d.Range(6,10.5f),d.Next()<.6f?TreeShape.Kind.Zelkova:TreeShape.Kind.Plane,d);
             }
             // The edges of the woods on the hills around, as rows seen from afar.
-            for(int k=0;k<520;k++)
+            for(int k=0;k<640;k++)
             {
-                double x=3100+d.Next()*2560,z=-1960+d.Next()*3920,a=d.Next()*Math.PI;bool far=k>=400;if(far){x=-760-d.Next()*560;z=d.Next()<.5f?-1900+d.Next()*1500:420+d.Next()*1500;}float u=d.Next(),high=d.Range(10,16);int steps=5+d.Index(9);Vector3 last=default;bool joined=false;
-                for(int q=0;q<steps;q++){double y=OuterLand.Ground(x,z);bool keep=y>14&&!OuterLand.OnCircuit(x,z)&&OuterLand.Edge(x,z,out _,out _)>20;var foot=new Vector3((float)x,(float)y-1.2f,(float)z);if(keep&&joined)outerRows.Add((last,foot,high,u+q*.25f));joined=keep;last=foot;a+=(d.Next()-.5)*.4;x+=Math.Cos(a)*15;z+=Math.Sin(a)*15;}
+                double x=1800+d.Next()*3700,z=-2900+d.Next()*5200,a=d.Next()*Math.PI;bool far=k>=480;if(far){x=-760-d.Next()*560;z=d.Next()<.5f?-2600+d.Next()*2000:420+d.Next()*1800;}float u=d.Next(),high=d.Range(10,16);int steps=5+d.Index(9);Vector3 last=default;bool joined=false;
+                for(int q=0;q<steps;q++){double y=OuterLand.Ground(x,z);bool keep=OuterLand.Beyond(x,z)&&y>14&&!OuterLand.OnCircuit(x,z)&&!OuterLand.OnProving(x,z)&&OuterLand.Edge(x,z,out _,out _)>20;var foot=new Vector3((float)x,(float)y-1.2f,(float)z);if(keep&&joined)outerRows.Add((last,foot,high,u+q*.25f));joined=keep;last=foot;a+=(d.Next()-.5)*.4;x+=Math.Cos(a)*15;z+=Math.Sin(a)*15;}
             }
         }
     }

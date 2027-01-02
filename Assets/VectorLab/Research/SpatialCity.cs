@@ -173,11 +173,20 @@ namespace VectorLab.Research
             Links=links.ToArray();
             // Opposite the boulevard a road goes on up the hill.
             SpatialCityHill.Forget();foreach(var g in Gates)if(Seoul&&g.Side==1&&g.At==RoadX[AvenueX]){g.Out.Arm[1]=true;SpatialCityHill.Lay(g.Out.X,g.Out.Z);}
-            // At both ends of the other boulevard a road goes on into the land outside.
+            // At the east, west and south boulevards, roads go on into the land outside.
             OuterLand.Forget();if(Seoul)
             {
-                Crossing east=null,west=null;foreach(var g in Gates)if(g.At==RoadZ[AvenueZ]){if(g.Side==0)east=g.Out;else if(g.Side==2)west=g.Out;}
-                if(east!=null&&west!=null){east.Arm[0]=west.Arm[2]=true;OuterLand.Lay(east.X,west.X,east.Z);}
+                Crossing east=null,west=null,south=null;
+                foreach(var g in Gates)
+                {
+                    if(g.At==RoadZ[AvenueZ]){if(g.Side==0)east=g.Out;else if(g.Side==2)west=g.Out;}
+                    else if(g.Side==3&&g.At==RoadX[25])south=g.Out;
+                }
+                if(east!=null&&west!=null&&south!=null)
+                {
+                    east.Arm[0]=west.Arm[2]=south.Arm[3]=true;
+                    OuterLand.Lay(east.X,west.X,east.Z,south.X,south.Z);
+                }
             }
             var order=new List<Crossing>();foreach(var g in Gates)order.Add(g.Out);
             double Along(Crossing c){RingAt(c.X,c.Z,out double s,out _,out _);return s;}

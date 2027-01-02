@@ -1,7 +1,7 @@
 // Shop windows: clear in front, a mirror of the street and the sky from the side.
 Shader "Hidden/VectorLab/ShopGlass"
 {
-    Properties{_Tint("How dark the pane is",Range(0,1))=0}
+    Properties{_Tint("How dark the pane is",Range(0,1))=0 [HideInInspector] _InvPrimScale("Fade",Vector)=(1,1,0,0)}
     HLSLINCLUDE
     #pragma target 4.5
     #pragma only_renderers d3d11 vulkan
@@ -9,6 +9,7 @@ Shader "Hidden/VectorLab/ShopGlass"
     #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
     CBUFFER_START(UnityPerMaterial)
     float _Tint;
+    float4 _InvPrimScale;
     CBUFFER_END
     struct Attributes{float3 position:POSITION;float3 normal:NORMAL;};
     struct Varyings{float4 position:SV_POSITION;float3 world:TEXCOORD0;float3 normal:TEXCOORD1;};
@@ -42,7 +43,8 @@ Shader "Hidden/VectorLab/ShopGlass"
         float3 sky=SampleSkyTexture(float3(way.x,max(way.y,.05),way.z),0,0).rgb,street=SampleSkyTexture(float3(0,1,0),0,0).rgb*float3(.32,.30,.28);
         float3 seen=lerp(street,sky,smoothstep(.18,.42,way.y+.03*sin(way.x*23)+.02*sin(way.z*41)))*exposure;
         seen=Surrounding(i.world,way,seen);
-        return float4(seen*fresnel,saturate(.05+_Tint+fresnel*.95));
+        float fade=saturate(_InvPrimScale.x);
+        return float4(seen*fresnel*fade,saturate(.05+_Tint+fresnel*.95)*fade);
     }
     ENDHLSL
     SubShader

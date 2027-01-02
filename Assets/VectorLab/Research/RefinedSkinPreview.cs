@@ -1703,7 +1703,7 @@ namespace VectorLab.Research
         {
             var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+surface):null;
             if(saved==null)return MakeMaterial(name,plain);
-            var material=new Material(saved){name=name};
+            var material=RenderMaterials.AdoptFade(new Material(saved){name=name});
             // Blend adjacent mip levels for oblique street views, including normal and detail maps.
             if(material.shader.name=="VectorLab/Town"||surface=="Tactile"||surface=="Sprays")
             {

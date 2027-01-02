@@ -56,8 +56,10 @@ namespace VectorLab.Research
             if (OuterLand.Here)
             {
                 LayAirportHub();
-                LayRuralHub(3, 3460, 780, 9600);
-                LayRuralHub(4, 3500, -708, 9700);
+                LayRuralHub(3, OuterLand.SunnyX, OuterLand.SunnyZ, 9600);
+                LayRuralHub(4, OuterLand.PineX, OuterLand.PineZ, 9700);
+                LayNewTownHub();
+                LayWaterfrontHub();
             }
             if (SpatialCity.Seoul)
             {
@@ -69,10 +71,11 @@ namespace VectorLab.Research
 
         private void LayAirportHub()
         {
+            double ax = OuterLand.AirportShiftX, az = OuterLand.AirportShiftZ;
             var zone = new HubZone_
             {
                 Id = 0,
-                Center = new TrafficVector(-5340, 0),
+                Center = new TrafficVector(-5340 + ax, az),
                 Wake = 540,
                 Sleep = 640,
                 Count = 40,
@@ -89,7 +92,7 @@ namespace VectorLab.Research
                 }
             };
             void Add(double x, double z, double facing, Act act, double from, double to, bool inside, Load give = Load.None) =>
-                zone.Spots.Add(new HubSpot_ { Hub = 0, P = new TrafficVector(x, z), Facing = facing, Do = act, From = from, To = to, Inside = inside, Give = give });
+                zone.Spots.Add(new HubSpot_ { Hub = 0, P = new TrafficVector(x + ax, z + az), Facing = facing, Do = act, From = from, To = to, Inside = inside, Give = give });
 
             // Forecourt curbside pickup/drop-off & waiting areas outside the 6 open sliding doors.
             for (int k = -3; k <= 3; k++)
@@ -135,10 +138,11 @@ namespace VectorLab.Research
             zone.Survey = () =>
             {
                 var near = new int[64];
-                double padY = OuterLand.Rise(-5340, 0);
-                return new Walkable(-5412, -88, -5274, 88, 0.85, (x, z) =>
+                double padY = OuterLand.Rise(-5340 + ax, az);
+                return new Walkable(-5412 + ax, -88 + az, -5274 + ax, 88 + az, 0.85, (x, z) =>
                 {
-                    if (x < -5410 || x > -5276 || Math.Abs(z) > 86) return 0;
+                    double lx = x - ax, lz = z - az;
+                    if (lx < -5410 || lx > -5276 || Math.Abs(lz) > 86) return 0;
                     var p = new TrafficVector(x, z);
                     int n = solids.Select(x, z, .36f, near);
                     for (int i = 0; i < n; i++)
@@ -147,7 +151,7 @@ namespace VectorLab.Research
                         if (b.Max.y > padY + .35 && b.Min.y < padY + 1.85 && FootWorld.Touch(b, p, .36, out _, out _)) return 0;
                     }
                     // Keep forecourt crosswalk / curb navigable with slight preference for concourse & sidewalk.
-                    return x > -5291 && x < -5283 ? 2 : 1;
+                    return lx > -5291 && lx < -5283 ? 2 : 1;
                 });
             };
             SpawnHubCitizens(zone, 8200, true);
@@ -219,6 +223,143 @@ namespace VectorLab.Research
                 });
             };
             SpawnHubCitizens(zone, seed, false);
+            hubZones.Add(zone);
+        }
+
+        // Active Cheongryong New Town citizens strolling boulevards, commercial plazas, cafes, benches, and the 5-way rotary (Living Citizens Rule).
+        private void LayNewTownHub()
+        {
+            double cx = OuterLand.NewTownX, cz = OuterLand.NewTownZ;
+            var zone = new HubZone_
+            {
+                Id = 5,
+                Center = new TrafficVector(cx, cz),
+                Wake = 420,
+                Sleep = 520,
+                Count = 22,
+                Wanted = () =>
+                {
+                    double h = Hour;
+                    return h >= 7.0 && h < 22.0 ? 22 : h >= 5.5 && h < 23.5 ? 12 : 6;
+                },
+                PlaceHeight = p => { p.Depth = 0; p.DepthBefore = 0; p.Within = false; }
+            };
+            void Add(double x, double z, double facing, Act act, double from, double to, Load give = Load.None)
+            {
+                if (OuterLand.Edge(x, z, out _, out _) < 0.6) return;
+                zone.Spots.Add(new HubSpot_ { Hub = 5, P = new TrafficVector(x, z), Facing = facing, Do = act, From = from, To = to, Inside = false, Give = give });
+            }
+
+            // Rotary plaza promenade spots between the 5 converging avenues.
+            foreach (double deg in new[] { 15.0, 68, 125, 152, 212, 240, 305, 332 })
+            {
+                double rad = deg * Math.PI / 180.0;
+                double px = cx + Math.Cos(rad) * 42.5, pz = cz + Math.Sin(rad) * 42.5;
+                var act = ((int)deg % 3 == 0) ? Act.Sit : ((int)deg % 2 == 0) ? Act.Chat : Act.View;
+                Add(px, pz, rad + Math.PI, act, 14, 38);
+            }
+            // Commercial avenue sidewalks along North (South), South (CheongryongSouth), East & West boulevards.
+            foreach (double d in new[] { 58.0, 96, 134 })
+            {
+                foreach (int s in new[] { -1, 1 })
+                {
+                    // North & South avenue sidewalks (storefronts, cafes, benches).
+                    Add(cx + s * 11.5, cz + d, s > 0 ? 0 : Math.PI, d < 80 ? Act.Serve : Act.Browse, 10, 28, d < 80 ? Load.Cup : Load.Bag);
+                    Add(cx + s * 11.5, cz - d, s > 0 ? 0 : Math.PI, d > 110 ? Act.Sit : Act.Chat, 14, 36);
+                    // East & West avenue sidewalks.
+                    Add(cx + d, cz + s * 11.5, s > 0 ? Math.PI * .5 : -Math.PI * .5, d < 80 ? Act.Browse : Act.Chat, 10, 30, d < 80 ? Load.Bag : Load.None);
+                    Add(cx - d, cz + s * 11.5, s > 0 ? Math.PI * .5 : -Math.PI * .5, d > 110 ? Act.Sit : Act.Serve, 12, 34, d > 110 ? Load.None : Load.Cup);
+                }
+            }
+            // Gather any outdoor building front spots placed inside Cheongryong New Town.
+            foreach (var b in SpatialCityScenery.OuterBuildings)
+            {
+                if (Math.Abs(b.At.x - cx) > 155 || Math.Abs(b.At.z - cz) > 155) continue;
+                var front = b.To(0, 0, b.Deep * .5f + 2.2f);
+                var face = b.To(0, 0, 1) - b.At;
+                Add(front.x, front.z, Math.Atan2(face.z, face.x) + Math.PI, Act.Browse, 10, 28, Load.Bag);
+            }
+
+            double x0 = cx - 165, x1 = cx + 165, z0 = cz - 165, z1 = cz + 165;
+            zone.Survey = () =>
+            {
+                var near = new int[48];
+                return new Walkable(x0, z0, x1, z1, 1.4, (x, z) =>
+                {
+                    if (x < x0 + 2 || x > x1 - 2 || z < z0 + 2 || z > z1 - 2) return 0;
+                    var p = new TrafficVector(x, z);
+                    double gy = OuterLand.Rise(x, z);
+                    int n = solids.Select(x, z, .42f, near);
+                    for (int i = 0; i < n; i++)
+                    {
+                        var box = solids.Box(near[i]);
+                        if (box.Max.y > gy + .4 && box.Min.y < gy + 1.9 && FootWorld.Touch(box, p, .40, out _, out _)) return 0;
+                    }
+                    double edge = OuterLand.Edge(x, z, out _, out _);
+                    return edge < 0.5 ? 5 : edge < 9.0 ? 1 : 2;
+                });
+            };
+            SpawnHubCitizens(zone, 12400, false);
+            hubZones.Add(zone);
+        }
+
+        // Active Inman Waterfront Town citizens strolling the bayfront promenade, cafes, and marina plaza (Living Citizens Rule).
+        private void LayWaterfrontHub()
+        {
+            double cx = OuterLand.WaterfrontX, cz = OuterLand.WaterfrontZ;
+            var zone = new HubZone_
+            {
+                Id = 6,
+                Center = new TrafficVector(cx, cz),
+                Wake = 380,
+                Sleep = 480,
+                Count = 14,
+                Wanted = () =>
+                {
+                    double h = Hour;
+                    return h >= 7.0 && h < 21.5 ? 14 : h >= 6.0 && h < 23.0 ? 8 : 4;
+                },
+                PlaceHeight = p => { p.Depth = 0; p.DepthBefore = 0; p.Within = false; }
+            };
+            void Add(double x, double z, double facing, Act act, double from, double to, Load give = Load.None)
+            {
+                if (OuterLand.Rise(x, z) < OuterLand.Sea + 1.5 || OuterLand.Edge(x, z, out _, out _) < 0.6) return;
+                zone.Spots.Add(new HubSpot_ { Hub = 6, P = new TrafficVector(x, z), Facing = facing, Do = act, From = from, To = to, Inside = false, Give = give });
+            }
+
+            // Bayfront promenade (west side of CoastBlvd overlooking Inman Bay) & waterfront cafes (east side).
+            foreach (double z in new[] { -95.0, -135, -175, -215, -255, -295 })
+            {
+                Add(-995.5, z, Math.PI, z < -200 ? Act.Sit : Act.View, 14, 38);
+                Add(-1005.5, z + 10, Math.PI, Act.Chat, 12, 32);
+                Add(-963.5, z, 0, z > -180 ? Act.Serve : Act.Browse, 10, 28, z > -180 ? Load.Cup : Load.Bag);
+                Add(-952.5, z - 8, Math.PI, Act.Sit, 16, 42, Load.Cup);
+            }
+            // Southern marina turnaround terrace.
+            Add(-996.0, -322.0, -Math.PI * .75, Act.View, 14, 36);
+            Add(-962.0, -322.0, -Math.PI * .25, Act.Chat, 12, 30);
+
+            double x0 = cx - 110, x1 = cx + 90, z0 = cz - 180, z1 = cz + 150;
+            zone.Survey = () =>
+            {
+                var near = new int[48];
+                return new Walkable(x0, z0, x1, z1, 1.35, (x, z) =>
+                {
+                    if (x < x0 + 2 || x > x1 - 2 || z < z0 + 2 || z > z1 - 2) return 0;
+                    double gy = OuterLand.Rise(x, z);
+                    if (gy < OuterLand.Sea + 1.2) return 0;
+                    var p = new TrafficVector(x, z);
+                    int n = solids.Select(x, z, .42f, near);
+                    for (int i = 0; i < n; i++)
+                    {
+                        var box = solids.Box(near[i]);
+                        if (box.Max.y > gy + .4 && box.Min.y < gy + 1.9 && FootWorld.Touch(box, p, .40, out _, out _)) return 0;
+                    }
+                    double edge = OuterLand.Edge(x, z, out _, out _);
+                    return edge < 0.5 ? 5 : edge < 12.0 ? 1 : 2;
+                });
+            };
+            SpawnHubCitizens(zone, 13200, false);
             hubZones.Add(zone);
         }
 

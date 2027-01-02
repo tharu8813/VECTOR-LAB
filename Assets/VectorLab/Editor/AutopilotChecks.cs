@@ -69,10 +69,10 @@ namespace VectorLab
         public static void To()=>Places(3,(40,-60),(-180,150),(260,40));
         public static void ToOthers()=>Places(4,(-320,200),(120,380),(-60,-250));
         // Out of the city, in parts that can run beside each other: to the circuit; from there to the proving ground and on to a village; over the long bridge to the airport; and from its doors to the car park.
-        public static void Country()=>Places(5,(2720,110),(4790,540));
-        public static void Village()=>Places(5,(4790,540),(4550,-316),(3500,-703));
-        public static void Airport()=>Places(6,(-900,110),(-5262,0));
-        public static void CarPark()=>Places(6,(-5262,0),(-5040,300));
+        public static void Country()=>Places(5,(2720,110),(OuterLand.CircuitX+140,OuterLand.CircuitZ-540));
+        public static void Village()=>Places(5,(OuterLand.CircuitX+140,OuterLand.CircuitZ-540),(OuterLand.ProvingX,OuterLand.ProvingZ+644),(OuterLand.PineX,OuterLand.PineZ));
+        public static void Airport()=>Places(6,(-900,110),(-5262+OuterLand.AirportShiftX,OuterLand.AirportShiftZ));
+        public static void CarPark()=>Places(6,(-5262+OuterLand.AirportShiftX,OuterLand.AirportShiftZ),(-5040+OuterLand.AirportShiftX,300+OuterLand.AirportShiftZ));
         // Another place while it drives, then none.
         public static void Changes()=>Seoul(()=>
         {

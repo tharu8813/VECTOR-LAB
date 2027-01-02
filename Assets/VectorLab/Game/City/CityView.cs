@@ -42,6 +42,8 @@ namespace VectorLab.Research
             public MeshFilter Filter;
             public MeshRenderer Renderer,Sign;
             public Transform[] Wheels;
+            public Renderer[] WheelRenderers;
+            public float Fade=1f,ShadowFade=1f;
             public int Level=-1,Dents,Lit=-1;
             public bool Placed;
             public Vector3 PlacedAt;
@@ -78,6 +80,7 @@ namespace VectorLab.Research
             public float Calls,ClosedLeft,ClosedRight,DoorShare;public int ClosedIn=-1;public bool DoorLeft;public Vector3 DoorPalm,DoorInto;
             // Ceremonial palace guard dress attached to real CityLife.Person guard rigs.
             public readonly List<Renderer> GuardDress=new List<Renderer>();public Transform GuardArms;
+            public float Fade,ShadowFade;
         }
         private sealed class FallenPole{public TownPoles.Pole Pole;public Transform Root;}
         private sealed class Lamp{public SpatialCity.Crossing At;public int Colour;public bool Along,Walkers,On=true;public MeshRenderer Renderer;}
@@ -145,13 +148,13 @@ namespace VectorLab.Research
         private float CarDistance(bool parked)
         {
             float configured=Far(parked?FarParked:FarCar);
-            return Mathf.Lerp(configured,Mathf.Min(configured,parked?150:225),detailPressure);
+            return Mathf.Lerp(configured,Mathf.Min(configured,parked?750:1050),detailPressure);
         }
         private float DetailDistance(float reach)
         {
             float configured=Far(reach);
-            if(reach>1000 || float.IsInfinity(configured))return configured;
-            return Mathf.Lerp(configured,Mathf.Min(configured,Mathf.Clamp(reach*.34f,105,215)),detailPressure);
+            if(reach>1500 || float.IsInfinity(configured))return configured;
+            return Mathf.Lerp(configured,Mathf.Min(configured,Mathf.Clamp(reach*.78f,350,900)),detailPressure);
         }
 
         private readonly CityLife life;
@@ -186,7 +189,7 @@ namespace VectorLab.Research
         private float[] far,farSorted;
         private float clock,step;
         private Vector3 seenFrom=new Vector3(1e6f,0,0);
-        private const float FarCar=900,FarParked=650,FarPerson=420,StillPerson=60,CastCar=170,CastPerson=90,FarSignal=380;
+        private const float FarCar=1600,FarParked=1200,FarPerson=800,StillPerson=85,CastCar=420,CastPerson=260,FarSignal=850;
 
         // Nobody in the town looks just like the player at the start.
         internal const int PlayersOwn=10;
@@ -452,10 +455,13 @@ namespace VectorLab.Research
             {
                 // Retain large silhouettes and allow for tiles centred beyond their nearest facade.
                 var size=renderer.localBounds.size;
-                horizon=650+Mathf.Max(size.x,size.z)+size.y*16;
+                horizon=1400+Mathf.Max(size.x,size.z)+size.y*20;
             }
             if(!float.IsInfinity(horizon)||!float.IsInfinity(reach)||!float.IsInfinity(cast)&&cast>0)
+            {
                 small.Add((renderer,center,reach,cast,horizon));
+                RegisterSmallFade(renderer);
+            }
         }
         public void Own(Renderer renderer,List<SpatialCityScenery.Share> shares)
         {
@@ -578,8 +584,8 @@ namespace VectorLab.Research
             d.Renderer.motionVectorGenerationMode=MotionVectorGenerationMode.Object;
             if(body.Wheel!=null)
             {
-                d.Wheels=new Transform[4];var list=new Material[body.WheelLooks.Length];for(int i=0;i<list.Length;i++)list[i]=Of(body,body.WheelLooks[i],metal,0,0);
-                for(int i=0;i<4;i++){d.Wheels[i]=Item("Wheel",d.Root.transform,body.Wheel,list).transform;d.Wheels[i].localPosition=body.Hubs[i];}
+                d.Wheels=new Transform[4];d.WheelRenderers=new Renderer[4];var list=new Material[body.WheelLooks.Length];for(int i=0;i<list.Length;i++)list[i]=Of(body,body.WheelLooks[i],metal,0,0);
+                for(int i=0;i<4;i++){var wr=Item("Wheel",d.Root.transform,body.Wheel,list);d.WheelRenderers[i]=wr;d.Wheels[i]=wr.transform;d.Wheels[i].localPosition=body.Hubs[i];}
             }
             if(car.Kind==CityLife.Kind.Taxi)
             {
@@ -626,7 +632,7 @@ namespace VectorLab.Research
                 foreach(string part in hair?new[]{"body","head","opacity"}:new[]{"body","head"})
                 {
                     var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+(part=="opacity"?"PersonHair":"Person")):null;
-                    var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name=who.Name+" "+part;materials.Add(RenderMaterials.Moving(m));parts.Add(m);
+                    var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name=who.Name+" "+part;materials.Add(RenderMaterials.Moving(RenderMaterials.AdoptFade(m,true)));parts.Add(m);
                     var picture=part=="body"&&set.Clothes>0?Resources.Load<Texture2D>("People/"+who.Name+"_body_color_"+(set.Clothes+1)):null;if(picture==null)picture=Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_color");foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&m.HasProperty(slot))m.SetTexture(slot,picture);
                     if(part=="opacity"){if(m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.14f);continue;}
                     if(saved!=null)m.SetTexture("_NormalMap",Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_normal"));
@@ -681,7 +687,7 @@ namespace VectorLab.Research
             if(dot<0 && dot*dot>.0625f*distanceSq)return true;
             return distanceSq>CastCar*CastCar && coneCos>0 && (dot<0 || dot*dot<coneCos*coneCos*distanceSq);
         }
-        private bool hasCamFwd;
+        private bool hasCamFwd,currentJump;
         private Vector3 lastLanternEye=new Vector3(1e9f,0,1e9f);
         private int lastLanternFallen=-1,lastLanternMost=-1;
         private bool lastLanternLit;
@@ -696,7 +702,8 @@ namespace VectorLab.Research
                 float pitch=Mathf.Asin(Mathf.Clamp(Mathf.Abs(camFwd.y),0,1));
                 coneCos=Watcher.orthographic?0:Mathf.Cos(Mathf.Min(Mathf.PI*.5f,radius+pitch+.09f));
                 camFwd.y=0;float fl=camFwd.magnitude;if(fl>.01f)camFwd/=fl;else hasCamFwd=false;}
-            ShowDeep(eye,(eye-seenFrom).sqrMagnitude>400);bool lit=look.Lamps>0;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
+            bool jump=(eye-seenFrom).sqrMagnitude>400;currentJump=jump;
+            ShowDeep(eye,jump);bool lit=look.Lamps>0;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
             if(!Deep)for(int i=0;i<cars.Count;i++){Redress(i);var dc=cars[i];Draw(dc,alpha,share,eye,Lamps(i,look,rain));if(!dc.Active)continue;if(dc.Car.Unit!=null)Equip(dc,alpha,eye);if(dc.Car.Bus!=null)DrawBus(dc,alpha,eye);else if(!dc.Car.Parked)Ride(dc,i,alpha,eye);}
             Beacons(eye,look.Lamps>0&&!Deep);if(!Deep)for(int i=0;i<people.Count;i++)
             {
@@ -722,7 +729,7 @@ namespace VectorLab.Research
                 var p=f.Pole;var t=TownPeople.Turn.Blend(p.TurnedBefore,p.Turned,share);f.Root.localPosition=p.Before+(p.Position-p.Before)*share-t*p.Center;f.Root.localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);
             }
             // An eighth of them in every picture; all when the view jumps.
-            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;
+            seenFrom=eye;
             var swJump=jump?System.Diagnostics.Stopwatch.StartNew():null;
             double JMark(){if(swJump==null)return 0;double ms=swJump.Elapsed.TotalMilliseconds;swJump.Restart();return ms;}
             FrameMarkers.Took("town movers");ShowModels(eye,jump);double jModels=JMark();FrameMarkers.Took("town models");DrawGuests(eye,jump);double jGuests=JMark();FrameMarkers.Took("town guests");ShowStation(eye);FrameMarkers.Took("town halls below");ShowSights(eye,look.Lamps);DrawVisitors(eye,jump,look.Lamps,rain);double jVisitors=JMark();FrameMarkers.Took("town visitors");ShowPark(eye,look.Lamps);FrameMarkers.Took("town station");ShowDoors(eye,seconds,jump);ShowSliders(eye,seconds);double jDoors=JMark();FrameMarkers.Took("town doors");ShowRooms(eye,jump,look.Lamps);double jRooms=JMark();FrameMarkers.Took("town rooms");ShowHalls(eye,look.Lamps);double jHalls=JMark();FrameMarkers.Took("town halls");
@@ -740,10 +747,13 @@ namespace VectorLab.Research
                 }
                 bool enabled=drawn.enabled;
                 if(enabled)r*=1.075f;
-                bool near=dx*dx+dz*dz<r*r;if(enabled!=near)drawn.enabled=near;
-                // Nobody sees the shadow of a thin thing so far away.
-                if(near&&cast>0&&!float.IsInfinity(cast)){float c=Mathf.Lerp(cast,Mathf.Min(cast,72f),detailPressure)*(drawn.shadowCastingMode==ShadowCastingMode.Off?1:1.05f);Cast(drawn,dx*dx+dz*dz<c*c);}
+                bool near=dx*dx+dz*dz<r*r;
+                bool hasShadowLimit=cast>0&&!float.IsInfinity(cast);
+                bool casts=false;
+                if(near&&hasShadowLimit){float c=Mathf.Lerp(cast,Mathf.Min(cast,260f),detailPressure)*(drawn.shadowCastingMode==ShadowCastingMode.Off?1:1.05f);casts=dx*dx+dz*dz<c*c;}
+                UpdateSmallTarget(i,drawn,near,hasShadowLimit,casts,jump);
             }
+            StepSmallFades(seconds,jump);
             foreach(var lamp in lamps)
             {
                 bool on;double ax=lamp.At.X-eye.x,az=lamp.At.Z-eye.z;
@@ -833,25 +843,46 @@ namespace VectorLab.Research
             {
                 var pd=d.PlacedAt-eye;float awaySq=pd.sqrMagnitude;float maxFar=CarDistance(true);
                 bool pSeen=awaySq<maxFar*maxFar;
-                if(pSeen&&OutsideCarView(pd.x,pd.z,awaySq))pSeen=false;
-                d.SetVisible(pSeen);if(!pSeen)return;
-                float pAway=Mathf.Sqrt(awaySq);Cast(d.Renderer,pAway<CastCar);
+                bool outside=pSeen&&OutsideCarView(pd.x,pd.z,awaySq);
+                if(outside)pSeen=false;
+                float pAway=pSeen||d.Active?Mathf.Sqrt(awaySq):maxFar;
+                float pFadeBand=Mathf.Clamp(maxFar*.12f,18f,45f);
+                float pTarget=pSeen?Mathf.Clamp01((maxFar-pAway)/pFadeBand):0f;
+                if(!pSeen&&!d.Active){d.Fade=0f;d.ShadowFade=0f;return;}
+                if(outside||currentJump)d.Fade=pTarget;
+                else d.Fade=Mathf.MoveTowards(d.Fade,pTarget,Mathf.Max(Mathf.Min(step,.08f),.016f)*3.5f);
+                bool pShow=d.Fade>.005f;
+                if(!pShow){d.SetVisible(false);d.Fade=0f;d.ShadowFade=0f;return;}
+                d.SetVisible(true);
+                float pShadowTarget=Mathf.Clamp01((CastCar-pAway)/22f);
+                d.ShadowFade=currentJump?pShadowTarget:Mathf.MoveTowards(d.ShadowFade,pShadowTarget,Mathf.Max(Mathf.Min(step,.08f),.016f)*2.4f);
+                Cast(d.Renderer,d.ShadowFade>.005f);
                 if(car.Dents.Count!=d.Dents&&!car.Crumpled)Bend(d);
                 float pEdge(float at,int below)=>d.Level<0?at:d.Level<=below?at+2.5f:at-1.5f;
                 int pLevel=d.Bent!=null?0:pAway<pEdge(32,0)?0:pAway<pEdge(95,1)?1:pAway<pEdge(170,2)?2:3;Dress(d,pLevel,lit);
+                ApplyCarFade(d,d.Fade,d.ShadowFade);
                 return;
             }
             CityLife.Pose(car,alpha,out var p,out double heading,out var v);
 
             if(car.Loose){p-=v*((1-share)/120.0);heading-=car.Spin*(1-share)/120.0;}
             float dx=(float)p.X-eye.x,dz=(float)p.Z-eye.z;float flatSq=dx*dx+dz*dz;float farLim=CarDistance(car.Parked);
-            if(flatSq>farLim*farLim||OutsideCarView(dx,dz,flatSq))
+            bool outOfView=OutsideCarView(dx,dz,flatSq);
+            if(outOfView||(!d.Active&&flatSq>farLim*farLim))
             {
-                d.SetVisible(false);return;
+                d.SetVisible(false);d.Fade=0f;d.ShadowFade=0f;return;
             }
             if(!lit&&!car.Empty&&SpatialCityScenery.InTunnel(p.X,p.Z))lit=true;
             var place=new Vector3((float)p.X,(float)SpatialCity.TrafficHeight(p.X,car.Ground,p.Z,out double sx,out double sz),(float)p.Z);float away=(place-eye).magnitude;bool seen=away<farLim;
-            d.SetVisible(seen);if(!seen)return;Cast(d.Renderer,away<CastCar);
+            float carFadeBand=Mathf.Clamp(farLim*.10f,18f,50f);
+            float carTarget=seen?Mathf.Clamp01((farLim-away)/carFadeBand):0f;
+            float carDelta=Mathf.Max(Mathf.Min(step,.08f),.016f)*4.0f;
+            d.Fade=currentJump?carTarget:Mathf.MoveTowards(d.Fade,carTarget,carDelta);
+            bool showCar=d.Fade>.005f;
+            d.SetVisible(showCar);if(!showCar){d.Fade=0f;d.ShadowFade=0f;return;}
+            float carShadowTarget=Mathf.Clamp01((CastCar-away)/22f);
+            d.ShadowFade=currentJump?carShadowTarget:Mathf.MoveTowards(d.ShadowFade,carShadowTarget,Mathf.Max(Mathf.Min(step,.08f),.016f)*2.4f);
+            Cast(d.Renderer,d.ShadowFade>.005f);
             if(!car.Parked||!d.Placed)
             {
             var t=d.Root.transform;
@@ -874,6 +905,7 @@ namespace VectorLab.Research
             // Some room at each step, so that a car at the edge does not change back and forth.
             float Edge(float at,int below)=>d.Level<0?at:d.Level<=below?at+2.5f:at-1.5f;
             int level=d.Bent!=null||car.Bus!=null&&away<Edge(FarBusInside,0)?0:away<Edge(32,0)?0:away<Edge(95,1)?1:away<Edge(170,2)?2:3;Dress(d,level,lit);
+            ApplyCarFade(d,d.Fade,d.ShadowFade);
             if(level!=0||d.Wheels==null||car.Crumpled&&car.Loose)return;
             float steer=car.Body.Speed>.3?(float)(car.Body.YawRate/(car.Body.Backs?-car.Body.Speed:car.Body.Speed)*(car.Bus!=null?car.Body.Wheelbase:TownCar.FrontAxle-TownCar.RearAxle)*-57.3):d.Steer;d.Steer=Mathf.Lerp(d.Steer,Mathf.Clamp(steer,-32,32),.2f);
             float turn=car.Loose?0:(float)(car.WheelTurn+(car.Body.Backs?-car.Body.Speed:car.Body.Speed)*(alpha-1)*CityLife.Dt/.33)*(car.Bus!=null?.33f/.46f:1)*Mathf.Rad2Deg;
@@ -989,11 +1021,22 @@ namespace VectorLab.Research
             float yPos=isStaff?(float)q.High:(float)(SpatialCity.Height(x,z,out _,out _)+q.DepthBefore+(q.Depth-q.DepthBefore)*alpha)+(q.Within?.02f:0);
             var place=new Vector3((float)x,yPos,(float)z);float away=(place-eye).magnitude;
             float staffReach=isStaff?(q.Staff.Indoors?FarGuest*Mathf.Lerp(.55f,1f,DetailScale):FarVisitor*Mathf.Lerp(.6f,1f,DetailScale)):0;
-            // Somebody who walks through the camera does not fill the picture.
-            bool seen=(beside<CastPerson*CastPerson || !OutsideCarView(place.x-eye.x,place.z-eye.z,beside))&&(!isStaff||q.Staff.State!=CityLife.StaffState.OffDuty)&&away<(isStaff?staffReach:reach)&&(beside>.55f*.55f||eye.y>place.y+2.3f);
+            // Citizens near the camera transition into the shader's optical overlap filter instead of popping out.
+            float maxPersonDist=isStaff?staffReach:reach;
+            bool inFrustum=beside<CastPerson*CastPerson || !OutsideCarView(place.x-eye.x,place.z-eye.z,beside);
+            bool inDuty=!isStaff||q.Staff.State!=CityLife.StaffState.OffDuty;
+            bool seen=inFrustum&&inDuty&&away<maxPersonDist;
+            float personFadeBand=Mathf.Clamp(maxPersonDist*.14f,6f,28f);
+            float personTarget=seen?Mathf.Clamp01((maxPersonDist-away)/personFadeBand):0f;
+            if(!inFrustum||!inDuty||currentJump)d.Fade=personTarget;
+            else d.Fade=Mathf.MoveTowards(d.Fade,personTarget,Mathf.Max(Mathf.Min(step,.08f),.016f)*3.2f);
+            bool showPerson=d.Fade>.005f;
+            float personShadowTarget=(isStaff&&q.Staff.Indoors)?0f:Mathf.Clamp01((CastPerson-away)/14f);
+            d.ShadowFade=currentJump?personShadowTarget:Mathf.MoveTowards(d.ShadowFade,personShadowTarget,Mathf.Max(Mathf.Min(step,.08f),.016f)*2.4f);
             // Fast path for distant or off-duty staff: zero GameObject/material/rig work outside rendering range.
-            if(isStaff&&!seen)
+            if(isStaff&&!showPerson)
             {
+                d.Fade=0f;d.ShadowFade=0f;
                 if(d.Renderer!=null&&d.Renderer.enabled)d.Renderer.enabled=false;
                 foreach(var gr in d.GuardDress)if(gr!=null&&gr.enabled)gr.enabled=false;
                 if(d.Root!=null&&away>(q.Staff.Indoors?DropGuest:DropVisitor))DropRig(d);
@@ -1002,18 +1045,20 @@ namespace VectorLab.Research
             // Who was set down in another street comes into the picture from its edge, or when the eye gets near.
             if(!isStaff&&(place-d.Last).sqrMagnitude>36&&d.Last!=default&&away>150){d.Late=true;d.LateUntil=clock+.2f;}
             d.Last=place;
-            if(d.Late){if(away<150||!OnScreen(place)||clock>=d.LateUntil){d.Late=false;d.LateUntil=0;}else seen=false;}
+            if(d.Late){if(away<150||!OnScreen(place)||clock>=d.LateUntil){d.Late=false;d.LateUntil=0;}else{showPerson=false;d.Fade=0f;}}
+            seen=showPerson;
             bool isGuard=isStaff&&(q.Staff.Role==CityLife.StaffRole.PalaceGuard||q.Staff.Role==CityLife.StaffRole.PalaceOfficer);
             bool full=q.Within||isStaff||q.Bike!=null||q.Runner||q.Load==CityLife.Load.Box||q.Act==CityLife.Act.Table,wet=!full&&(rain>CityUmbrellas.Opens(q.Look)||d.Set.Parasol&&rain<=0&&life.Hour>=10&&life.Hour<16.5&&q.Act!=CityLife.Act.Sit),lies=q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise;
             if(isStaff)EnsureRig(d);
-            ShowWorn(d,seen&&!isGuard&&away<FarWorn,away<30);if(d.Inside!=q.Within&&q.Crew==null){d.Inside=q.Within;d.Materials=q.Within?Indoors(d):looks[d.Key].Materials;if(d.Renderer!=null)d.Renderer.sharedMaterials=d.Materials;if(d.StillLook!=null)d.StillLook.sharedMaterials=d.Materials;}
+            ShowWorn(d,seen&&!isGuard&&away<FarWorn,away<140);if(d.Inside!=q.Within&&q.Crew==null){d.Inside=q.Within;d.Materials=q.Within?Indoors(d):looks[d.Key].Materials;if(d.Renderer!=null)d.Renderer.sharedMaterials=d.Materials;if(d.StillLook!=null)d.StillLook.sharedMaterials=d.Materials;}
             double way=q.HeadingBefore+Math.IEEERemainder(q.Heading-q.HeadingBefore,2*Math.PI)*alpha;bool rolls=false;Vector3 perched=default;if(q.Bike!=null){if(seen)EnsureRig(d);d.Bike??=NewBike(q);rolls=Ride(d,q,place,Quaternion.LookRotation(new Vector3((float)Math.Cos(way),0,(float)Math.Sin(way))),q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha,seen,out perched);}
             if(!seen)HideHeld(d);if(seen&&!isStaff&&!rolls&&!q.Within&&away>StillPerson+(d.StillLook!=null&&d.StillLook.enabled?0:4)&&!lies&&(!wet||away>170))
             {
                 double sat=q.SeatBefore+(q.Seat-q.SeatBefore)*alpha,step=q.StrideBefore+(q.Stride-q.StrideBefore)*alpha,turned=q.HeadingBefore+Math.IEEERemainder(q.Heading-q.HeadingBefore,2*Math.PI)*alpha;
                 if(Still(d,step,q.Velocity.Length/d.Scale,sat))
                 {
-                    if(d.Renderer!=null&&d.Renderer.enabled)d.Renderer.enabled=false;if(!d.StillLook.enabled)d.StillLook.enabled=true;Cast(d.StillLook,away<CastPerson);
+                    if(d.Renderer!=null&&d.Renderer.enabled)d.Renderer.enabled=false;if(!d.StillLook.enabled)d.StillLook.enabled=true;Cast(d.StillLook,d.ShadowFade>.01f);
+                    ApplyPersonFade(d,d.Fade,d.ShadowFade);
                     HideHeld(d);if(away>StillPerson+40)DropRig(d);
                     d.Moving=false;d.Root.transform.localPosition=place;d.Root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(turned),0,(float)Math.Sin(turned)));return;
                 }
@@ -1022,6 +1067,7 @@ namespace VectorLab.Research
             if(!seen){if(d.Renderer!=null&&d.Renderer.enabled)d.Renderer.enabled=false;foreach(var gr in d.GuardDress)if(gr!=null&&gr.enabled)gr.enabled=false;if(d.Umbrella!=null&&d.Umbrella.gameObject.activeSelf)d.Umbrella.gameObject.SetActive(false);if(away>(isStaff?(q.Staff.Indoors?DropGuest:DropVisitor):140f))DropRig(d);return;}
             EnsureRig(d);if(!d.Renderer.enabled)d.Renderer.enabled=true;
             if(isStaff&&q.Staff.Indoors)d.Renderer.shadowCastingMode=ShadowCastingMode.Off;
+            else Cast(d.Renderer,d.ShadowFade>.01f);
             if(isGuard){EnsureGuardDress(d,q.Staff.Role==CityLife.StaffRole.PalaceOfficer);foreach(var gr in d.GuardDress)if(gr!=null&&!gr.enabled)gr.enabled=true;}
             bool atLid=q.Act==CityLife.Act.Boot||q.Act==CityLife.Act.Bonnet,open=!atLid&&wet&&q.Act!=CityLife.Act.Lock;
             if(open&&d.Umbrella==null)d.Umbrella=(umbrellas??=new UmbrellaView(make,meshes,materials)).New(d.Set.Parasol?3:CityUmbrellas.Kind(q.Look),d.Root.transform);if(d.Umbrella!=null&&d.Umbrella.gameObject.activeSelf!=open)d.Umbrella.gameObject.SetActive(open);
@@ -1054,6 +1100,7 @@ namespace VectorLab.Research
             }
             d.Root.transform.localPosition=place;d.Root.transform.localRotation=facing;
             d.Bones[0].localPosition=pelvis;for(int i=0;i<d.Bones.Length;i++){var t=turns[i];d.Bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
+            ApplyPersonFade(d,d.Fade,d.ShadowFade);
         }
         // Metres within which somebody can tell how the feet are set.
         private const float NearPerson=34,NearArms=70;

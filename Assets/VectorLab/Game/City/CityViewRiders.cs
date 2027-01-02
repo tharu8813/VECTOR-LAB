@@ -10,7 +10,7 @@ namespace VectorLab.Research
     // and on the way out through the door and back in.
     public sealed partial class CityView
     {
-        private const float FarRider=32,DropRider=52;
+        private const float FarRider=100,DropRider=130;
         // The inside of one kind of car as meshes.
         private sealed class Inside{public TownCabin Shape;public Mesh Shell,Door,Lining,DoorLining,Seats,Wheel;public int[] ShellLooks,DoorLooks;
             // The same with the door of the rear seat cut out, made when it first opens.

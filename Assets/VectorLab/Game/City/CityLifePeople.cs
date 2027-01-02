@@ -153,8 +153,8 @@ namespace VectorLab.Research
             else
             {
                 Walkers(p,default);Turn(p,p.Facing);
-                if(p.Act==Act.Shop||p.Act==Act.Browse||p.Act==Act.Await||p.Act==Act.View){double t=World.Time/6.1+p.Look*.37;int part=(int)Math.Floor(t);p.GazeWish=((part*3+p.Look)%5-2)*.3;}
-                if(over){End(p);return true;}if(p.Within&&!p.Tours&&!p.Hub)Elbowroom(p);
+                if(p.Act==Act.Shop||p.Act==Act.Browse||p.Act==Act.Await||p.Act==Act.View){double t=World.Time/(4.6+p.Side*3.0)+p.Look*.37;int part=(int)Math.Floor(t);p.GazeWish=((part*3+p.Look)%5-2)*.3;}
+                if(over){End(p);return true;}if(p.Within&&!p.Tours&&!p.Hub)Elbowroom(p);else if(p.Tours&&p.Act!=Act.Sit)SeparateTower(p);
             }
             Register(p,false);return true;
         }

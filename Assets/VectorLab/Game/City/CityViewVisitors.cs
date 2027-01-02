@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // Draws those who come to see the great places, and the guards of the palace in their coats. They exist only near the eye.
     public sealed partial class CityView
     {
-        private const float FarVisitor=85,DropVisitor=110;
+        private const float FarVisitor=260,DropVisitor=310;
         private readonly Dictionary<int,Mesh[]> coats=new Dictionary<int,Mesh[]>();private Material[] coatLooks;private Mesh spearWood,spearMetal,spearTuft;
         public int VisitorsDrawn
         {
@@ -27,7 +27,7 @@ namespace VectorLab.Research
         private void EnsureGuardDress(DrawnPerson d,bool officer)
         {
             if(d.GuardDress.Count>0||d.Bones==null)return;
-            coatLooks??=new[]{Make("Red coat",new Color(.46f,.045f,.035f),0,.16f),Make("Blue coat",new Color(.045f,.085f,.24f),0,.16f),Make("Yellow sash",new Color(.72f,.46f,.07f),0,.2f),Make("Black hat",new Color(.022f,.022f,.024f),0,.28f),Make("Brass",new Color(.62f,.44f,.16f),.85f,.6f),Make("Spear shaft",new Color(.20f,.045f,.03f),0,.35f),Make("Steel",new Color(.58f,.59f,.60f),.9f,.62f)};
+            if(coatLooks==null){coatLooks=new[]{Make("Red coat",new Color(.46f,.045f,.035f),0,.16f),Make("Blue coat",new Color(.045f,.085f,.24f),0,.16f),Make("Yellow sash",new Color(.72f,.46f,.07f),0,.2f),Make("Black hat",new Color(.022f,.022f,.024f),0,.28f),Make("Brass",new Color(.62f,.44f,.16f),.85f,.6f),Make("Spear shaft",new Color(.20f,.045f,.03f),0,.35f),Make("Steel",new Color(.58f,.59f,.60f),.9f,.62f)};for(int ci=0;ci<coatLooks.Length;ci++)RenderMaterials.AdoptFade(coatLooks[ci],true);}
             if(!coats.TryGetValue(d.Figure,out var m))coats.Add(d.Figure,m=Tailor(d.Look));
             void On(TownPeople.Bone bone,int mesh,int look){var r=Item("Coat",d.Bones[(int)bone],m[mesh],new[]{coatLooks[look]});r.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;d.GuardDress.Add(r);}
             int body=officer?0:1;On(TownPeople.Bone.Pelvis,0,body);On(TownPeople.Bone.Spine1,1,body);On(TownPeople.Bone.Pelvis,2,2);On(TownPeople.Bone.LeftUpperArm,3,0);On(TownPeople.Bone.LeftForearm,4,0);On(TownPeople.Bone.RightUpperArm,5,0);On(TownPeople.Bone.RightForearm,6,0);On(TownPeople.Bone.Head,7,3);On(TownPeople.Bone.Head,8,officer?2:0);

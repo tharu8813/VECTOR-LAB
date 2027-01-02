@@ -65,7 +65,7 @@ namespace VectorLab.Research
             foreach(string part in hair?new[]{"body","head","opacity"}:new[]{"body","head"})
             {
                 var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+(part=="opacity"?"PersonHair":"Person")):null;
-                var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name="Player "+part;materials.Add(RenderMaterials.Moving(m));
+                var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name="Player "+part;materials.Add(RenderMaterials.Moving(RenderMaterials.AdoptFade(m,true)));
                 var picture=Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_color");foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&m.HasProperty(slot))m.SetTexture(slot,picture);
                 if(part=="opacity")continue;
                 if(saved!=null)m.SetTexture("_NormalMap",Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_normal"));
@@ -98,7 +98,7 @@ namespace VectorLab.Research
             var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/PersonLit"):null;if(saved==null)return;
             if(roomLook==null)
             {
-                roomLook=(Material[])streetLook.Clone();for(int i=0;i<2;i++){var from=streetLook[i];var m=roomLook[i]=new Material(saved){name=from.name+" indoors"};materials.Add(RenderMaterials.Moving(m));var picture=from.GetTexture("_BaseColorMap");m.SetTexture("_BaseColorMap",picture);m.SetTexture("_EmissiveColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));}
+                roomLook=(Material[])streetLook.Clone();for(int i=0;i<2;i++){var from=streetLook[i];var m=roomLook[i]=new Material(saved){name=from.name+" indoors"};materials.Add(RenderMaterials.Moving(RenderMaterials.AdoptFade(m,true)));var picture=from.GetTexture("_BaseColorMap");m.SetTexture("_BaseColorMap",picture);m.SetTexture("_EmissiveColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));}
             }
             float k=glow*.62f;for(int i=0;i<2;i++){RenderMaterials.SetGlow(roomLook[i],new Color(k,k*.97f,k*.92f));roomLook[i].SetColor("_BaseColor",new Color(day,day,day));}if(renderer.sharedMaterials[0]!=roomLook[0])renderer.sharedMaterials=roomLook;
         }
@@ -186,7 +186,7 @@ namespace VectorLab.Research
             if(boarding==null||boardingDoor!=door){boardingDoor=door;boarding=new CarBoarding(all,who,door);}boarding.Pose(t,steering,seconds,ground,turns,out var pelvis,place,body,entering);Close(boarding.LeftHold,boarding.RightHold);stance.Reset();
             if(umbrella!=null&&umbrella.gameObject.activeSelf)umbrella.gameObject.SetActive(false);
             var about=CarBoarding.Beside;var extra=Quaternion.Euler(0,offTurn,0);
-            root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;ease.Reset();stood=0;idle=TownPeople.Kind.Idle;Place(pelvis,head);Shade(false);
+            root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;RenderMaterials.SetFade(renderer,1f,1f,head?1f:0f,true);ease.Reset();stood=0;idle=TownPeople.Kind.Idle;Place(pelvis,head);Shade(false);
         }
         private void Close(float left,float right){renderer.SetBlendShapeWeight(0,left*100);renderer.SetBlendShapeWeight(1,right*100);}
         private void Place(Vector3 pelvis,bool head)
@@ -209,7 +209,7 @@ namespace VectorLab.Research
         {
             float body=(float)ground(x,z);Body.Show(share,x,body,z,heading,turns,out var pelvis);ease.Reset();ease.Apply(turns,ref pelvis,0);stance.Reset();wasDown=true;stood=0;idle=TownPeople.Kind.Idle;limps=sinks=handShare=gripShare=leftShare=pressShare=0;
             if(umbrella!=null&&umbrella.gameObject.activeSelf)umbrella.gameObject.SetActive(false);Close(0,holds?.55f:0);
-            root.transform.localPosition=new Vector3((float)x,body,(float)z);root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));Place(pelvis,!First);Shade(First);renderer.enabled=First||(eye-Hip).magnitude>.55f;return body;
+            root.transform.localPosition=new Vector3((float)x,body,(float)z);root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));Place(pelvis,!First);Shade(First);renderer.enabled=true;RenderMaterials.SetFade(renderer,1f,1f,First?0f:1f,true);return body;
         }
         // Gives back the height of the ground the figure stands on, smoothed over kerbs.
         public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0,bool rising=false,FootSteps steps=null,double part=1,double lookYaw=0,double lookPitch=0,double lift=0,double dip=0)
@@ -269,10 +269,25 @@ namespace VectorLab.Research
             root.transform.localPosition=new Vector3((float)x,body,(float)z);
             root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             Place(pelvis,!First);Shade(First);if(grips&&gripShare>.98f){Held(gripRadius,out var bar,out _,out _);GripMiss=((gripOwn?stand+face*gripAt:gripAt)-bar).magnitude;}
-            // With a wall behind, the camera comes so near that only the inside of the head would be seen.
-            float away=(eye-(lying>0?Hip:root.transform.localPosition+Vector3.up*1.5f)).magnitude;renderer.enabled=First||away>.55f;
-            // Nor should the cloth fill the picture.
-            if(umbrella!=null){bool shown=open&&(First||away>.9f);if(umbrella.gameObject.activeSelf!=shown)umbrella.gameObject.SetActive(shown);}
+            // When the camera approaches or overlaps the player in third-person, smoothly apply the optical silhouette filter
+            // instead of hiding the mesh or letting the camera clip into hollow geometry.
+            float away=(eye-(lying>0?Hip:root.transform.localPosition+Vector3.up*1.5f)).magnitude;
+            if(!renderer.enabled)renderer.enabled=true;
+            RenderMaterials.SetFade(renderer,1f,1f,First?0f:1f,true);
+            // Umbrella also uses the camera-overlap filter in third-person and renders solid in first-person.
+            if(umbrella!=null)
+            {
+                bool shown=open;
+                if(umbrella.gameObject.activeSelf!=shown)umbrella.gameObject.SetActive(shown);
+                if(shown)
+                {
+                    for(int ui=0;ui<umbrella.childCount;ui++)
+                    {
+                        var ur=umbrella.GetChild(ui).GetComponent<Renderer>();
+                        if(ur!=null)RenderMaterials.SetFade(ur,1f,1f,First?0f:1f,true);
+                    }
+                }
+            }
             return body;
         }
         public void Release()

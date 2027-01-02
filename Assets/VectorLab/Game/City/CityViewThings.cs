@@ -10,7 +10,7 @@ namespace VectorLab.Research
     // knife and fork at a table; and the bicycles of the town.
     public sealed partial class CityView
     {
-        private const float FarWorn=110,FarBike=170,FarWithin=46;
+        private const float FarWorn=280,FarBike=480,FarWithin=135;
         private sealed class Worn{public Mesh[] Hats=new Mesh[5];public Mesh Glasses,Headphones,Pack,Straps;public CityLooks.Fit Fit;public GripHand Left,Right;}
         private sealed class DrawnBike{public GameObject Root;public Transform Saddle,Post,Cranks;public GameObject Bag;public readonly Transform[] Wheels=new Transform[2];public float Rolled,Turned,Stands=1,Lean;}
         private readonly Dictionary<int,Worn> worn=new Dictionary<int,Worn>();
@@ -27,6 +27,7 @@ namespace VectorLab.Research
                 id==32?Make("Bright metal",new Color(.62f,.63f,.64f),.9f,.72f):id==33?Make("Carton",new Color(.45f,.32f,.19f),0,.14f):id==34?Make("Paper cup",new Color(.80f,.78f,.73f),0,.3f):id==35?Make("Beer",new Color(.72f,.42f,.07f),0,.93f):Make("Wrapped goods",new Color(.36f,.55f,.70f),0,.72f);
             // Beer is drunk indoors, where no lamp lights it.
             if(id==35)RenderMaterials.SetGlow(m,new Color(.36f,.20f,.03f));
+            if(id<20||id>=30)RenderMaterials.AdoptFade(m,true);
             thingLooks.Add(id,m);return m;
         }
         private Mesh Shaped(MapBuilder b)=>Build(b.ToMesh());

@@ -10,8 +10,8 @@ namespace VectorLab.Research
     // slowly at the end like doors with a closer. And the light in the halls where cars are mended.
     public sealed partial class CityView
     {
-        private const float FarDoor=48;
-        private sealed class ShopDoor{public SpatialCityPlaces.Place Place;public Transform Root;public Quaternion Shut;public float Open,Speed,Side=1,Pushed;}
+        private const float FarDoor=145;
+        private sealed class ShopDoor{public SpatialCityPlaces.Place Place;public Transform Root;public Renderer[] Renderers;public Quaternion Shut;public float Open,Speed,Side=1,Pushed,Fade;}
         private readonly Dictionary<int,ShopDoor> doors=new Dictionary<int,ShopDoor>();
         private readonly List<int> goneDoors=new List<int>();
         private Mesh doorGlass,doorHandle;
@@ -50,7 +50,14 @@ namespace VectorLab.Research
         private int placeCount=-1;
         private void ShowDoors(Vector3 eye,float seconds,bool jump)
         {
-            foreach(var d in doors.Values){d.Pushed=0;float dx=d.Place.At.x-eye.x,dz=d.Place.At.z-eye.z;if(dx*dx+dz*dz>(FarDoor+8)*(FarDoor+8))goneDoors.Add(d.Place.Id);}
+            foreach(var d in doors.Values)
+            {
+                d.Pushed=0;float dx=d.Place.At.x-eye.x,dz=d.Place.At.z-eye.z,dist=Mathf.Sqrt(dx*dx+dz*dz);
+                float target=Mathf.Clamp01((FarDoor+15f-dist)/15f);
+                d.Fade=jump?target:Mathf.MoveTowards(d.Fade,target,Mathf.Min(seconds,.08f)*2.8f);
+                if(dist>FarDoor+15f&&d.Fade<=.01f){goneDoors.Add(d.Place.Id);continue;}
+                if(d.Renderers!=null)for(int ri=0;ri<d.Renderers.Length;ri++)RenderMaterials.SetFade(d.Renderers[ri],d.Fade,d.Fade);
+            }
             foreach(int id in goneDoors){UnityEngine.Object.Destroy(doors[id].Root.gameObject);doors.Remove(id);}goneDoors.Clear();
             int room=jump?8:2;
             var places=SpatialCityPlaces.All;
@@ -64,7 +71,7 @@ namespace VectorLab.Research
             foreach(var p in doorCandidates)
             {
                 float dx=p.At.x-eye.x,dz=p.At.z-eye.z;if(dx*dx+dz*dz>FarDoor*FarDoor||doors.ContainsKey(p.Id))continue;
-                if(room--<=0)break;doors.Add(p.Id,Hang(p));
+                if(room--<=0)break;doors.Add(p.Id,Hang(p,jump));
             }
             // Citizens push shop doors open by hand as they walk through, rather than triggering an automatic opener.
             if(doors.Count!=0)foreach(var person in life.People)
@@ -84,7 +91,7 @@ namespace VectorLab.Research
                 d.Root.localRotation=d.Shut*Quaternion.Euler(0,(d.Place.Mirrored?-1:1)*DoorPush.Swing*d.Side*d.Open,0);
             }
         }
-        private ShopDoor Hang(SpatialCityPlaces.Place p)
+        private ShopDoor Hang(SpatialCityPlaces.Place p,bool jump)
         {
             if(doorGlass==null)
             {
@@ -95,9 +102,14 @@ namespace VectorLab.Research
             }
             var root_=new GameObject("Shop door").transform;root_.SetParent(root.transform,false);root_.localPosition=p.Hinge;
             var leaf=new GameObject("Leaf").transform;leaf.SetParent(root_,false);leaf.localScale=new Vector3(p.Mirrored?-p.Wide:p.Wide,1,1);
-            Item("Frame",leaf,FrameMesh(p.Frame),new[]{scenery.TryGetValue(SpatialCityScenery.Part.Storefront,out var paint)?paint:dark});Item("Handle",leaf,doorHandle,new[]{metal});
-            if(scenery.TryGetValue(SpatialCityScenery.Part.ShopGlass,out var pane))Item("Pane",leaf,doorGlass,new[]{pane}).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-            var shut=Quaternion.LookRotation(p.Way*-1);root_.localRotation=shut;return new ShopDoor{Place=p,Root=root_,Shut=shut};
+            var rFrame=Item("Frame",leaf,FrameMesh(p.Frame),new[]{scenery.TryGetValue(SpatialCityScenery.Part.Storefront,out var paint)?paint:dark});
+            var rHandle=Item("Handle",leaf,doorHandle,new[]{metal});
+            Renderer rPane=null;
+            if(scenery.TryGetValue(SpatialCityScenery.Part.ShopGlass,out var pane)){rPane=Item("Pane",leaf,doorGlass,new[]{pane});rPane.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;}
+            var renderers=rPane!=null?new Renderer[]{rFrame,rHandle,rPane}:new Renderer[]{rFrame,rHandle};
+            float initialFade=jump?1f:.01f;
+            for(int ri=0;ri<renderers.Length;ri++)RenderMaterials.SetFade(renderers[ri],initialFade,initialFade);
+            var shut=Quaternion.LookRotation(p.Way*-1);root_.localRotation=shut;return new ShopDoor{Place=p,Root=root_,Renderers=renderers,Shut=shut,Fade=initialFade};
         }
         private void BuildHalls(IDaytimeRenderer lights)
         {

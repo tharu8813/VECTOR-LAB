@@ -18,10 +18,23 @@ namespace VectorLab
             {
                 var life=new CityLife(0,1){Hour=14};
                 life.Player.Position=new Game.Traffic.TrafficVector(SpatialCityHill.PeakX,SpatialCityHill.PeakZ-50);
-                int riding=0,waiting=0,aboard=0;
+                int riding=0,waiting=0,aboard=0,overlaps=0;
                 for(int tick=0;tick<400/CityLife.Dt;tick++)
                 {
                     life.Step();
+                    if(tick%4==0)
+                    {
+                        var v=life.Visitors_;
+                        for(int i=0;i<v.Count;i++)
+                        {
+                            var a=v[i];if(a.Doing==CityLife.Doing.Aboard||a.Seat>.2)continue;
+                            for(int j=i+1;j<v.Count;j++)
+                            {
+                                var b=v[j];if(b.Doing==CityLife.Doing.Aboard||b.Seat>.2||Math.Abs(a.High-b.High)>1.2)continue;
+                                if((a.Position-b.Position).Length<.32)overlaps++;
+                            }
+                        }
+                    }
                     foreach(var p in life.Visitors_)
                     {
                         if(!p.InLift)continue;
@@ -36,7 +49,26 @@ namespace VectorLab
                         Require(car.Fare.Who.Cab==car&&car.Fare.Who.Doing==CityLife.Doing.Aboard,"Passenger lost the taxi");
                     }
                 }
-                Debug.Log(F($"VECTOR LAB VISITORS | {life.Seen_} visits, {life.Ascents} lift rides, {waiting} waiting and {aboard} occupied taxi ticks"));
+                // Player stands in a back corner of the lift while visitors board: nobody pins the player.
+                var corner3=SpatialCityTower.At(-.92f,.88f);
+                var corner=new Game.Traffic.TrafficVector(corner3.x,corner3.z);
+                int trapped=0;
+                for(int tick=0;tick<80/CityLife.Dt;tick++)
+                {
+                    life.FootHigh=SpatialCityTower.Top.y+SpatialCityTower.Low+SpatialCityTower.Lift.Rise;
+                    life.OnFoot(corner,default);
+                    life.Step();
+                    if(tick%4!=0)continue;
+                    foreach(var p in life.Visitors_)
+                    {
+                        if(!p.InLift)continue;
+                        if((p.Position-corner).Length<.58)trapped++;
+                    }
+                }
+                life.OffFoot();
+                Debug.Log(F($"VECTOR LAB VISITORS | {life.Seen_} visits, {life.Ascents} lift rides, {waiting} waiting and {aboard} occupied taxi ticks, {overlaps} overlaps, {trapped} lift-corner traps"));
+                Require(overlaps==0,F($"Tower visitors walked through each other ({overlaps} overlaps)"));
+                Require(trapped==0,F($"Elevator visitor trapped player in corner ({trapped} ticks)"));
                 Require(riding>0&&life.Ascents>0&&life.Seen_>10,"Visitors walk and take the lift");
                 Require(waiting>0&&aboard>0,"Taxis wait and pick up passengers");
             }

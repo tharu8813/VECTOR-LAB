@@ -25,7 +25,8 @@ const wind=`
             }
 `;
 const include='#include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/LitData.hlsl"',half=s.indexOf('Name "IndirectDXR"');
-s=s.slice(0,half).split(include).join(include+wind)+s.slice(half);
+const fadeWrap='#define GetSurfaceAndBuiltinData LitSurface\n            '+include+'\n            #undef GetSurfaceAndBuiltinData\n            #include "Assets/VectorLab/Game/Hdrp/VectorLabSurface.hlsl"';
+s=s.slice(0,half).split(include).join(fadeWrap+wind)+s.slice(half);
 const out="Assets/VectorLab/Game/Hdrp/Resources/";fs.writeFileSync(out+"VectorLabFoliage.shader",s);
 // Blades stand firm at the root (v = 0) and bend at the tip.
 let g=s.replace('"VectorLab/Foliage"','"VectorLab/Grass"').split("float3 at = GetAbsolute").join("float bend = input.uv0.y * input.uv0.y; float3 at = GetAbsolute").split("(float3(.030, 0, .018) * gust + .012 * tremble) * wind").join("(float3(.034, 0, .021) * gust + float3(.011, .002, .011) * tremble) * wind * bend");

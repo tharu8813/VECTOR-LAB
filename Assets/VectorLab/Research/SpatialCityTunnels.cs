@@ -547,7 +547,7 @@ namespace VectorLab.Research
                 double s = l.AlongZ ? z : x;
                 if (Math.Abs(ac) <= ct.Half + .5 && s >= ct.BoreFrom - 8 && s <= ct.BoreTo + 8 && y < -0.25) return true;
             }
-            if (OuterLand.Here && x > 2600 && x < 3300 && Math.Abs(z - 40) < 160 && OuterLand.Find(x, z, out var w, out double os, out double left))
+            if (OuterLand.Here && x > 2600 && x < 3300 && Math.Abs(z - OuterLand.GateZ) < 160 && OuterLand.Find(x, z, out var w, out double os, out double left))
             {
                 foreach (var spec in outerTunnelSpecs)
                     if (w.Name == spec.WayName && w.Kind == spec.Kind && os >= spec.From - 12 && os <= spec.To + 12 && Math.Abs(left) <= w.Half + 2)

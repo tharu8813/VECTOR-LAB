@@ -23,9 +23,12 @@ namespace VectorLab.Research
         private float footSwap=-1,footOutSince,footClock;
         private Func<double,double,double> footGround;
         private Func<Vector3,Vector3,float> footSight;
-        private AudioSource footVoice;
+        private AudioSource footVoice,footStepVoiceL,footStepVoiceR;
         private readonly Dictionary<(FootSound.Kind,int),AudioClip> footClips=new Dictionary<(FootSound.Kind,int),AudioClip>();
-        private int footTread;
+        private readonly Dictionary<string,AudioClip> realStepClips=new Dictionary<string,AudioClip>();
+        private readonly Dictionary<int,AudioClip> stepClips=new Dictionary<int,AudioClip>();
+        private readonly AudioClip[] breathClips=new AudioClip[4];
+        private int footTread,footStepSide,footRunBreaths;
         private bool footLed;
         // For checks and pictures: walks by itself.
         private (TrafficVector Wish,bool Run)? footScript;
@@ -89,7 +92,7 @@ namespace VectorLab.Research
             {
                 if(footCamera.First&&!footCamera.Scope.HasValue)foot.Face=ViewHeading;
                 // With both hands full one stays on the ground.
-                if((KeyPressed(DriveKey.Brake)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.ParkingBrake))&&!cartOut&&trayAt!=TrayAt.Hands&&!footCamera.Scope.HasValue&&foot.Jump())FootNoise(FootSound.Kind.Soft,.14f);
+                if((KeyPressed(DriveKey.Brake)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.ParkingBrake))&&!cartOut&&trayAt!=TrayAt.Hands&&!footCamera.Scope.HasValue&&foot.Jump())PlayPlayerStep(FootSound.Gait.Scuff,.20f);
             }
             if(approach>0)
             {
@@ -329,11 +332,143 @@ namespace VectorLab.Research
             foot.OwnMass=spatialSession.Rig.SprungMass;footWorld.Gather(BusAboard?FootMap:foot.Position,FootWorld.Of(spatialSession));
             if(foot.Steps==null&&footView!=null)foot.Steps=footView.Steps();
             foot.Flesh??=(who,ground)=>footView==null||Riding||BusAboard?null:footView.Flesh(who.Position.X,double.IsNaN(ground)?FootLevel(who.Position.X,who.Position.Z):ground,who.Position.Z,who.Heading);foot.Wetness=weather.Wetness;
-            if(BusAboard)StepBus();else if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView&&seatOn==null){int came=foot.Landings;foot.Step(footWish,footRun,footWorld);if(foot.Landings!=came){footTread=(int)Math.Floor(foot.Stride*2+.04);footLed=false;FootNoise(SoftGround(foot.Position)?FootSound.Kind.Soft:FootSound.Kind.Hard,.5f);}}else if(foot.InAir)foot.Lift=foot.LiftBefore=0;footY=FootLevel(foot.Position.X,foot.Position.Z);if(Below||!BusAboard&&!double.IsNaN(SpatialCityScenery.BridgeFloor(foot.Position.X,footY,foot.Position.Z))&&footY>1.9)cityLife?.OffFoot();else if(BusAboard)cityLife?.InBus(FootMap);else cityLife?.OnFoot(foot.Position,foot.Velocity);
+            if(BusAboard)StepBus();else if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView&&seatOn==null){int came=foot.Landings;foot.Step(footWish,footRun,footWorld);if(foot.Landings!=came){footTread=(int)Math.Floor(foot.Stride*2+.04);footLed=false;PlayPlayerStep(FootSound.Gait.Land,.56f);}}else if(foot.InAir)foot.Lift=foot.LiftBefore=0;footY=FootLevel(foot.Position.X,foot.Position.Z);if(Below||!BusAboard&&!double.IsNaN(SpatialCityScenery.BridgeFloor(foot.Position.X,footY,foot.Position.Z))&&footY>1.9)cityLife?.OffFoot();else if(BusAboard)cityLife?.InBus(FootMap);else cityLife?.OnFoot(foot.Position,foot.Velocity);
             // In the first and last steps the feet of the recording are heard, else those of the round.
             bool led=foot.Steps!=null&&foot.Steps.Busy;int tread=led?foot.Steps.Treads:(int)Math.Floor(foot.Stride*2+.04);if(led!=footLed){footLed=led;footTread=tread;return;}
             if(tread==footTread)return;footTread=tread;if(foot.InAir)return;
-            if(led||foot.Speed>.3)FootNoise(SoftGround(foot.Position)?FootSound.Kind.Soft:FootSound.Kind.Hard,Mathf.Lerp(.16f,.42f,(float)(foot.Speed/FootPlayer.Run)));
+            if(led||foot.Speed>.3)
+            {
+                bool stopping=led&&foot.Steps.Playing==TownPeople.Once.RunStop;
+                bool runningNow=!stopping&&foot.Speed>=3.05;
+                var gait=stopping?FootSound.Gait.Scuff:runningNow?FootSound.Gait.Run:FootSound.Gait.Walk;
+                float speed01=Mathf.Clamp01((float)(foot.Speed/FootPlayer.Run));
+                float gain=stopping?.34f:runningNow?Mathf.Lerp(.30f,.46f,Mathf.InverseLerp(.5f,1f,speed01)):Mathf.Lerp(.17f,.31f,Mathf.InverseLerp(.05f,.42f,speed01));
+                if(foot.Limp>.15)gain*=footStepSide==0?1.15f:.82f;
+                PlayPlayerStep(gait,gain);
+                if(runningNow&&foot.Speed>4.15&&++footRunBreaths%4==0)PlayPlayerBreath(foot.Speed>5.1);
+                else if(!runningNow)footRunBreaths=0;
+            }
+        }
+        private FootSound.Surface PlayerFootSurface(TrafficVector p)
+        {
+            if(BusAboard||Riding||InOverpassLift)return FootSound.Surface.Metal;
+            if(CityActive&&!double.IsNaN(SpatialCityScenery.BridgeFloor(p.X,footY,p.Z))&&footY>1.5)return FootSound.Surface.Metal;
+            if(Below||InTunnelNow)return FootSound.Surface.Tile;
+            var fit=FitHere;
+            if(fit.HasValue)
+            {
+                switch(fit.Value)
+                {
+                    case ShopRooms.Fit.Cafe:case ShopRooms.Fit.Coffee:case ShopRooms.Fit.CoffeeUp:
+                    case ShopRooms.Fit.Books:case ShopRooms.Fit.BookCafe:case ShopRooms.Fit.BookUp:
+                    case ShopRooms.Fit.Korean:case ShopRooms.Fit.Home:case ShopRooms.Fit.Officetel:
+                    case ShopRooms.Fit.Pub:case ShopRooms.Fit.Bakery:case ShopRooms.Fit.Clothes:
+                    case ShopRooms.Fit.Fashion:case ShopRooms.Fit.FashionUp:case ShopRooms.Fit.Church:
+                    case ShopRooms.Fit.ClassRoom:case ShopRooms.Fit.Lecture:
+                        return FootSound.Surface.Wood;
+                    case ShopRooms.Fit.TowerCar:case ShopRooms.Fit.TowerShaft:
+                        return FootSound.Surface.Metal;
+                    default:
+                        return FootSound.Surface.Tile;
+                }
+            }
+            if(SoftGround(p))return FootSound.Surface.Grass;
+            if(CityActive)
+            {
+                var block=SpatialCity.BlockAt(p.X,p.Z);
+                if(block!=null&&(block.Use==SpatialCity.District.Park||block.Use==SpatialCity.District.Garden))
+                {
+                    // Inside the lawn/park interior (past the sidewalk curb), turf/grass is underfoot.
+                    if(SpatialCity.Curb(p.X,p.Z,out _,out _)<-block.Walk)return FootSound.Surface.Grass;
+                }
+                if(SpatialCityHill.Here&&SpatialCityHill.Rise(p.X,p.Z)>6)return FootSound.Surface.Grass;
+            }
+            return FootSound.Surface.Asphalt;
+        }
+        private bool IsResonantFootSpace()
+        {
+            if(Below||InTunnelNow)return true;
+            var fit=FitHere;
+            if(!fit.HasValue)return false;
+            switch(fit.Value)
+            {
+                case ShopRooms.Fit.Metro:case ShopRooms.Fit.Platform:case ShopRooms.Fit.MetroWay:
+                case ShopRooms.Fit.Hyper:case ShopRooms.Fit.FoodCourt:case ShopRooms.Fit.Bank:
+                case ShopRooms.Fit.Church:case ShopRooms.Fit.TowerLobby:case ShopRooms.Fit.TowerDeck:
+                case ShopRooms.Fit.School:case ShopRooms.Fit.Campus:case ShopRooms.Fit.Police:
+                case ShopRooms.Fit.Clinic:case ShopRooms.Fit.FireHall:
+                    return true;
+                default:return false;
+            }
+        }
+        private AudioClip LoadRealStep(string name)
+        {
+            if(realStepClips.TryGetValue(name,out var clip))return clip;
+            clip=Resources.Load<AudioClip>("LivingAudio/Steps/"+name);
+            realStepClips[name]=clip;
+            return clip;
+        }
+        private void PlayPlayerStep(FootSound.Gait gait,float gain)
+        {
+            if(soundMuted||Application.isBatchMode)return;
+            if(footStepVoiceL==null)
+            {
+                footStepVoiceL=gameObject.AddComponent<AudioSource>();footStepVoiceL.playOnAwake=false;footStepVoiceL.spatialBlend=0;footStepVoiceL.dopplerLevel=0;
+                footStepVoiceR=gameObject.AddComponent<AudioSource>();footStepVoiceR.playOnAwake=false;footStepVoiceR.spatialBlend=0;footStepVoiceR.dopplerLevel=0;
+            }
+            var surface=PlayerFootSurface(foot.Position);
+            bool left=(footStepSide^=1)==0;
+            var src=left?footStepVoiceL:footStepVoiceR;
+            int wetBucket=!UnderRoof&&!Below?Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(weather.Wetness,weather.Film)*2f),0,2):0;
+            bool resonant=IsResonantFootSpace();
+            bool run=gait==FootSound.Gait.Run;
+            int idx=UnityEngine.Random.Range(0,6);
+            string prefix=surface==FootSound.Surface.Tile?(run?"tile_run_":"tile_walk_"):
+                          surface==FootSound.Surface.Wood?"wood_walk_":
+                          surface==FootSound.Surface.Grass?(run?"grass_run_":"grass_walk_"):
+                          surface==FootSound.Surface.Metal?"metal_walk_":
+                          (run?"asphalt_run_":"asphalt_walk_");
+            var realClip=LoadRealStep(prefix+idx);
+            if(realClip!=null)
+            {
+                float basePitch=(left?.97f:1.03f)+UnityEngine.Random.Range(-.035f,.035f);
+                if(gait==FootSound.Gait.Land)basePitch*=.88f;
+                else if(gait==FootSound.Gait.Scuff)basePitch*=1.10f;
+                src.pitch=basePitch;
+                src.PlayOneShot(realClip,gain*(resonant?1.08f:.95f));
+                if(wetBucket>0&&gait!=FootSound.Gait.Scuff)
+                {
+                    var wetClip=LoadRealStep("wet_walk_"+UnityEngine.Random.Range(0,6));
+                    if(wetClip!=null)src.PlayOneShot(wetClip,gain*(wetBucket==2?.55f:.32f));
+                }
+                return;
+            }
+            // Fallback to procedural synthesis if Resources clips are unavailable.
+            int variant=UnityEngine.Random.Range(0,FootSound.StepVariants);
+            int key=((int)surface<<12)|((int)gait<<9)|(variant<<5)|((left?1:0)<<4)|(wetBucket<<1)|(resonant?1:0);
+            if(!stepClips.TryGetValue(key,out var clip)||clip==null)
+            {
+                var data=FootSound.CreateStep(surface,gait,variant,left,wetBucket*.5f,resonant);
+                clip=AudioClip.Create("Step "+surface+" "+gait,data.Length,1,FootSound.Rate,false);
+                clip.SetData(data,0);stepClips[key]=clip;
+            }
+            src.pitch=1f;
+            src.PlayOneShot(clip,gain);
+        }
+        private void PlayPlayerBreath(bool heavy)
+        {
+            if(soundMuted||Application.isBatchMode)return;
+            if(footVoice==null){footVoice=gameObject.AddComponent<AudioSource>();footVoice.playOnAwake=false;footVoice.spatialBlend=0;footVoice.dopplerLevel=0;}
+            var realBreath=LoadRealStep("breath_"+UnityEngine.Random.Range(0,4));
+            if(realBreath!=null){footVoice.PlayOneShot(realBreath,heavy?.15f:.09f);return;}
+            int idx=(heavy?2:0)+UnityEngine.Random.Range(0,2);
+            if(breathClips[idx]==null)
+            {
+                var data=FootSound.CreateBreath(idx,heavy);
+                breathClips[idx]=AudioClip.Create("RunBreath "+idx,data.Length,1,FootSound.Rate,false);
+                breathClips[idx].SetData(data,0);
+            }
+            footVoice.PlayOneShot(breathClips[idx],heavy?.13f:.08f);
         }
         private bool SoftGround(TrafficVector p)
         {
@@ -352,7 +487,7 @@ namespace VectorLab.Research
             {var data=FootSound.Create(kind,key.Item2);clip=AudioClip.Create("Foot "+kind,data.Length,1,FootSound.Rate,false);clip.SetData(data,0);footClips[key]=clip;}
             footVoice.PlayOneShot(clip,gain);
         }
-        private void ReleaseFootSounds(){foreach(var clip in footClips.Values)if(clip!=null)Destroy(clip);footClips.Clear();}
+        private void ReleaseFootSounds(){foreach(var clip in footClips.Values)if(clip!=null)Destroy(clip);footClips.Clear();foreach(var clip in stepClips.Values)if(clip!=null)Destroy(clip);stepClips.Clear();for(int i=0;i<breathClips.Length;i++){if(breathClips[i]!=null)Destroy(breathClips[i]);breathClips[i]=null;}realStepClips.Clear();}
         // How far the listener is from the car, for its sounds.
         private float CarDistance=>foot!=null&&footWorld!=null?(float)(FootMap-OwnAt).Length:0;
 

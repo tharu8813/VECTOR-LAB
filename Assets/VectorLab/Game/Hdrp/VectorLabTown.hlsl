@@ -7,6 +7,7 @@
 float _VectorRain;
 // 1 on a clear day, less under clouds, 0 at night: how bright the houses across the street are.
 float _VectorDay;
+#include "Assets/VectorLab/Game/Hdrp/VectorLabDissolve.hlsl"
 
 float TownDice(float2 p) { float3 q = frac(p.xyx * float3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
 float2 TownDice2(float2 p) { float3 q = frac(p.xyx * float3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return frac((q.xx + q.yz) * q.zy); }
@@ -170,4 +171,5 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
 #endif
     if (_IridescenceMask > .75) { surfaceData.perceptualSmoothness = smooth_; TownFront(input.texCoord0.xy, at, n, V, floor(_Thickness * 10 + .5), pixel, surfaceData, builtinData); }
 #endif
+    VectorLabApplyFade(posInput, surfaceData, builtinData);
 }

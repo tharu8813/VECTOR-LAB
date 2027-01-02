@@ -43,19 +43,20 @@ namespace VectorLab.Research
             Solid(bx1-3,bx1+3,sea-1,sea+16,-57,-51);
             // Airport approach corridor: overhead gantry pillars, cargo logistics halls, airport hotel, and coastal tree avenues.
             var d=new Dice(7301);
-            foreach(float gx in new[]{-4040f,-4520f})
+            float ax=(float)OuterLand.AirportShiftX,az=(float)OuterLand.AirportShiftZ;
+            foreach(float gx in new[]{-4040f+ax,-4520f+ax})
                 foreach(int side in new[]{-1,1})
-                    Solid(gx-.8f,gx+.8f,-1,10,side*11.2f-.8f,side*11.2f+.8f);
+                    Solid(gx-.8f,gx+.8f,-1,10,az+side*11.2f-.8f,az+side*11.2f+.8f);
             // North cargo & logistics complex solids.
-            foreach(float cx in new[]{-4160f,-4360f,-4560f})
-                Solid(cx-46,cx+46,-1,13,68,128);
+            foreach(float cx in new[]{-4160f+ax,-4360f+ax,-4560f+ax})
+                Solid(cx-46,cx+46,-1,13,az+68,az+128);
             // South airport business hotel solid.
-            Solid(-4410,-4320,-1,24,-128,-74);
-            // Scenic coastal trees lining both sides of the Airport approach road (x = -3880..-4800).
-            for(float x=-3880;x>=-4800;x-=26)
+            Solid(-4410+ax,-4320+ax,-1,24,az-128,az-74);
+            // Scenic coastal trees lining both sides of the Airport approach road.
+            for(float x=-3880+ax;x>=-4800+ax;x-=26)
                 foreach(int side in new[]{-1,1})
                 {
-                    float tz=side*15.5f+d.Range(-2.5f,2.5f);
+                    float tz=az+side*15.5f+d.Range(-2.5f,2.5f);
                     if(OuterLand.Edge(x,tz,out _,out _)>3.5)
                         OuterTree(x,tz,d.Range(7.2f,11.2f),d.Next()<.45f?TreeShape.Kind.Cherry:TreeShape.Kind.Zelkova,d,false);
                 }
@@ -195,9 +196,9 @@ namespace VectorLab.Research
                 }
             }
 
-            // ---- Sea channel landmarks flanking Inman Bridge: 2 large container cargo ships + 2 rocky coastal islets ----
+            // ---- Sea channel landmarks flanking curved Inman Bridge: 2 container cargo ships + 2 rocky coastal islets ----
             {
-                var ships=new[]{(-2320f,280f,0.18f),(-2780f,-300f,3.02f)};
+                var ships=new[]{(-1680f,-220f,0.52f),(-2080f,-760f,3.62f)};
                 var boxColors=new[]{Part.Red,Part.Blue,Part.Orange,Part.RoofGreen,Part.White};
                 foreach(var (sx,sz,turn) in ships)
                 {
@@ -220,7 +221,7 @@ namespace VectorLab.Research
                     }
                 }
                 // Two layered rocky coastal islets with terraced cliffs and green hilltops flanking the bridge.
-                foreach(var (ix,iz,ir,ih) in new[]{(-1980f,340f,58f,24f),(-3160f,-360f,68f,29f)})
+                foreach(var (ix,iz,ir,ih) in new[]{(-1520f,-680f,58f,24f),(-2320f,-220f,68f,29f)})
                 {
                     on.On(Part.WallGranite,See.Always,ix,iz).Rod(new Vector3(ix,sea-2.5f,iz),new Vector3(ix,sea+ih*.36f,iz),ir*1.08f,ir*.84f,12);
                     on.On(Part.Ashlar,See.Always,ix,iz).Rod(new Vector3(ix+ir*.12f,sea+ih*.28f,iz-ir*.08f),new Vector3(ix+ir*.08f,sea+ih*.64f,iz-ir*.06f),ir*.76f,ir*.50f,11);
@@ -230,33 +231,33 @@ namespace VectorLab.Research
                 }
             }
 
-            // ---- Airport Island approach scenery (x = -3900 .. -4860): overhead gantries, cargo complex, airport hotel, solar farm ----
+            // ---- Airport Island approach scenery: overhead gantries, cargo complex, airport hotel, solar farm ----
             {
-                float y0=Lift0;
+                float y0=Lift0,ax=(float)OuterLand.AirportShiftX,az=(float)OuterLand.AirportShiftZ;
                 // Two blue highway overhead gantries welcoming drivers to Inman International Airport.
-                foreach(float gx in new[]{-4040f,-4520f})
+                foreach(float gx in new[]{-4040f+ax,-4520f+ax})
                 {
                     foreach(int side in new[]{-1,1})
-                        on.On(Part.Metal,See.Wide,gx,side*11.2f).Rod(new Vector3(gx,y0-.5f,side*11.2f),new Vector3(gx,y0+8.6f,side*11.2f),.42f,.36f,10);
-                    on.On(Part.Metal,See.Wide,gx,0).Box(gx-.35f,gx+.35f,y0+7.8f,y0+8.5f,-11.6f,11.6f,true);
-                    on.On(Part.Blue,See.Wide,gx,0).Box(gx-.45f,gx+.45f,y0+6.2f,y0+8.4f,-8.5f,8.5f,true);
-                    on.On(Part.White,See.Wide,gx,0).Box(gx-.48f,gx+.48f,y0+6.5f,y0+8.1f,-7.8f,-1.8f,true);
-                    on.On(Part.Lamp,See.Middle,gx,0).Box(gx-.50f,gx+.50f,y0+8.4f,y0+8.65f,-7.5f,7.5f,true);
+                        on.On(Part.Metal,See.Wide,gx,az+side*11.2f).Rod(new Vector3(gx,y0-.5f,az+side*11.2f),new Vector3(gx,y0+8.6f,az+side*11.2f),.42f,.36f,10);
+                    on.On(Part.Metal,See.Wide,gx,az).Box(gx-.35f,gx+.35f,y0+7.8f,y0+8.5f,az-11.6f,az+11.6f,true);
+                    on.On(Part.Blue,See.Wide,gx,az).Box(gx-.45f,gx+.45f,y0+6.2f,y0+8.4f,az-8.5f,az+8.5f,true);
+                    on.On(Part.White,See.Wide,gx,az).Box(gx-.48f,gx+.48f,y0+6.5f,y0+8.1f,az-7.8f,az-1.8f,true);
+                    on.On(Part.Lamp,See.Middle,gx,az).Box(gx-.50f,gx+.50f,y0+8.4f,y0+8.65f,az-7.5f,az+7.5f,true);
                 }
                 // North side: 3 large Inman Airport Air Cargo & Logistics Terminals (항공화물청사).
-                foreach(float cx in new[]{-4160f,-4360f,-4560f})
+                foreach(float cx in new[]{-4160f+ax,-4360f+ax,-4560f+ax})
                 {
-                    on.On(Part.Ashlar,See.Wide,cx,98).Box(cx-52,cx+52,y0-.2f,y0+.06f,58,136,true);
-                    on.On(Part.Cladding,See.Wide,cx,98).Box(cx-44,cx+44,y0,y0+11.5f,70,126);
-                    on.On(Part.Blue,See.Wide,cx,98).Box(cx-44.5f,cx+44.5f,y0+10.2f,y0+12.2f,69.5f,126.5f,true);
-                    on.On(Part.LitGlass,See.Middle,cx,70).Box(cx-36,cx+36,y0+6.8f,y0+9.4f,69.6f,70.2f);
+                    on.On(Part.Ashlar,See.Wide,cx,az+98).Box(cx-52,cx+52,y0-.2f,y0+.06f,az+58,az+136,true);
+                    on.On(Part.Cladding,See.Wide,cx,az+98).Box(cx-44,cx+44,y0,y0+11.5f,az+70,az+126);
+                    on.On(Part.Blue,See.Wide,cx,az+98).Box(cx-44.5f,cx+44.5f,y0+10.2f,y0+12.2f,az+69.5f,az+126.5f,true);
+                    on.On(Part.LitGlass,See.Middle,cx,az+70).Box(cx-36,cx+36,y0+6.8f,y0+9.4f,az+69.6f,az+70.2f);
                     // Loading dock bays along the road-facing facade.
                     for(float dx=-32;dx<=32;dx+=10.5f)
-                        on.On(Part.Dark,See.Middle,cx+dx,70).Box(cx+dx-3.2f,cx+dx+3.2f,y0,y0+4.2f,69.5f,70.3f);
+                        on.On(Part.Dark,See.Middle,cx+dx,az+70).Box(cx+dx-3.2f,cx+dx+3.2f,y0,y0+4.2f,az+69.5f,az+70.3f);
                 }
                 // South side: Modern 6-story Inman Airport Business Hotel + Solar Power Farm.
                 {
-                    float hx=-4365f,hz=-102f;
+                    float hx=-4365f+ax,hz=az-102f;
                     on.On(Part.Ashlar,See.Wide,hx,hz).Box(hx-52,hx+52,y0-.2f,y0+.08f,hz-34,hz+38,true);
                     on.On(Part.WallGranite,See.Wide,hx,hz).Box(hx-42,hx+42,y0,y0+22.5f,hz-22,hz+22);
                     for(int fl=0;fl<5;fl++)
@@ -267,9 +268,9 @@ namespace VectorLab.Research
                     on.On(Part.Lamp,See.Middle,hx,hz+28).Box(hx-10,hx+10,y0+4.25f,y0+4.42f,hz+24,hz+30,true);
                     on.On(Part.Lamp,See.Wide,hx,hz).Box(hx-14,hx+14,y0+24.0f,y0+26.2f,hz+21.5f,hz+22.5f,true);
                 }
-                // Coastal Solar Panel Farm on the south meadow (x = -4020..-4240, z = -68..-148).
-                for(float sx=-4030;sx>=-4230;sx-=28)
-                    for(float sz=-72;sz>=-142;sz-=14)
+                // Coastal Solar Panel Farm on the south meadow.
+                for(float sx=-4030+ax;sx>=-4230+ax;sx-=28)
+                    for(float sz=az-72;sz>=az-142;sz-=14)
                     {
                         on.On(Part.Metal,See.Middle,sx,sz).Rod(new Vector3(sx,y0-.2f,sz),new Vector3(sx,y0+1.4f,sz),.12f,.10f,6);
                         on.On(Part.Blue,See.Middle,sx,sz).Quad(new Vector3(sx-9,y0+1.1f,sz+2.8f),new Vector3(sx+9,y0+1.1f,sz+2.8f),new Vector3(sx+9,y0+2.5f,sz-2.8f),new Vector3(sx-9,y0+2.5f,sz-2.8f),new Vector3(0,.92f,.38f));

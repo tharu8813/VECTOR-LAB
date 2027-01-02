@@ -16,6 +16,7 @@ Shader "Hidden/VectorLab/ShopRoom"
         _ThingMasks("Thing masks",2D)="grey"{}
         // 1 where the picture is Goods.png, whose cells tell what a thing is made of.
         _Sorted("Sorted",Float)=0
+        [HideInInspector] _InvPrimScale("Fade",Vector)=(1,1,0,0)
     }
     HLSLINCLUDE
     #pragma target 4.5
@@ -26,7 +27,16 @@ Shader "Hidden/VectorLab/ShopRoom"
     TEXTURE2D(_MainTex);SAMPLER(sampler_MainTex);
     CBUFFER_START(UnityPerMaterial)
     float _Glow,_Sorted;
+    float4 _InvPrimScale;
     CBUFFER_END
+    void ShopFadeClip(float2 posSS)
+    {
+        float f=saturate(_InvPrimScale.x);
+        if(f>=.999)return;
+        if(f<=.001)clip(-1);
+        float ign=frac(52.9829189*frac(dot(floor(posSS),float2(.06711056,.00583715))));
+        clip(f-ign-.0005);
+    }
     TEXTURE2D_ARRAY(_Surfaces);SAMPLER(sampler_Surfaces);TEXTURE2D_ARRAY(_SurfaceBumps);TEXTURE2D_ARRAY(_SurfaceMasks);
     TEXTURE2D(_Things);TEXTURE2D(_ThingBumps);TEXTURE2D(_ThingMasks);
     // People whose shadow falls into the room: their feet and how far they sit, and the way they look.
@@ -98,7 +108,7 @@ Shader "Hidden/VectorLab/ShopRoom"
         return seen;
     }
     void Depth(Varyings i,out float4 buffer:SV_Target0)
-    {Picture(i);NormalData d;ZERO_INITIALIZE(NormalData,d);d.normalWS=normalize(i.normal);d.perceptualRoughness=.8;EncodeIntoNormalBuffer(d,buffer);}
+    {ShopFadeClip(i.position.xy);Picture(i);NormalData d;ZERO_INITIALIZE(NormalData,d);d.normalWS=normalize(i.normal);d.perceptualRoughness=.8;EncodeIntoNormalBuffer(d,buffer);}
     // The room uses its own forward lighting. Trace towards the broad ceiling
     // light in the opaque depth buffer, including seats, props and moving doors.
     float CeilingShadow(Varyings i,float3 n)
@@ -131,6 +141,7 @@ Shader "Hidden/VectorLab/ShopRoom"
     }
     float4 Frag(Varyings i):SV_Target0
     {
+        ShopFadeClip(i.position.xy);
         // The same as in the pictures of these rooms: tools/ShopRooms.
         float3 picture=Picture(i).rgb,c=picture*i.mark.z*.8;
         // What shines by itself takes no shadow and mirrors nothing.

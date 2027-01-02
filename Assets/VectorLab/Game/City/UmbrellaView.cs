@@ -24,7 +24,7 @@ namespace VectorLab.Research
         }
         private Material Look(string name,Color color,float metallic,float smooth)
         {
-            var m=make(name,color);materials.Add(m);if(m.HasProperty("_Metallic"))m.SetFloat("_Metallic",metallic);
+            var m=RenderMaterials.AdoptFade(make(name,color),true);materials.Add(m);if(m.HasProperty("_Metallic"))m.SetFloat("_Metallic",metallic);
             foreach(string s in new[]{"_Smoothness","_Glossiness"})if(m.HasProperty(s))m.SetFloat(s,smooth);return m;
         }
         public Transform New(int kind,Transform parent)

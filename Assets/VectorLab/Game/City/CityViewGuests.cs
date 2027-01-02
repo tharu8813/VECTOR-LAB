@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // People in the shops: they stand there or sit at the tables, and exist only near the eye.
     public sealed partial class CityView
     {
-        private const float FarGuest=40,DropGuest=70;
+        private const float FarGuest=130,DropGuest=165;
         private readonly Dictionary<int,Material[]> indoors=new Dictionary<int,Material[]>();
         private float shopGlow;
         public float ShopGlow=>shopGlow;
@@ -99,14 +99,14 @@ namespace VectorLab.Research
                     // out into bright white patches inside the dark subway car. Keep hair out
                     // of the indoor glow, like the player's own hair in FootView.
                     var hair=list[i]=new Material(from){name=from.name+" indoors"};
-                    materials.Add(RenderMaterials.Moving(hair));
+                    materials.Add(RenderMaterials.Moving(RenderMaterials.AdoptFade(hair,true)));
                     if(hair.HasProperty("_EmissiveColor"))hair.SetColor("_EmissiveColor",Color.black);
                     if(hair.HasProperty("_EmissiveExposureWeight"))hair.SetFloat("_EmissiveExposureWeight",1);
                     if(hair.HasProperty("_EmissiveColorMap"))hair.SetTexture("_EmissiveColorMap",null);
                     hair.DisableKeyword("_EMISSIVE_COLOR_MAP");
                     continue;
                 }
-                var m=list[i]=new Material(saved){name=from.name+" indoors"};materials.Add(RenderMaterials.Moving(m));var picture=from.GetTexture("_BaseColorMap");
+                var m=list[i]=new Material(saved){name=from.name+" indoors"};materials.Add(RenderMaterials.Moving(RenderMaterials.AdoptFade(m,true)));var picture=from.GetTexture("_BaseColorMap");
                 m.SetTexture("_BaseColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));
                 if(picture!=null&&m.HasProperty("_EmissiveColorMap"))m.SetTexture("_EmissiveColorMap",picture);
                 Light(m);

@@ -439,7 +439,10 @@ Shader "VectorLab/Grass"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Material.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/Lit.hlsl"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/ShaderPass/LitSharePass.hlsl"
+            #define GetSurfaceAndBuiltinData LitSurface
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/LitData.hlsl"
+            #undef GetSurfaceAndBuiltinData
+            #include "Assets/VectorLab/Game/Hdrp/VectorLabSurface.hlsl"
             #define HAVE_MESH_MODIFICATION
             float _VectorWind;
             // The whole crown leans with the gusts that pass over the land; every bunch trembles by itself.
@@ -528,7 +531,10 @@ Shader "VectorLab/Grass"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Material.hlsl"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/Lit.hlsl"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/ShaderPass/LitSharePass.hlsl"
+            #define GetSurfaceAndBuiltinData LitSurface
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/LitData.hlsl"
+            #undef GetSurfaceAndBuiltinData
+            #include "Assets/VectorLab/Game/Hdrp/VectorLabSurface.hlsl"
             #define HAVE_MESH_MODIFICATION
             float _VectorWind;
             // The whole crown leans with the gusts that pass over the land; every bunch trembles by itself.
@@ -581,7 +587,10 @@ Shader "VectorLab/Grass"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Material.hlsl"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/Lit.hlsl"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/ShaderPass/LitDepthPass.hlsl"
+            #define GetSurfaceAndBuiltinData LitSurface
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/LitData.hlsl"
+            #undef GetSurfaceAndBuiltinData
+            #include "Assets/VectorLab/Game/Hdrp/VectorLabSurface.hlsl"
             #define HAVE_MESH_MODIFICATION
             float _VectorWind;
             // The whole crown leans with the gusts that pass over the land; every bunch trembles by itself.
@@ -661,7 +670,10 @@ Shader "VectorLab/Grass"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/ShaderPass/LitDepthPass.hlsl"
             #endif
 
+            #define GetSurfaceAndBuiltinData LitSurface
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/LitData.hlsl"
+            #undef GetSurfaceAndBuiltinData
+            #include "Assets/VectorLab/Game/Hdrp/VectorLabSurface.hlsl"
             #define HAVE_MESH_MODIFICATION
             float _VectorWind;
             // The whole crown leans with the gusts that pass over the land; every bunch trembles by itself.
@@ -746,7 +758,10 @@ Shader "VectorLab/Grass"
             #else
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/ShaderPass/LitMotionVectorPass.hlsl"
             #endif
+            #define GetSurfaceAndBuiltinData LitSurface
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/LitData.hlsl"
+            #undef GetSurfaceAndBuiltinData
+            #include "Assets/VectorLab/Game/Hdrp/VectorLabSurface.hlsl"
             #define HAVE_MESH_MODIFICATION
             float _VectorWind;
             // The whole crown leans with the gusts that pass over the land; every bunch trembles by itself.
@@ -902,7 +917,10 @@ Shader "VectorLab/Grass"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Lighting/LightLoop/LightLoop.hlsl"
 
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/ShaderPass/LitSharePass.hlsl"
+            #define GetSurfaceAndBuiltinData LitSurface
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/LitData.hlsl"
+            #undef GetSurfaceAndBuiltinData
+            #include "Assets/VectorLab/Game/Hdrp/VectorLabSurface.hlsl"
             #define HAVE_MESH_MODIFICATION
             float _VectorWind;
             // The whole crown leans with the gusts that pass over the land; every bunch trembles by itself.

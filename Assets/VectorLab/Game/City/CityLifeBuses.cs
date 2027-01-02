@@ -58,8 +58,8 @@ namespace VectorLab.Research
         public int BusLost{get;private set;}
         public int BusBells{get;private set;}
 
-        // Classic Seoul city bus style: brisk takeoff, late braking, assertive lane changes, and tight gaps.
-        private static void Bus_(DriverPersonality who){who.Acceleration=2.6;who.Braking=3.0;who.LateralAcceleration=2.4;who.SpeedFactor=1.15;who.TimeGap=.95;who.StandstillGap=1.8;who.Politeness=.08;who.CrossingMargin=1.25;}
+        // Classic Seoul city bus style: brisk takeoff and braking with safe margins for 11.5 m buses.
+        private static void Bus_(DriverPersonality who){who.Acceleration=1.7;who.Braking=2.4;who.LateralAcceleration=1.9;who.SpeedFactor=.94;who.TimeGap=1.35;who.StandstillGap=2.3;who.Politeness=.25;who.CrossingMargin=1.9;}
         private void LayBuses(int seed)
         {
             var lines=BusStops.Lines;if(lines.Length==0)return;rides=new TrafficRandom(seed+1100);stopWays=new Field[BusStops.All.Length];held=new Person[stopWays.Length][];for(int i=0;i<held.Length;i++)held[i]=new Person[BusStops.All[i].Spots.Count];
@@ -330,8 +330,8 @@ namespace VectorLab.Research
             }
             var driver=body.Driver;var e=driver.Errand;var stop=run.Stop;
             // Aggressive Seoul bus pacing: fast cruise & late hard braking, while still slowing in time to never overshoot a called stop.
-            if(Now(10)){double near=(body.Position-stop.Kerb).Length;run.Wish=e==null&&driver.Changing&&body.Lane==stop.Lane&&near<42&&Calls(run,stop)?1.8:e==null&&near<48&&Beside_(body,stop)&&Calls(run,stop)?1.5:e==null&&near<85&&Calls(run,stop)?(body.Lane==stop.Lane?6.4:near<45?3.2:5.4):driver.ChangesWithin(115)?6.2:1e3;}
-            double limit=World.Network.Lanes[body.Lane].SpeedLimit,want=Math.Min(run.Wish,limit*1.15);run.Pace=want<run.Pace?Math.Max(want,Math.Min(run.Pace,Math.Max(body.Speed,want)+.4)-3.0*Dt):want;driver.Personality.SpeedFactor=run.Pace/limit;
+            if(Now(10)){double near=(body.Position-stop.Kerb).Length;run.Wish=e==null&&driver.Changing&&body.Lane==stop.Lane&&near<42&&Calls(run,stop)?1.8:e==null&&near<54&&Beside_(body,stop)&&Calls(run,stop)?1.5:e==null&&near<85&&Calls(run,stop)?(body.Lane==stop.Lane?6.4:near<60?2.4:4.2):driver.ChangesWithin(130)?5.0:1e3;}
+            double limit=World.Network.Lanes[body.Lane].SpeedLimit,want=Math.Min(run.Wish,limit*.94);run.Pace=want<run.Pace?Math.Max(want,Math.Min(run.Pace,Math.Max(body.Speed,want)+.4)-2.4*Dt):want;driver.Personality.SpeedFactor=run.Pace/limit;
             driver.Onward=run.Line.Stops[(run.Next+1)%run.Line.Stops.Count].Lane;
             if(e==null)
             {
@@ -358,7 +358,7 @@ namespace VectorLab.Research
                 return;
             }
             if(e.Now!=TrafficErrand.Phase.Stay||body.Speed>.05){if(e.Now==TrafficErrand.Phase.Out&&run.Standing)On(run);return;}
-            if(!run.Standing){run.Standing=true;run.Pulls=false;run.Since=World.Time;BusStopsMade++;run.Holds=0;}
+            if(!run.Standing){run.Standing=true;run.Pulls=false;run.Since=World.Time;BusStopsMade++;double part=Share_(run);run.Holds=part<.35?Math.Min(14,(.4-part)*50):0;}
             double stood=World.Time-run.Since;if(!run.Shuts)
             {
                 if(stood>.25){Door(ref run.Front,true,.75);Door(ref run.Rear,true,.75);}

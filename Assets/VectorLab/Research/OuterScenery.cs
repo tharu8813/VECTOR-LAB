@@ -40,12 +40,12 @@ namespace VectorLab.Research
             }
             var shift=new Vector3((float)OuterLand.ProvingX,Lift0,(float)OuterLand.ProvingZ);foreach(var b in new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea).Obstacles)outerSolids.Add(new StaticBoxContact(b.Min+shift,b.Max+shift));
             foreach(var p in Piers())outerSolids.Add(new StaticBoxContact(new Vector3(p.x-1.6f,(float)OuterLand.Sea-4,p.z-1.6f),new Vector3(p.x+1.6f,p.y,p.z+1.6f)));
-            var end=new Vector3((float)OuterLand.RunwayX,0,0);foreach(int s in new[]{-1,1}){float z=s*(float)(OuterLand.RunwayHalfLength+56);outerSolids.Add(new StaticBoxContact(new Vector3(end.x-26,-.5f,z-.8f),new Vector3(end.x+26,2.2f,z+.8f)));}
-            OuterLights();OuterPlaces();poles.AddRange(outerSolids);
+            var end=new Vector3((float)OuterLand.RunwayX,0,(float)OuterLand.IslandZ);foreach(int s in new[]{-1,1}){float z=end.z+s*(float)(OuterLand.RunwayHalfLength+56);outerSolids.Add(new StaticBoxContact(new Vector3(end.x-26,-.5f,z-.8f),new Vector3(end.x+26,2.2f,z+.8f)));}
+            OuterLights();OuterPlaces();RoadInfraThings();poles.AddRange(outerSolids);
         }
         private const float Lift0=(float)OuterLand.PadY;
         // On the way from the paddock to the course nothing may stand.
-        private static bool Cleared(double x,double z){foreach(var p in OuterLand.Pads)if(p.Sloped&&x>p.X0-3&&x<p.X1+3&&z>p.Z0-3&&z<p.Z1+3)return true;return OuterLand.Edge(x,z,out _,out _)<3.5&&!(Math.Abs(x-OuterLand.CircuitX)<60&&z>800);}
+        private static bool Cleared(double x,double z){foreach(var p in OuterLand.Pads)if(p.Sloped&&x>p.X0-3&&x<p.X1+3&&z>p.Z0-3&&z<p.Z1+3)return true;return OuterLand.Edge(x,z,out _,out _)<3.5&&!(Math.Abs(x-OuterLand.CircuitX)<60&&z>OuterLand.CircuitZ-280);}
 
         // ---- lamps ----
 
@@ -62,6 +62,7 @@ namespace VectorLab.Research
                 // Out in the country only near the crossings.
                 for(double s=w.A.Gate>=0?54:26;s<w.Length-24;s+=step>0?step:34)
                 {
+                    if(w.Elevated&&w.OnBridge(s))continue;
                     if(step==0&&s>130&&s<w.Length-130)continue;int side=(int)Math.Round(s/34)%2==0?1:-1;
                     foreach(int k in high?new[]{-1,1}:new[]{side})
                     {OuterLand.At(w,s,k*(w.Half+(w.OnBridge(s)?.75:1.7)),out double x,out double z,out double y,out double tx,out double tz);if(OuterLand.Edge(x,z,out _,out _)<.4)continue;OuterLamp(x,w.OnBridge(s)?y:OuterLand.Rise(x,z),z,new Vector3((float)(tz*k),0,(float)(-tx*k)),high?10:7.4f,high?2.6f:1.8f);}
@@ -93,7 +94,8 @@ namespace VectorLab.Research
         {
             foreach(var way in OuterLand.Ways)
             {
-                if(way.Name!="East"||way.A.Gate<0)continue;
+                if(way.Elevated)continue;
+                if((way.Name!="East"||way.A.Gate<0)&&way.Name!="SouthEast")continue;
                 double centre=0,nearest=double.PositiveInfinity;
                 for(double s=0;s<way.Length;s+=4)
                 {
@@ -102,6 +104,7 @@ namespace VectorLab.Research
                 }
                 if(nearest>way.Half+2)continue;
                 double start=Math.Max(0,centre-56),end=Math.Min(way.Length,centre+56);
+                OuterLand.At(way,centre,0,out double rx,out double rz,out _,out _,out _);
                 foreach(int side in new[]{-1,1})
                 {
                     Vector3 At(double s,float up)
@@ -109,7 +112,7 @@ namespace VectorLab.Research
                         OuterLand.At(way,s,side*(way.Half+.45),out double x,out double z,out double y,out _,out _);
                         return new Vector3((float)x,(float)y+up,(float)z);
                     }
-                    var rail=on.On(Part.Metal,See.Middle,(float)OuterLand.RiverX(0),0);
+                    var rail=on.On(Part.Metal,See.Middle,(float)rx,(float)rz);
                     for(double s=start;s<end;s+=10)
                     {
                         double next=Math.Min(end,s+10);var foot=At(s,.08f);var tip=At(s,1.05f);
@@ -130,7 +133,7 @@ namespace VectorLab.Research
         {
             var list=new List<Piece>();if(!OuterLand.Here)return list;
             var sw=System.Diagnostics.Stopwatch.StartNew();double Mark(){double ms=sw.Elapsed.TotalMilliseconds;sw.Restart();return ms;}
-            var all=new OuterBuild();Roads(all);Bridge(all);Airfield(all);Proving(all);OuterDraw(all);double propsMs=Mark();
+            var all=new OuterBuild();Roads(all);Bridge(all);DrawRoadInfra(all);Airfield(all);Proving(all);OuterDraw(all);double propsMs=Mark();
             // The land in strips side by side.
             int i0=(int)Math.Floor(OuterLand.West/LandTile),i1=(int)Math.Ceiling(OuterLand.East/LandTile);var strips=new OuterBuild[i1-i0];Parallel.For(0,strips.Length,k=>{var b=strips[k]=new OuterBuild();Land(b,i0+k);});double landMs=Mark();
             readyOuter.Clear();Course(readyOuter);double courseMs=Mark();
@@ -155,12 +158,14 @@ namespace VectorLab.Research
         private static void SeaPlane(List<Piece> list)
         {
             // In squares, so that what is behind the camera is not drawn. Under the shore it goes on for a while.
-            const float size=1500;float y=(float)OuterLand.Sea;for(float x=-13500;x<-1100;x+=size)for(float z=-6000;z<6000;z+=size)
+            const float size=1500;float y=(float)OuterLand.Sea;
+            float w0=(float)(OuterLand.IslandX-150),w1=(float)(OuterLand.IslandX+100),s0=(float)(OuterLand.IslandZ-250),s1=(float)(OuterLand.IslandZ+250);
+            for(float x=-13500;x<-750;x+=size)for(float z=-6000;z<6000;z+=size)
             {
-                float x1=Math.Min(-1050,x+size);var b=new MapBuilder();void Sheet(float a0,float a1,float c0,float c1)
+                float x1=Math.Min(-700,x+size);var b=new MapBuilder();void Sheet(float a0,float a1,float c0,float c1)
                 {
                     // None in the middle of the island, where people walk through the station below.
-                    const float w0=-5400,w1=-5150,s0=-250,s1=250;if(a0<w1&&a1>w0&&c0<s1&&c1>s0){if(w0>a0)Sheet(a0,w0,c0,c1);if(w1<a1)Sheet(w1,a1,c0,c1);float m0=Math.Max(a0,w0),m1=Math.Min(a1,w1);if(s0>c0)Sheet(m0,m1,c0,s0);if(s1<c1)Sheet(m0,m1,s1,c1);return;}
+                    if(a0<w1&&a1>w0&&c0<s1&&c1>s0){if(w0>a0)Sheet(a0,w0,c0,c1);if(w1<a1)Sheet(w1,a1,c0,c1);float m0=Math.Max(a0,w0),m1=Math.Min(a1,w1);if(s0>c0)Sheet(m0,m1,c0,s0);if(s1<c1)Sheet(m0,m1,s1,c1);return;}
                     b.Quad(new Vector3(a0,y,c0),new Vector3(a0,y,c1),new Vector3(a1,y,c1),new Vector3(a1,y,c0),Vector3.up);
                 }
                 Sheet(x,x1,z,z+size);list.Add(new Piece{Part=Part.Sea,Mesh=b.ToPlainMesh(),Far=true,Center=new Vector3(x+size*.5f,0,z+size*.5f),Reach=float.PositiveInfinity,Outer=true});
@@ -197,13 +202,16 @@ namespace VectorLab.Research
         // Both terrain builders use this same 36 m grid. Keep the whole ridge
         // on the outer height field, including the slopes beyond the road strip.
         internal static bool OuterOwns(double x,double z)=>OuterLand.Here&&
-            (x>2540&&Math.Abs(z)<1650||
-            (x>OuterLand.RingEast+OuterLand.Rim-18||x<OuterLand.RingWest-OuterLand.Rim+18)&&Math.Abs(z-OuterLand.GateZ)<74);
+            (x>2540&&Math.Abs(z)<1850
+            ||z<OuterLand.RingSouth-55
+            ||(x>OuterLand.RingEast+OuterLand.Rim-18||x<OuterLand.RingWest-OuterLand.Rim+18)&&Math.Abs(z-OuterLand.GateZ)<74
+            ||z<OuterLand.RingSouth-OuterLand.Rim+18&&Math.Abs(x-OuterLand.SouthGateX)<74);
         private static double SoilAt(double x,double z)
         {
             bool bridge=OuterLand.Find(x,z,out var w,out double s,out _)&&w.OnBridge(s);double y=bridge?OuterLand.Ground(x,z):OuterLand.Rise(x,z);if(bridge)return y;
             // A hair below the lawn of the city where both meet.
             if(Math.Abs(z-OuterLand.GateZ)<90&&Math.Max(x-OuterLand.RingEast,OuterLand.RingWest-x)<46)y-=.008*(1-OuterLand.Smooth((Math.Max(x-OuterLand.RingEast,OuterLand.RingWest-x)-30)/14));
+            if(Math.Abs(x-OuterLand.SouthGateX)<90&&OuterLand.RingSouth-z<46&&OuterLand.RingSouth-z>0)y-=.008*(1-OuterLand.Smooth((OuterLand.RingSouth-z-30)/14));
             // Below everything that is paved it dips away, so that it never shows through.
             double d=OuterLand.Edge(x,z,out _,out _);if(d<0)y-=Math.Min(.4,.05+.12*-d);
             if(OuterLand.OnCircuit(x,z)){OuterLand.ToCircuit(x,z,out double lx,out double lz);if(Circuit.InPit(lx,lz)||Circuit.Nearest(lx,lz,out var at)&&Math.Abs(at.Side)<10)y-=.14;}
@@ -211,7 +219,10 @@ namespace VectorLab.Research
         }
         // The verge of the ring belongs to the city.
         private const double RingVerge=11.8;
-        private static bool AtRing(double x,double z,double size)=>x-size*.5<OuterLand.RingEast+RingVerge&&x+size*.5>OuterLand.RingEast||x+size*.5>OuterLand.RingWest-RingVerge&&x-size*.5<OuterLand.RingWest;
+        private static bool AtRing(double x,double z,double size)=>
+            x-size*.5<OuterLand.RingEast+RingVerge&&x+size*.5>OuterLand.RingEast
+            ||x+size*.5>OuterLand.RingWest-RingVerge&&x-size*.5<OuterLand.RingWest
+            ||z+size*.5>OuterLand.RingSouth-RingVerge&&z-size*.5<OuterLand.RingSouth&&Math.Abs(x-OuterLand.SouthGateX)<90;
         private static bool Finer(double x,double z,double size,int kind)
         {
             if(size<=2.3)return false;if(AtRing(x,z,size))return true;bool bridge=OuterLand.Find(x,z,out var w,out double s,out _)&&w.OnBridge(s);double d=OuterLand.Edge(x,z,out _,out _);if(!bridge&&Math.Abs(d)<size*.72+1.5)return true;
@@ -228,7 +239,7 @@ namespace VectorLab.Research
             // agree at the centre yet leave a visible straight cut along its diagonal.
             if(ridge&&size>9.1)return true;
             double minCell=ridge?(Math.Abs(z-OuterLand.GateZ)<240?2.3:4.6):9.1;
-            if(size>minCell&&(x>2400||x<-760&&x>-1300)&&!bridge)            {
+            if(size>minCell&&(x>2400||x<-760&&x>-1300||z<-900)&&!bridge)            {
                 double h=size*.5,a=OuterLand.Rise(x-h,z-h),b=OuterLand.Rise(x+h,z-h),c=OuterLand.Rise(x-h,z+h),e=OuterLand.Rise(x+h,z+h);
                 for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){double u=.5+i*.28,v=.5+j*.28;if(Math.Abs(OuterLand.Rise(x+(2*u-1)*h,z+(2*v-1)*h)-(a*(1-u)+b*u)*(1-v)-(c*(1-u)+e*u)*v)>.5)return true;}
             }
@@ -600,16 +611,16 @@ namespace VectorLab.Research
         }
         private static void Airfield(OuterBuild on)
         {
-            var marks=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway).Markings;double z=-OuterLand.RunwayHalfLength;
+            var marks=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway).Markings;double z0=OuterLand.IslandZ,z=z0-OuterLand.RunwayHalfLength;
             // On the far runway aircraft land: no lines for test drives there.
             Marks(on,marks,OuterLand.RunwayX,z,m=>Math.Abs(m.Center.x)<26&&m.Kind!=RefinedDrivingTrack.MarkKind.Blue&&m.Size.x<100,See.Wide);Marks(on,marks,OuterLand.FarRunwayX,z,m=>Math.Abs(m.Center.x)<26&&m.Kind==RefinedDrivingTrack.MarkKind.White&&m.Size.x<100,See.Wide);
-            float taxi=(float)OuterLand.TaxiX,end=(float)OuterLand.RunwayHalfLength;for(float a=-end;a<end;a+=OuterTile)on.On(Part.LineYellow,See.Middle,taxi,a+OuterTile*.5f).Quad(new Vector3(taxi-.15f,Lift0+.03f,a),new Vector3(taxi+.15f,Lift0+.03f,a),new Vector3(taxi+.15f,Lift0+.03f,Math.Min(end,a+OuterTile)),new Vector3(taxi-.15f,Lift0+.03f,Math.Min(end,a+OuterTile)),Vector3.up);
+            float taxi=(float)OuterLand.TaxiX,end=(float)OuterLand.RunwayHalfLength,fz0=(float)z0;for(float a=-end;a<end;a+=OuterTile)on.On(Part.LineYellow,See.Middle,taxi,fz0+a+OuterTile*.5f).Quad(new Vector3(taxi-.15f,Lift0+.03f,fz0+a),new Vector3(taxi+.15f,Lift0+.03f,fz0+a),new Vector3(taxi+.15f,Lift0+.03f,fz0+Math.Min(end,a+OuterTile)),new Vector3(taxi-.15f,Lift0+.03f,fz0+Math.Min(end,a+OuterTile)),Vector3.up);
             foreach(double x in new[]{OuterLand.RunwayX,OuterLand.FarRunwayX})
             {
                 void Light(double lx,double lz,Part part){float cx=(float)(x+lx),cz=(float)(z+lz);on.On(part,See.Wide,cx,cz).Box(cx-.16f,cx+.16f,Lift0,Lift0+.34f,cz-.16f,cz+.16f);}
                 for(double a=0;a<=2*end;a+=60){Light(-29,a,Part.Lamp);Light(29,a,Part.Lamp);}for(int i=-10;i<=10;i++){Light(2.2*i,-32,Part.Lamp);Light(2.2*i,2*end+32,Part.Red);}
             }
-            foreach(int s in new[]{-1,1}){float x=(float)OuterLand.RunwayX,cz=s*(end+56);on.On(Part.Wall,See.Middle,x,cz).Box(x-26,x+26,0,2.2f,cz-.8f,cz+.8f);on.On(Part.Red,See.Middle,x,cz).Box(x-26.02f,x+26.02f,1.3f,1.8f,cz-.82f,cz+.82f);}
+            foreach(int s in new[]{-1,1}){float x=(float)OuterLand.RunwayX,cz=fz0+s*(end+56);on.On(Part.Wall,See.Middle,x,cz).Box(x-26,x+26,0,2.2f,cz-.8f,cz+.8f);on.On(Part.Red,See.Middle,x,cz).Box(x-26.02f,x+26.02f,1.3f,1.8f,cz-.82f,cz+.82f);}
         }
 
         // ---- the proving ground ----

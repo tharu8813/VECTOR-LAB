@@ -112,12 +112,12 @@ namespace VectorLab.Research
                 OpenWindows(ref state);PlaceEars(ref state,dt);
                 if(CityActive&&!Below&&!Riding)
                 {
-                    double outside=1-state.Tunnel;
+                    double outside=(1-state.Tunnel)*(OnFoot&&UnderRoof?.15:1);
                     state.City*=outside;state.Nature*=outside;state.Coast*=outside;
                     if(!OnFoot||InTunnelNow)
                     {
-                        state.Rain=weather.Rain*(.12+.88*outside);
-                        state.Wet=weather.Film*outside;
+                        state.Rain=weather.Rain*(.12+.88*(1-state.Tunnel));
+                        state.Wet=weather.Film*(1-state.Tunnel);
                     }
                 }
                 for(int i=0;i<4;i++)if(pendingKerb[i]>0)drivingAudio.Kerb(i,pendingKerb[i]);

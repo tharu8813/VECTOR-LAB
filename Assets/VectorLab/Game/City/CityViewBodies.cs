@@ -22,9 +22,9 @@ namespace VectorLab.Research
         private bool DrawBody(DrawnCar d,float share,Vector3 eye,bool lit)
         {
             var rig=d.Car.Rig;if(rig==null)return false;
-            TownRig.State a=rig.Before,b=rig.Now;var root=d.Root.transform;d.SetVisible(true);
+            TownRig.State a=rig.Before,b=rig.Now;var root=d.Root.transform;d.SetVisible(true);Cast(d.Renderer,true);
             var place=Vector3.Lerp(a.Origin,b.Origin,share);var turn=Quaternion.Slerp(Turned(a.Frame),Turned(b.Frame),share);root.localPosition=place;root.localRotation=turn;d.Placed=false;
-            Fold(d,rig);Blink(d,d.Car,(place-eye).magnitude);Dress(d,0,lit);
+            Fold(d,rig);Blink(d,d.Car,(place-eye).magnitude);Dress(d,0,lit);ApplyCarFade(d,1f,1f);
             if(d.Wheels==null)return true;
             var back=Quaternion.Inverse(turn);
             for(int i=0;i<4;i++)

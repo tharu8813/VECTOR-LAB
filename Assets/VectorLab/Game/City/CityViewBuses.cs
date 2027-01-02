@@ -10,7 +10,7 @@ namespace VectorLab.Research
     // lights at the front, and the shelters where people wait.
     public sealed partial class CityView
     {
-        private const float FarBusInside=60,FarBusRider=46,DropBusRider=62;
+        private const float FarBusInside=140,FarBusRider=120,DropBusRider=150;
         private sealed class DrawnBus
         {
             public CityLife.BusRun Run;public GameObject Inside;public readonly Transform[] Leaves=new Transform[4];public MeshRenderer Buttons;public GameObject Stopping;public Transform Mark;

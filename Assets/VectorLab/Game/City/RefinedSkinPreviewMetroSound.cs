@@ -19,11 +19,19 @@ namespace VectorLab.Research
         private AudioSource trainOnce;
         private TrainSynthVoice trainSynth;
         private Vector3 trainAudioAt;
+        private float trainTalkGain;
         private void PlaceTrainSource(AudioSource src,Vector3 worldAt,bool riding)
         {
             if(src==null)return;
             src.transform.position=worldAt;
-            src.spatialBlend=riding?.20f:.92f;src.minDistance=4f;src.maxDistance=58f;src.rolloffMode=AudioRolloffMode.Logarithmic;src.spread=riding?90f:28f;
+            src.spatialBlend=riding?.20f:.72f;src.minDistance=14f;src.maxDistance=75f;src.rolloffMode=AudioRolloffMode.Logarithmic;src.spread=riding?90f:55f;
+        }
+        // Station PA loudspeakers line the whole platform ceiling, so announcements stay clear anywhere on the platform.
+        private void PlaceAnnouncementSource(AudioSource src,Vector3 worldAt,bool riding)
+        {
+            if(src==null)return;
+            src.transform.position=worldAt;
+            src.spatialBlend=riding?.15f:.28f;src.minDistance=30f;src.maxDistance=95f;src.rolloffMode=AudioRolloffMode.Logarithmic;src.spread=120f;
         }
         private void Hear(MetroCall call,double time,float away)
         {
@@ -40,9 +48,9 @@ namespace VectorLab.Research
             }
             else if(drivingCamera!=null)trainAudioAt=drivingCamera.transform.position;
             PlaceTrainSource(trainOnce,call.Middle,Riding);
-            PlaceTrainSource(trainTalk,Riding?trainAudioAt:call.Middle+Vector3.up*2.8f,Riding);
+            PlaceAnnouncementSource(trainTalk,Riding?trainAudioAt:call.Middle+Vector3.up*2.8f,Riding);
             // On the platform one hears it come and go, up at the street only faintly, and in the car always all around.
-            float gain=Riding?1:away>60*60||!Below&&!UnderRoof?0:Below?1:.22f;double round=track.Round,before=stopBefore;bool here=true;
+            float gain=Riding?1:away>60*60||!Below&&!UnderRoof?0:Below?1:.22f;trainTalkGain=gain;double round=track.Round,before=stopBefore;bool here=true;
             // The time that is drawn may slip back by a part of a step; nothing is said twice for that.
             if(before>u&&before-u<round*.5)u=before;stopBefore=u;
             // In a train between the stops the platforms are out of hearing.
@@ -65,7 +73,7 @@ namespace VectorLab.Research
             else{synth.Side=0;synth.Behind=0;}
             float talk=trainTalk!=null&&trainTalk.isPlaying?.72f:1;synth.Loud=gain*.85f*talk;synth.Hall=Riding?0:gain*.8f;
         }
-        private void QuietTrains(bool talk=true){if(trainSynth!=null&&trainSynth.Synth!=null){trainSynth.Synth.Loud=0;trainSynth.Synth.Hall=0;}if(trainOnce!=null&&trainOnce.isPlaying)trainOnce.Stop();if(talk){trainWords.Clear();trainShaped=null;if(trainTalk!=null){trainTalk.Stop();trainTalk.volume=0;}}else if(trainTalk!=null)trainTalk.volume=0;}
+        private void QuietTrains(bool talk=true){trainTalkGain=0;if(trainSynth!=null&&trainSynth.Synth!=null){trainSynth.Synth.Loud=0;trainSynth.Synth.Hall=0;}if(trainOnce!=null&&trainOnce.isPlaying)trainOnce.Stop();if(talk){trainWords.Clear();trainShaped=null;if(trainTalk!=null){trainTalk.Stop();trainTalk.volume=0;}}else if(trainTalk!=null)trainTalk.volume=0;}
         private void TrainNoise(TrainSounds.Noise what,float gain)
         {
             if(soundMuted||Application.isBatchMode||!running)return;if(trainOnce==null){var g=new GameObject("TrainOnce");g.transform.SetParent(transform,false);trainOnce=g.AddComponent<AudioSource>();trainOnce.playOnAwake=false;trainOnce.dopplerLevel=0;PlaceTrainSource(trainOnce,trainAudioAt,Riding);}
@@ -108,11 +116,11 @@ namespace VectorLab.Research
         {
             if(Application.isBatchMode)return;
             if(soundMuted||!running){if(trainTalk!=null)trainTalk.volume=0;return;}
-            float now=Time.unscaledTime;if(trainTalk!=null)trainTalk.volume=Riding?.62f:.52f;
+            float now=Time.unscaledTime;float talkVolume=(Riding?.68f:.76f)*(Riding?1f:trainTalkGain);if(trainTalk!=null)trainTalk.volume=talkVolume;
             if(trainShaped!=null)
             {
                 if(!trainShaped.IsCompleted)return;var made=trainShaped;trainShaped=null;if(made.IsFaulted){Debug.LogWarning("VECTOR LAB TRAIN VOICE | "+made.Exception?.GetBaseException().Message);return;}var data=made.Result;
-                if(trainTalk==null){var g=new GameObject("TrainTalk");g.transform.SetParent(transform,false);trainTalk=g.AddComponent<AudioSource>();trainTalk.playOnAwake=false;trainTalk.dopplerLevel=0;trainTalk.volume=soundMuted?0:.55f;PlaceTrainSource(trainTalk,trainAudioAt,Riding);}
+                if(trainTalk==null){var g=new GameObject("TrainTalk");g.transform.SetParent(transform,false);trainTalk=g.AddComponent<AudioSource>();trainTalk.playOnAwake=false;trainTalk.dopplerLevel=0;trainTalk.volume=soundMuted?0:talkVolume;PlaceAnnouncementSource(trainTalk,Riding?trainAudioAt:trainAudioAt+Vector3.up*2.8f,Riding);}
                 if(trainWord!=null)Destroy(trainWord);trainWord=AudioClip.Create("Announcement",data.Length,1,trainRate,false);trainWord.SetData(data,0);trainTalk.clip=trainWord;trainTalk.Play();
                 if(trainSpoken++<40)Debug.Log("VECTOR LAB TRAIN VOICE | says "+trainSays+", "+trainWord.length.ToString("F1",System.Globalization.CultureInfo.InvariantCulture)+" s");return;
             }

@@ -5,6 +5,7 @@
 //   _IridescenceThickness  dust on the lower body, 0..1
 //   _Thickness             0: paint. Other parts of a car: .25 tyre (_BaseColorMap is the height of its side), .5 brake disc, .75 lens of a lamp
 float _VectorRain;
+#include "Assets/VectorLab/Game/Hdrp/VectorLabDissolve.hlsl"
 
 float3 PaintDice(float3 p)
 {
@@ -117,6 +118,7 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
         else if (_Thickness < .6) PaintDisc(at, part, surfaceData, lean);
         else builtinData.emissiveColor *= PaintLens(at, -TransformWorldToObjectDir(V), part, surfaceData, lean);
         surfaceData.normalWS = normalize(surfaceData.normalWS + TransformObjectToWorldDir(lean + 1e-6, false)); surfaceData.baseColor = saturate(surfaceData.baseColor);
+        VectorLabApplyFade(posInput, surfaceData, builtinData);
         return;
     }
     float3 N = surfaceData.normalWS; float facing = saturate(dot(N, V)), painted = 1;
@@ -175,4 +177,5 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
     surfaceData.coatMask *= coat;
 #endif
 #endif
+    VectorLabApplyFade(posInput, surfaceData, builtinData);
 }

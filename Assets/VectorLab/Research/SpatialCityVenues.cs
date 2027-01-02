@@ -172,7 +172,7 @@ namespace VectorLab.Research
             // The last one lies beyond the sea, under the forecourt of the airport, with two ways down before its doors.
             void AtTerminal(Design d)
             {
-                const float front=-5272.5f,from=-23;var s=new Site{Design=d,Side=1,Block=-1,Walk=4,Kerb=front,X0=front-d.Deep,X1=front,Z0=from,Z1=from+d.Wide,Far=true};s.GX0=s.X0;s.GX1=front+d.Setback;s.GZ0=from;s.GZ1=s.Z1+16;
+                float front=-5272.5f+(float)OuterLand.AirportShiftX,from=-23+(float)OuterLand.AirportShiftZ;var s=new Site{Design=d,Side=1,Block=-1,Walk=4,Kerb=front,X0=front-d.Deep,X1=front,Z0=from,Z1=from+d.Wide,Far=true};s.GX0=s.X0;s.GX1=front+d.Setback;s.GZ0=from;s.GZ1=s.Z1+16;
                 float z=from+Sides+34.3f;s.Across=new Opposite{X=front-2.2f,Z=z,AlongZ=true,Way=1,Corridor=26,Block=-1,X0=front-4.4f,X1=front,Z0=z-8,Z1=z+6};
                 s.Id=list.Count;s.Seed=1000+s.Id*37;foreach(var o in list)if(o.Sort==d.Sort)s.Number++;s.Board=SpatialCityNames.Board(d,s.Number);list.Add(s);
             }

@@ -136,10 +136,25 @@ namespace VectorLab.Research
         private static (double X,double Z,double Dx,double Dz,string Korean,string English) C(double x,double z,double dx,double dz,string korean=null,string english=null)=>(x,z,dx,dz,korean,english);
         private static readonly (string Number,double Pace,(double X,double Z,double Dx,double Dz,string Korean,string English)[] Calls)[] outside=
         {
-            ("51",9.5,new[]{C(1718,-165,1,0),C(2199,-165,1,0),C(3400,40,1,0,"들녘 입구","Field Road"),C(3810,790,.5,-.85,"햇살마을","Sunny Village"),C(3950,560,.5,-.85,"과수원 고개","Orchard Hill"),C(4790,430,0,1,"레이싱 서킷","Racing Circuit"),C(4550,-285,0,-1,"주행·충돌 시험장","Proving Ground"),
-                C(4000,-400,0,-1,"저수지 동편","Reservoir East"),C(4110,-684,1,.35,"솔밭마을","Pine Village"),C(3650,-160,1,0,"저수지 서편","Reservoir West"),C(2048,127,-1,0),C(1808,127,-1,0)}),
-            ("601",15,new[]{C(2048,127,-1,0),C(1808,127,-1,0),C(1447,127,-1,0),C(432,127,-1,0),C(-5120,420,-1,0,"인만공항 주차장","Airport Car Park"),C(-5262,150,0,-1,"인만공항 북측","Inman Airport North"),C(-5262,-150,0,-1,"인만공항 남측","Inman Airport South"),
-                C(-159,-165,1,0),C(341,-165,1,0),C(848,-165,1,0),C(1242,-165,1,0),C(1718,-165,1,0),C(2199,-165,1,0)}),
+            ("51",9.8,new[]{
+                C(1718,-165,1,0),C(2199,-165,1,0),
+                C(3400,110,1,0,"들녘 입구","Field Road"),
+                C(3680,1280,.5,-.85,"햇살마을","Sunny Village"),
+                C(3920,520,.5,-.85,"햇살저수지","Haetsal Reservoir"),
+                C(4860,540,0,1,"레이싱 서킷","Racing Circuit"),
+                C(4180,-350,0,-1,"청류강변","Cheongryu Riverside"),
+                C(3720,-1940,1,.45,"솔밭마을","Pine Village"),
+                C(1880,-1470,0,-1,"주행·충돌 시험장","Proving Ground"),
+                C(1880,-760,0,1,"청룡신도시","Cheongryong New Town"),
+                C(2048,127,-1,0),C(1808,127,-1,0)
+            }),
+            ("601",15,new[]{
+                C(2048,127,-1,0),C(1808,127,-1,0),C(1447,127,-1,0),C(432,127,-1,0),
+                C(-5120+OuterLand.AirportShiftX,420+OuterLand.AirportShiftZ,-1,0,"인만공항 주차장","Airport Car Park"),
+                C(-5262+OuterLand.AirportShiftX,150+OuterLand.AirportShiftZ,0,-1,"인만공항 북측","Inman Airport North"),
+                C(-5262+OuterLand.AirportShiftX,-150+OuterLand.AirportShiftZ,0,-1,"인만공항 남측","Inman Airport South"),
+                C(-159,-165,1,0),C(341,-165,1,0),C(848,-165,1,0),C(1242,-165,1,0),C(1718,-165,1,0),C(2199,-165,1,0)
+            }),
         };
         private static Stop Outer(RoadNetwork net,(double X,double Z,double Dx,double Dz,string Korean,string English) c)
         {

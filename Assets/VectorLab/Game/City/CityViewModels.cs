@@ -9,9 +9,9 @@ namespace VectorLab.Research
     // many small things only those about the eye exist: they are taken from a store and go back to it.
     public sealed partial class CityView
     {
-        private const float Yard=24,MostSeen=90;
+        private const float Yard=24,MostSeen=260;
         // Metres up to which a tree has all its leaves, and up to which it is drawn by itself.
-        private const float TreeNear=34,TreeMiddle=80,TreeShadow=230;
+        private const float TreeNear=45,TreeMiddle=120,TreeShadow=520;
         // Things put up in one picture. Whoever drives fast needs about ten.
         private const int PutUp=60;
         private StreetModels shapesOfStreets;
@@ -21,8 +21,10 @@ namespace VectorLab.Research
         private readonly Dictionary<(string,int),(Mesh Mesh,Material[] Looks)[]> streetShapes=new Dictionary<(string,int),(Mesh,Material[])[]>();
         private readonly Dictionary<(string,int),Stack<Transform>> store=new Dictionary<(string,int),Stack<Transform>>();
         private sealed class Plot{public Vector2 Middle;public readonly List<SpatialCityScenery.Model> Things=new List<SpatialCityScenery.Model>();public readonly List<Transform> Up=new List<Transform>();public bool Wanted;}
+        private sealed class ModelFade{public Transform Root;public Renderer[] Renderers;public (string,int) Key;public float Fade;public bool Leaving;}
         private readonly List<Plot> plots=new List<Plot>();
         private readonly List<(float Away,Plot Plot)> building=new List<(float,Plot)>();
+        private readonly List<ModelFade> modelFades=new List<ModelFade>();
         private Vector3 plotsFrom=new Vector3(1e9f,0,0);
 
         // The trees of a small place together: one by one near by, and as a single mesh further away.
@@ -34,7 +36,7 @@ namespace VectorLab.Research
                 if(bark==null||leaf==null){Debug.LogError("Missing material for trees");}
                 else
                 {
-                    var wood=new Material(bark){name="Tree bark",enableInstancing=true};var leaves=new Material(leaf){name="Tree leaves",enableInstancing=true};leaves.SetShaderPassEnabled("MotionVectors",true);materials.Add(wood);materials.Add(leaves);var both=new[]{wood,leaves};var one=new[]{leaves};
+                    var wood=RenderMaterials.AdoptFade(new Material(bark){name="Tree bark",enableInstancing=true});var leaves=RenderMaterials.AdoptFade(new Material(leaf){name="Tree leaves",enableInstancing=true});leaves.SetShaderPassEnabled("MotionVectors",true);materials.Add(wood);materials.Add(leaves);var both=new[]{wood,leaves};var one=new[]{leaves};
                     var all=new GameObject("Trees").transform;all.SetParent(root.transform,false);var shapes=new Mesh[TreeShape.Kinds*TreeShape.Shapes*2];
                     Mesh Shape(TreeShape.Kind kind,int shape,int level)
                     {
@@ -58,7 +60,7 @@ namespace VectorLab.Research
                         var far=Item("Far trees",place,mesh,one);far.transform.localPosition=-grove.Center;far.motionVectorGenerationMode=MotionVectorGenerationMode.Object;
                         var group=place.gameObject.AddComponent<LODGroup>();group.fadeMode=LODFadeMode.CrossFade;group.animateCrossFading=true;var levels=new[]{new LOD(.9f,near),new LOD(.5f,middle),new LOD(.001f,new Renderer[]{far})};group.SetLODs(levels);group.RecalculateBounds();
                         levels[0].screenRelativeTransitionHeight=Mathf.Min(.97f,group.size/(1.155f*(TreeNear+group.size*.5f)));levels[1].screenRelativeTransitionHeight=Mathf.Min(.9f,group.size/(1.155f*(TreeMiddle+group.size*.5f)));levels[2].screenRelativeTransitionHeight=.0012f;group.SetLODs(levels);
-                        Limit(far,grove.Center,float.PositiveInfinity,TreeShadow,horizon:245);
+                        Limit(far,grove.Center,float.PositiveInfinity,TreeShadow,horizon:800);
                         if(staged&&swSlice.ElapsedMilliseconds>=12)yield return .8f*gi/Mathf.Max(1,groves.Count);
                     }
                 }
@@ -77,9 +79,9 @@ namespace VectorLab.Research
             for(int i=0;i<looks.Length;i++)
             {
                 var saved=Resources.Load<Material>("Surfaces/"+StreetModels.Looks[i]);if(saved==null){Debug.LogError("Missing material "+StreetModels.Looks[i]);yield break;}
-                looks[i]=new Material(saved){name=StreetModels.Looks[i],enableInstancing=true};materials.Add(looks[i]);
+                looks[i]=RenderMaterials.AdoptFade(new Material(saved){name=StreetModels.Looks[i],enableInstancing=true});materials.Add(looks[i]);
             }
-            streetLooks=looks;streetRoot=new GameObject("Street models").transform;streetRoot.SetParent(root.transform,false);thingsReach=Mathf.Clamp(62*QualitySettings.lodBias,45,MostSeen);
+            streetLooks=looks;streetRoot=new GameObject("Street models").transform;streetRoot.SetParent(root.transform,false);thingsReach=Mathf.Clamp(190*QualitySettings.lodBias,150,MostSeen);
             var at=new Dictionary<(int,int),Plot>();
             foreach(var m in places)
             {
@@ -119,7 +121,7 @@ namespace VectorLab.Research
             // Each shape serves up to so many metres, however large the thing is.
             for(int s=0;s<levels.Length;s++)
             {
-                float metres=levels.Length==1||s==levels.Length-1?200:9;levels[s].screenRelativeTransitionHeight=Mathf.Min(.98f-s*.01f,group.size/(1.155f*metres));
+                float metres=levels.Length==1||s==levels.Length-1?420:14;levels[s].screenRelativeTransitionHeight=Mathf.Min(.98f-s*.01f,group.size/(1.155f*metres));
             }
             group.SetLODs(levels);return go.transform;
         }
@@ -127,6 +129,16 @@ namespace VectorLab.Research
         private void ShowModels(Vector3 eye,bool jump)
         {
             if(streetLooks==null)return;
+            if(jump)
+            {
+                for(int k=modelFades.Count-1;k>=0;k--)
+                {
+                    var mf=modelFades[k];
+                    for(int r=0;r<mf.Renderers.Length;r++)RenderMaterials.SetFade(mf.Renderers[r],1f,1f);
+                    if(mf.Leaving){mf.Root.gameObject.SetActive(false);if(!store.TryGetValue(mf.Key,out var free))store.Add(mf.Key,free=new Stack<Transform>());free.Push(mf.Root);}
+                }
+                modelFades.Clear();
+            }
             if(jump||(eye-plotsFrom).sqrMagnitude>16)
             {
                 plotsFrom=eye;building.Clear();
@@ -135,7 +147,18 @@ namespace VectorLab.Research
                     float away=(p.Middle-new Vector2(eye.x,eye.z)).magnitude;p.Wanted=away<thingsReach+Yard*(p.Up.Count>0?1:.5f);
                     if(p.Wanted){if(p.Up.Count<p.Things.Count)building.Add((away,p));continue;}
                     if(p.Up.Count==0)continue;
-                    for(int i=0;i<p.Up.Count;i++){var m=p.Things[i];var t=p.Up[i];t.gameObject.SetActive(false);if(!store.TryGetValue((m.Name,m.Pieces),out var free))store.Add((m.Name,m.Pieces),free=new Stack<Transform>());free.Push(t);}
+                    for(int i=0;i<p.Up.Count;i++)
+                    {
+                        var m=p.Things[i];var t=p.Up[i];var key=(m.Name,m.Pieces);
+                        if(jump)
+                        {
+                            t.gameObject.SetActive(false);if(!store.TryGetValue(key,out var free))store.Add(key,free=new Stack<Transform>());free.Push(t);
+                        }
+                        else
+                        {
+                            modelFades.Add(new ModelFade{Root=t,Renderers=t.GetComponentsInChildren<Renderer>(),Key=key,Fade=1f,Leaving=true});
+                        }
+                    }
                     p.Up.Clear();
                 }
                 building.Sort((a,b)=>b.Away.CompareTo(a.Away));
@@ -145,10 +168,42 @@ namespace VectorLab.Research
                 var p=building[building.Count-1].Plot;
                 for(;left>0&&p.Up.Count<p.Things.Count;left--)
                 {
-                    var m=p.Things[p.Up.Count];Transform t;if(store.TryGetValue((m.Name,m.Pieces),out var free)&&free.Count>0)t=free.Pop();else t=Thing(m.Name,m.Pieces);
+                    var m=p.Things[p.Up.Count];var key=(m.Name,m.Pieces);Transform t;if(store.TryGetValue(key,out var free)&&free.Count>0)t=free.Pop();else t=Thing(m.Name,m.Pieces);
                     t.localPosition=m.At;t.localRotation=Quaternion.LookRotation(m.Way);t.localScale=Vector3.one*m.Scale;t.gameObject.SetActive(true);p.Up.Add(t);
+                    if(!jump)
+                    {
+                        var rs=t.GetComponentsInChildren<Renderer>();
+                        for(int r=0;r<rs.Length;r++)RenderMaterials.SetFade(rs[r],.01f,.01f);
+                        modelFades.Add(new ModelFade{Root=t,Renderers=rs,Key=key,Fade=.01f,Leaving=false});
+                    }
                 }
                 if(p.Up.Count==p.Things.Count)building.RemoveAt(building.Count-1);
+            }
+            if(modelFades.Count>0&&step>0)
+            {
+                float delta=Mathf.Min(step,.08f)*2.6f;
+                for(int k=modelFades.Count-1;k>=0;k--)
+                {
+                    var mf=modelFades[k];
+                    mf.Fade=Mathf.MoveTowards(mf.Fade,mf.Leaving?0f:1f,delta);
+                    if(mf.Leaving&&mf.Fade<=.01f)
+                    {
+                        for(int r=0;r<mf.Renderers.Length;r++)RenderMaterials.SetFade(mf.Renderers[r],1f,1f);
+                        mf.Root.gameObject.SetActive(false);
+                        if(!store.TryGetValue(mf.Key,out var free))store.Add(mf.Key,free=new Stack<Transform>());
+                        free.Push(mf.Root);
+                        modelFades.RemoveAt(k);
+                    }
+                    else if(!mf.Leaving&&mf.Fade>=.999f)
+                    {
+                        for(int r=0;r<mf.Renderers.Length;r++)RenderMaterials.SetFade(mf.Renderers[r],1f,1f);
+                        modelFades.RemoveAt(k);
+                    }
+                    else
+                    {
+                        for(int r=0;r<mf.Renderers.Length;r++)RenderMaterials.SetFade(mf.Renderers[r],mf.Fade,mf.Fade);
+                    }
+                }
             }
         }
     }

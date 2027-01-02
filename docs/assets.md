@@ -98,4 +98,13 @@ The city bus is a file of its own: `Bus.bytes` (`3a5687034449f5b786127aae75572ea
 - Made in code for this project (no third-party copyrighted logos, fonts, icons or ringtones):
   - Smartphone frame, wallpapers, icons, status bar, animations, camera and apps (`Assets/VectorLab/Game/Phone/RefinedSkinPreviewPhone*.cs`, `PhoneOs.cs`).
   - Procedural UI tones, shutter and ringtone (`RefinedSkinPreviewPhone.cs`), reversing beep and winch of the tow truck (`RefinedSkinPreviewDispatch.cs`).
+
+## Everyday city ambience, citizen voices and footsteps (`LivingAudio`)
+
+- Studio foley & crowd ambience: [The Red Library](https://archive.org/details/Red_Library_Footsteps_1) on Internet Archive (`Red_Library_Footsteps_1..4`, `Red_Library_Crowds_Indoor_1`, `Red_Library_Crowds_Outdoor`, `Red_Library_Voices_Mixed`).
+  - License: CC0 1.0 Universal Public Domain Dedication (`https://creativecommons.org/publicdomain/zero/1.0/`).
+- Field recordings (including Seoul subway station, Seoul park birds, Yangjaecheon crickets, Korean conversation, cafe, mini-market, city fountain, and subway train ride): [Radio Aporee](https://archive.org/details/aporee_46845_53191) on Internet Archive (`aporee_46845_53191`, `aporee_17552_20430`, `aporee_31082_35727`, `aporee_74573_87272`, `aporee_36745_42107`, `aporee_46843_53189`, `aporee_46847_53193`, `aporee_51618_58912`).
+  - License: Public Domain Mark 1.0 (`https://creativecommons.org/publicdomain/mark/1.0/`).
+- Changes: footsteps and running breaths sliced at transient onsets into individual mono Ogg Vorbis clips (`Resources/LivingAudio/Steps/`, 64 files); ambiences normalized and overlap-crossfaded into seamless 9–16 s stereo loops including quiet/empty base layers for crowd-responsive mixing (`Resources/LivingAudio/Ambience/`, 13 files); laughter snippets (`Resources/LivingAudio/Voices/laugh_0..2.ogg`).
+- Korean citizen phone & topic-matched conversation voices (`Resources/LivingAudio/Voices/{phone,street,dining,park,spot}_{m,w}_*.ogg`, 116 clips): generated at high bitrate (24 kHz 96 kbps / Opus) with Microsoft Edge Korean & Multilingual v2 Neural TTS (`ko-KR-InJoonNeural`, `ko-KR-HyunsuMultilingualNeural`, `ko-KR-SunHiNeural`, `en-US-BrianMultilingualNeural`, `en-US-AvaMultilingualNeural`, `en-US-EmmaMultilingualNeural`) across 6 male and 6 female vocal personas and 5 everyday Seoul topics.
   - Tow truck livery, Hangul stroke glyphs, amber lamps, mast, boom, hook, cable, wheel lift and the uniform of its driver (`Assets/VectorLab/Game/City/CityViewServices.cs`, built on top of the existing `Fleet.bytes` and `People.bytes` assets).

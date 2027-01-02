@@ -12,7 +12,8 @@ namespace VectorLab.Research
         {
             public readonly Vector3 At;public readonly float Turn;public readonly int Look;public Airliner(double x,double z,double turn,int look){At=new Vector3((float)x,Lift0,(float)z);Turn=(float)turn;Look=look;}
         }
-        public const float PierEnd=-5640,PierHalf=18,JetLong=62,JetSpan=58,TowerX=-5478,TowerZ=430,TowerHigh=62;
+        private const float Ax=(float)OuterLand.AirportShiftX,Az=(float)OuterLand.AirportShiftZ;
+        public const float PierEnd=-5640+Ax,PierHalf=18,JetLong=62,JetSpan=58,TowerX=-5478+Ax,TowerZ=430+Az,TowerHigh=62;
         private static List<Airliner> jets;
         // Where they stand, their noses towards the building; the turn is that of the frame, 0 towards +z.
         public static IReadOnlyList<Airliner> Jets
@@ -20,11 +21,11 @@ namespace VectorLab.Research
             get
             {
                 if(jets!=null)return jets;var list=new List<Airliner>();int look=0;const double gap=12+JetLong*.5;
-                foreach(double x in new[]{-5470.0,-5536,-5602})foreach(int s in new[]{-1,1})list.Add(new Airliner(x,s*(PierHalf+gap),s>0?Math.PI:0,look++));list.Add(new Airliner(PierEnd-gap,0,Math.PI*.5,look++));
-                foreach(double z in new[]{126.0,196})foreach(int s in new[]{-1,1})list.Add(new Airliner(OuterLand.TerminalX0-gap,s*z,Math.PI*.5,look++));list.Add(new Airliner(-5860,-330,Math.PI,look++));list.Add(new Airliner(-5860,330,0,look++));return jets=list;
+                foreach(double x in new[]{-5470.0+Ax,-5536+Ax,-5602+Ax})foreach(int s in new[]{-1,1})list.Add(new Airliner(x,Az+s*(PierHalf+gap),s>0?Math.PI:0,look++));list.Add(new Airliner(PierEnd-gap,Az,Math.PI*.5,look++));
+                foreach(double z in new[]{126.0,196})foreach(int s in new[]{-1,1})list.Add(new Airliner(OuterLand.TerminalX0-gap,Az+s*z,Math.PI*.5,look++));list.Add(new Airliner(-5860+Ax,Az-330,Math.PI,look++));list.Add(new Airliner(-5860+Ax,Az+330,0,look++));return jets=list;
             }
         }
-        private static readonly (float X0,float X1,float Z0,float Z1,float High)[] hangars={(-5760,-5680,-636,-560,24),(-5660,-5580,-636,-560,24),(-5540,-5450,-636,-576,15)};
+        private static readonly (float X0,float X1,float Z0,float Z1,float High)[] hangars={(-5760+Ax,-5680+Ax,-636+Az,-560+Az,24),(-5660+Ax,-5580+Ax,-636+Az,-560+Az,24),(-5540+Ax,-5450+Ax,-636+Az,-576+Az,15)};
         // The station of the railway under the forecourt: the stairs with their roofs, and the pavement round them, a hand higher than the rest.
         private static void AirportStation()
         {
@@ -39,26 +40,27 @@ namespace VectorLab.Research
         {
             AirportStation();
             float x0=(float)OuterLand.TerminalX0,x1=(float)OuterLand.TerminalX1,half=(float)OuterLand.TerminalHalf;void Solid(float a0,float a1,float y0,float y1,float b0,float b1)=>outerSolids.Add(new StaticBoxContact(new Vector3(a0,y0,b0),new Vector3(a1,y1,b1)));
-            // South and north wings of the terminal stay solid; central concourse (z = -90..90) is walkable inside.
+            // South and north wings of the terminal stay solid; central concourse (local z = -90..90) is walkable inside.
             const float hallZ=90;
-            Solid(x0,x1,-1,24,-half,-hallZ);Solid(x0,x1,-1,24,hallZ,half);
+            Solid(x0,x1,-1,24,Az-half,Az-hallZ);Solid(x0,x1,-1,24,Az+hallZ,Az+half);
             // West apron wall of the concourse (x0..x0+4) and front wall segments between open entrance doors.
-            Solid(x0,x0+4,-1,20,-hallZ,hallZ);
-            for(float z=-hallZ;z<hallZ;z+=30)
+            Solid(x0,x0+4,-1,20,Az-hallZ,Az+hallZ);
+            for(float lz=-hallZ;lz<hallZ;lz+=30)
             {
+                float z=Az+lz;
                 // Door opening is 6 m wide centred at z + 15; wall spans [z, z+12] and [z+18, z+30].
                 Solid(x1-.35f,x1+.35f,-1,20,z,z+12);Solid(x1-.35f,x1+.35f,-1,20,z+18,z+30);
                 Solid(x1-.35f,x1+.35f,3.3f,20,z+12,z+18);
             }
             // Interior obstacles: central information desk, 4 check-in islands, security booths, shops/cafes, atrium columns and seating.
-            Solid(-5325,-5319,-1,1.3f,-6,6);
-            foreach(float cz in new[]{-62f,-22,22,62})Solid(-5360,-5334,-1,1.6f,cz-3.4f,cz+3.4f);
-            foreach(float sz in new[]{-42f,-26,-10,10,26,42})Solid(-5394,-5386,-1,2.6f,sz-2.2f,sz+2.2f);
-            Solid(-5374,-5324,-1,4,-89.5f,-80);Solid(-5374,-5324,-1,4,80,89.5f);
-            foreach(float cx in new[]{-5314f,-5374})for(float cz=-75;cz<=75;cz+=30)Solid(cx-.65f,cx+.65f,-1,18,cz-.65f,cz+.65f);
-            foreach(float bz in new[]{-44f,44})Solid(-5322,-5316,-1,1.0f,bz-6,bz+6);
-            Solid(PierEnd,x0,-1,13,-PierHalf,PierHalf);Solid(TowerX-5,TowerX+5,-1,TowerHigh,TowerZ-5,TowerZ+5);Solid(TowerX-14,TowerX+14,-1,9,TowerZ-11,TowerZ+11);
-            foreach(var h in hangars)Solid(h.X0,h.X1,-1,h.High,h.Z0,h.Z1);for(float z=-half+15;z<half;z+=30)Solid(x1+13.6f,x1+14.4f,-1,7,z-.4f,z+.4f);
+            Solid(-5325+Ax,-5319+Ax,-1,1.3f,Az-6,Az+6);
+            foreach(float cz in new[]{-62f,-22,22,62})Solid(-5360+Ax,-5334+Ax,-1,1.6f,Az+cz-3.4f,Az+cz+3.4f);
+            foreach(float sz in new[]{-42f,-26,-10,10,26,42})Solid(-5394+Ax,-5386+Ax,-1,2.6f,Az+sz-2.2f,Az+sz+2.2f);
+            Solid(-5374+Ax,-5324+Ax,-1,4,Az-89.5f,Az-80);Solid(-5374+Ax,-5324+Ax,-1,4,Az+80,Az+89.5f);
+            foreach(float cx in new[]{-5314f+Ax,-5374+Ax})for(float cz=-75;cz<=75;cz+=30)Solid(cx-.65f,cx+.65f,-1,18,Az+cz-.65f,Az+cz+.65f);
+            foreach(float bz in new[]{-44f,44})Solid(-5322+Ax,-5316+Ax,-1,1.0f,Az+bz-6,Az+bz+6);
+            Solid(PierEnd,x0,-1,13,Az-PierHalf,Az+PierHalf);Solid(TowerX-5,TowerX+5,-1,TowerHigh,TowerZ-5,TowerZ+5);Solid(TowerX-14,TowerX+14,-1,9,TowerZ-11,TowerZ+11);
+            foreach(var h in hangars)Solid(h.X0,h.X1,-1,h.High,h.Z0,h.Z1);for(float lz=-half+15;lz<half;lz+=30)Solid(x1+13.6f,x1+14.4f,-1,7,Az+lz-.4f,Az+lz+.4f);
             foreach(var j in Jets)
             {
                 float c=(float)Math.Cos(j.Turn),s=(float)Math.Sin(j.Turn);Vector3 To(float x,float y,float z)=>j.At+new Vector3(x*c+z*s,y,-x*s+z*c);var along=To(0,0,1)-j.At;
@@ -67,27 +69,27 @@ namespace VectorLab.Research
             }
             foreach(var p in ApronMasts()){Solid(p.x-.4f,p.x+.4f,-1,6,p.z-.4f,p.z+.4f);lanterns.Add(new Lantern(p,Vector3.left,14,2));}
             // Night lighting pools along the terminal forecourt kerb and central esplanade.
-            for(float z=-half+30;z<half;z+=60)lanterns.Add(new Lantern(new Vector3(x1+14,Lift0,z),Vector3.left,6.5f,2));
-            for(float x=-5200;x<=-4920;x+=70)foreach(int s in new[]{-1,1})lanterns.Add(new Lantern(new Vector3(x,Lift0,s*10),new Vector3(0,0,-s),6.5f,1.5f));
+            for(float lz=-half+30;lz<half;lz+=60)lanterns.Add(new Lantern(new Vector3(x1+14,Lift0,Az+lz),Vector3.left,6.5f,2));
+            for(float x=-5200+Ax;x<=-4920+Ax;x+=70)foreach(int s in new[]{-1,1})lanterns.Add(new Lantern(new Vector3(x,Lift0,Az+s*10),new Vector3(0,0,-s),6.5f,1.5f));
             // Airport hotel (north) and business/rental centre (south), plus central plaza gateway columns.
-            Solid(-5210,-5070,-1,38,458,518);Solid(-5210,-5070,-1,20,-518,-458);
-            foreach(int s in new[]{-1,1})Solid(-5212,-5206,-1,12,s*14-2.5f,s*14+2.5f);
-            for(float x=-5200;x<=-4920;x+=35)foreach(int s in new[]{-1,1})Solid(x-1.2f,x+1.2f,-1,4,s*10-1.2f,s*10+1.2f);
+            Solid(-5210+Ax,-5070+Ax,-1,38,Az+458,Az+518);Solid(-5210+Ax,-5070+Ax,-1,20,Az-518,Az-458);
+            foreach(int s in new[]{-1,1})Solid(-5212+Ax,-5206+Ax,-1,12,Az+s*14-2.5f,Az+s*14+2.5f);
+            for(float x=-5200+Ax;x<=-4920+Ax;x+=35)foreach(int s in new[]{-1,1})Solid(x-1.2f,x+1.2f,-1,4,Az+s*10-1.2f,Az+s*10+1.2f);
         }
-        private static IEnumerable<Vector3> ApronMasts(){foreach(float z in new[]{-450f,-330,330,430,560})yield return new Vector3((float)OuterLand.TerminalX0-22,Lift0,z);foreach(float x in new[]{-5503f,-5569})foreach(int s in new[]{-1,1})yield return new Vector3(x,Lift0,s*(PierHalf+3));}
+        private static IEnumerable<Vector3> ApronMasts(){foreach(float z in new[]{-450f,-330,330,430,560})yield return new Vector3((float)OuterLand.TerminalX0-22,Lift0,Az+z);foreach(float x in new[]{-5503f+Ax,-5569+Ax})foreach(int s in new[]{-1,1})yield return new Vector3(x,Lift0,Az+s*(PierHalf+3));}
 
         // ---- the terminal ----
 
         // How high the roof lies: from the apron up to a crest and out over the road in front, in slow waves along the building.
-        private static float RoofAt(float x,float z){double t=(x-OuterLand.TerminalX0)/(OuterLand.TerminalX1-OuterLand.TerminalX0);return (float)(15+13*Math.Sin(Math.PI*Math.Min(1.15,Math.Max(-.1,t*.86)))+1.6*Math.Cos(z*Math.PI/67.5));}
+        private static float RoofAt(float x,float z){double t=(x-OuterLand.TerminalX0)/(OuterLand.TerminalX1-OuterLand.TerminalX0);return (float)(15+13*Math.Sin(Math.PI*Math.Min(1.15,Math.Max(-.1,t*.86)))+1.6*Math.Cos((z-Az)*Math.PI/67.5));}
         private static void DrawAirport(OuterBuild on)
         {
             float x0=(float)OuterLand.TerminalX0,x1=(float)OuterLand.TerminalX1,half=(float)OuterLand.TerminalHalf,g=Lift0;const float bay=10;
-            for(float z=-half;z<half-1;z+=bay)
+            for(float lz=-half;lz<half-1;lz+=bay)
             {
-                float e=z+bay,m=(z+e)*.5f;var glass=on.On(Part.LitGlass,See.Wide,x1,m);var white=on.On(Part.White,See.Wide,x1,m);var bars=on.On(Part.White,See.Middle,x1,m);
+                float z=Az+lz,e=z+bay,m=(z+e)*.5f,lm=lz+bay*.5f;var glass=on.On(Part.LitGlass,See.Wide,x1,m);var white=on.On(Part.White,See.Wide,x1,m);var bars=on.On(Part.White,See.Middle,x1,m);
                 // Glass from the ground to the roof at the front and towards the apron, with posts and rails before it.
-                bool inHall=m>-90&&m<90;
+                bool inHall=lm>-90&&lm<90;
                 foreach(int side in new[]{1,-1})
                 {
                     float x=side>0?x1:x0,o=x+side*.25f;
@@ -95,7 +97,7 @@ namespace VectorLab.Research
                     {
                         // Transparent double-sided glass matched cleanly to the 6m solid door openings (no invisible 1.9m wall mismatch).
                         var pane=on.On(Part.ShopGlass,See.Wide,x1,m);
-                        float slot=(m+270)%30;
+                        float slot=(lm+270)%30;
                         if(Math.Abs(slot-15)<4.5f)
                         {
                             // Door bay [z..e] (10m) has 2m glass sidelights on each edge and a 6m open doorway (y >= g+3.2f) in the center.
@@ -120,7 +122,7 @@ namespace VectorLab.Research
                         pane.Quad(new Vector3(x,g,e),new Vector3(x,RoofAt(x,e),e),new Vector3(x,RoofAt(x,z),z),new Vector3(x,g,z),Vector3.right);
                     }
                     else glass.Quad(new Vector3(x,g,z),new Vector3(x,RoofAt(x,z),z),new Vector3(x,RoofAt(x,e),e),new Vector3(x,g,e),Vector3.right*side);
-                    if(Math.Abs(m)<PierHalf&&side<0)continue;bars.Box(Math.Min(x,o),Math.Max(x,o),g,RoofAt(x,z),z-.14f,z+.14f);foreach(float y in new[]{6.2f,10.4f,14.6f,18.8f})if(y<RoofAt(x,m)-1)bars.Box(Math.Min(x,o),Math.Max(x,o),y-.1f,y+.1f,z,e,true);
+                    if(Math.Abs(lm)<PierHalf&&side<0)continue;bars.Box(Math.Min(x,o),Math.Max(x,o),g,RoofAt(x,z),z-.14f,z+.14f);foreach(float y in new[]{6.2f,10.4f,14.6f,18.8f})if(y<RoofAt(x,m)-1)bars.Box(Math.Min(x,o),Math.Max(x,o),y-.1f,y+.1f,z,e,true);
                     // The dark floor between both levels (outside the tall central concourse).
                     if(!inHall)on.On(Part.Curb,See.Middle,x,m).Box(Math.Min(x,x+side*.32f),Math.Max(x,x+side*.32f),g+5.2f,g+6.1f,z,e,true);
                 }
@@ -129,7 +131,7 @@ namespace VectorLab.Research
             }
             foreach(int q in new[]{-1,1})
             {
-                float z=q*half;const int cuts=12;for(int i=0;i<cuts;i++)
+                float z=Az+q*half;const int cuts=12;for(int i=0;i<cuts;i++)
                 {
                     float a=x0+(x1-x0)*i/cuts,b=x0+(x1-x0)*(i+1)/cuts;on.On(Part.LitGlass,See.Wide,a,z).Quad(new Vector3(a,g,z),new Vector3(a,RoofAt(a,z),z),new Vector3(b,RoofAt(b,z),z),new Vector3(b,g,z),Vector3.forward*q);on.On(Part.White,See.Middle,a,z).Box(a-.14f,a+.14f,g,RoofAt(a,z),Math.Min(z,z+q*.25f),Math.Max(z,z+q*.25f));
                     on.On(Part.Curb,See.Middle,a,z).Box(a,b,g+5.2f,g+6.1f,Math.Min(z,z+q*.32f),Math.Max(z,z+q*.32f),true);
@@ -137,16 +139,17 @@ namespace VectorLab.Research
                 const int rows=12;for(int i=0;i<rows;i++){float a=x0-9+(x1+25-x0)*i/rows,b=x0-9+(x1+25-x0)*(i+1)/rows;on.On(Part.White,See.Wide,a,z).Quad(new Vector3(a,RoofAt(a,z),z),new Vector3(a,RoofAt(a,z)+.9f,z),new Vector3(b,RoofAt(b,z)+.9f,z),new Vector3(b,RoofAt(b,z),z),Vector3.forward*q);}
             }
             // Masts through the roof with cables, as if it hung from them.
-            for(float z=-half+45;z<half;z+=60)
+            for(float lz=-half+45;lz<half;lz+=60)
             {
-                float x=x1-22,foot=RoofAt(x,z)+.5f;var head=new Vector3(x+5,foot+20,z);var mast=on.On(Part.White,See.Wide,x,z);mast.Rod(new Vector3(x,foot-1,z),head,.7f,.35f,8);
-                foreach(var to in new[]{new Vector3(x1+13,0,z-20),new Vector3(x1+13,0,z+20),new Vector3(x-46,0,z-20),new Vector3(x-46,0,z+20)})mast.Rod(head,new Vector3(to.x,RoofAt(to.x,Math.Max(-half,Math.Min(half,to.z)))+.9f,Math.Max(-half,Math.Min(half,to.z))),.09f,.09f,4,false);
+                float z=Az+lz,x=x1-22,foot=RoofAt(x,z)+.5f;var head=new Vector3(x+5,foot+20,z);var mast=on.On(Part.White,See.Wide,x,z);mast.Rod(new Vector3(x,foot-1,z),head,.7f,.35f,8);
+                foreach(var to in new[]{new Vector3(x1+13,0,z-20),new Vector3(x1+13,0,z+20),new Vector3(x-46,0,z-20),new Vector3(x-46,0,z+20)})mast.Rod(head,new Vector3(to.x,RoofAt(to.x,Math.Max(Az-half,Math.Min(Az+half,to.z)))+.9f,Math.Max(Az-half,Math.Min(Az+half,to.z))),.09f,.09f,4,false);
             }
             // The canopy over the kerb, the doors and what is written above them.
-            for(float z=-half+15;z<half;z+=30)
+            for(float lz=-half+15;lz<half;lz+=30)
             {
+                float z=Az+lz;
                 on.On(Part.White,See.Middle,x1,z).Rod(new Vector3(x1+14,g-.2f,z),new Vector3(x1+14,g+6.6f,z),.36f,.3f,10,false);on.On(Part.Cladding,See.Middle,x1,z).Box(x1+.3f,x1+17,g+6.6f,g+6.95f,z-15,z+15,true);on.On(Part.Lamp,See.Middle,x1,z).Box(x1+3,x1+13,g+6.56f,g+6.6f,z-.2f,z+.2f,true);
-                if(z>-90&&z<90)
+                if(lz>-90&&lz<90)
                 {
                     // Open automatic sliding glass doors into the central terminal concourse.
                     var frame=on.On(Part.White,See.Middle,x1,z);foreach(float o in new[]{-3.1f,3.0f})frame.Box(x1-.15f,x1+.22f,g,g+3.2f,z+o,z+o+.14f);frame.Box(x1-.15f,x1+.22f,g+3.15f,g+3.4f,z-3.1f,z+3.14f,true);
@@ -157,80 +160,81 @@ namespace VectorLab.Research
                     on.On(Part.Dark,See.Middle,x1,z).Box(x1+.02f,x1+.12f,g,g+3,z-3,z+3);var frame=on.On(Part.White,See.Middle,x1,z);foreach(float o in new[]{-3f,-.05f,2.9f})frame.Box(x1+.02f,x1+.2f,g,g+3,z+o,z+o+.1f);frame.Box(x1+.02f,x1+.2f,g+3,g+3.25f,z-3,z+3,true);
                 }
                 // Its number in the yellow of all airports.
-                on.On(Part.LineYellow,See.Middle,x1,z).Box(x1+3.2f,x1+3.3f,g+4.6f,g+6.2f,z-1.1f,z+1.1f,true);int gate=(int)((z+half)/30)+1;Figures_(on.On(Part.Dark,See.Near,x1,z),gate.ToString(),new Vector3(x1+3.34f,g+4.85f,z),1.1f,.1f);
+                on.On(Part.LineYellow,See.Middle,x1,z).Box(x1+3.2f,x1+3.3f,g+4.6f,g+6.2f,z-1.1f,z+1.1f,true);int gate=(int)((lz+half)/30)+1;Figures_(on.On(Part.Dark,See.Near,x1,z),gate.ToString(),new Vector3(x1+3.34f,g+4.85f,z),1.1f,.1f);
             }
-            Letters_(on.On(Part.Blue,See.Wide,x1,0),"인만공항",new Vector3(x1+16.6f,RoofAt(x1+16,-44)+1.2f,-62),7.6f,.5f);Letters_(on.On(Part.Blue,See.Wide,x1,0),"INMAN AIRPORT",new Vector3(x1+16.6f,RoofAt(x1+16,30)+1.2f,-20),5.2f,.42f);
-            // ---- walkable terminal interior concourse (x = x0+4..x1, z = -90..90) ----
+            Letters_(on.On(Part.Blue,See.Wide,x1,Az),"인만공항",new Vector3(x1+16.6f,RoofAt(x1+16,Az-44)+1.2f,Az-62),7.6f,.5f);Letters_(on.On(Part.Blue,See.Wide,x1,Az),"INMAN AIRPORT",new Vector3(x1+16.6f,RoofAt(x1+16,Az+30)+1.2f,Az-20),5.2f,.42f);
+            // ---- walkable terminal interior concourse ----
             {
                 const float hz=90;float ix0=x0+4,ix1=x1,mx=(ix0+ix1)*.5f;
                 // Polished granite floor & decorative walkway strips across the concourse.
-                for(float z=-hz;z<hz;z+=30)
+                for(float lz=-hz;lz<hz;lz+=30)
                 {
+                    float z=Az+lz;
                     on.On(Part.Plaza,See.Middle,mx,z+15).Quad(new Vector3(ix0,g+.025f,z),new Vector3(ix0,g+.025f,z+30),new Vector3(ix1,g+.025f,z+30),new Vector3(ix1,g+.025f,z),Vector3.up);
                     on.On(Part.Ashlar,See.Near,mx,z+15).Quad(new Vector3(ix0+8,g+.050f,z+12),new Vector3(ix0+8,g+.050f,z+18),new Vector3(ix1-2,g+.050f,z+18),new Vector3(ix1-2,g+.050f,z+12),Vector3.up);
                 }
                 // Interior partition walls closing the north and south wings.
                 foreach(int q in new[]{-1,1})
                 {
-                    float wz=q*hz;var wall=on.On(Part.White,See.Middle,mx,wz);
+                    float wz=Az+q*hz;var wall=on.On(Part.White,See.Middle,mx,wz);
                     wall.Quad(new Vector3(ix0,g,wz),new Vector3(ix0,RoofAt(ix0,wz),wz),new Vector3(ix1,RoofAt(ix1,wz),wz),new Vector3(ix1,g,wz),Vector3.forward*-q);
                     on.On(Part.Wood,See.Middle,mx,wz).Box(ix0+2,ix1-2,g,g+4.2f,wz-q*.25f,wz-q*.05f,true);
                 }
                 // Two rows of tall cylindrical atrium columns and suspended ceiling light strips.
-                foreach(float cx in new[]{-5314f,-5374})for(float cz=-75;cz<=75;cz+=30)
+                foreach(float cx in new[]{-5314f+Ax,-5374+Ax})for(float lcz=-75;lcz<=75;lcz+=30)
                 {
-                    float top=RoofAt(cx,cz);
+                    float cz=Az+lcz,top=RoofAt(cx,cz);
                     on.On(Part.White,See.Middle,cx,cz).Rod(new Vector3(cx,g,cz),new Vector3(cx,top,cz),.58f,.48f,14,false);
                     on.On(Part.Metal,See.Near,cx,cz).Rod(new Vector3(cx,g,cz),new Vector3(cx,g+1.6f,cz),.63f,.63f,14);
                 }
-                for(float lx=-5396;lx<=-5312;lx+=21)for(float lz=-78;lz<=78;lz+=18)
+                for(float lx=-5396+Ax;lx<=-5312+Ax;lx+=21)for(float llz=-78;llz<=78;llz+=18)
                 {
-                    float ly=RoofAt(lx,lz)-.45f;
+                    float lz=Az+llz,ly=RoofAt(lx,lz)-.45f;
                     on.On(Part.Lamp,See.Middle,lx,lz).Box(lx-.45f,lx+.45f,ly,ly+.12f,lz-6.5f,lz+6.5f,true);
                 }
                 // Central information desk facing the main entrance doors.
                 {
-                    float dx=-5322;
-                    on.On(Part.Wood,See.Near,dx,0).Box(dx-2.6f,dx+2.6f,g,g+1.05f,-5.6f,5.6f,true);
-                    on.On(Part.Ashlar,See.Near,dx,0).Box(dx-2.9f,dx+2.9f,g+1.05f,g+1.16f,-5.9f,5.9f,true);
-                    on.On(Part.Blue,See.Near,dx,0).Box(dx-1.4f,dx+1.4f,g+3.4f,g+4.1f,-4.2f,4.2f,true);
-                    on.On(Part.Lamp,See.Near,dx,0).Box(dx-1.2f,dx+1.2f,g+3.32f,g+3.40f,-4.0f,4.0f,true);
-                    foreach(float pz in new[]{-3.8f,3.8f})on.On(Part.Metal,See.Near,dx,pz).Rod(new Vector3(dx,g+1.15f,pz),new Vector3(dx,g+3.45f,pz),.08f,.08f,8);
+                    float dx=-5322+Ax;
+                    on.On(Part.Wood,See.Near,dx,Az).Box(dx-2.6f,dx+2.6f,g,g+1.05f,Az-5.6f,Az+5.6f,true);
+                    on.On(Part.Ashlar,See.Near,dx,Az).Box(dx-2.9f,dx+2.9f,g+1.05f,g+1.16f,Az-5.9f,Az+5.9f,true);
+                    on.On(Part.Blue,See.Near,dx,Az).Box(dx-1.4f,dx+1.4f,g+3.4f,g+4.1f,Az-4.2f,Az+4.2f,true);
+                    on.On(Part.Lamp,See.Near,dx,Az).Box(dx-1.2f,dx+1.2f,g+3.32f,g+3.40f,Az-4.0f,Az+4.0f,true);
+                    foreach(float pz in new[]{-3.8f,3.8f})on.On(Part.Metal,See.Near,dx,Az+pz).Rod(new Vector3(dx,g+1.15f,Az+pz),new Vector3(dx,g+3.45f,Az+pz),.08f,.08f,8);
                 }
                 // Four check-in islands (A, B, C, D) with counters, baggage scales, airline accent bands and overhead zone signs.
                 var zoneAccent=new[]{Part.Blue,Part.Red,Part.Orange,Part.RoofGreen};
                 float[] zoneZ={-62f,-22,22,62};
                 for(int zi=0;zi<4;zi++)
                 {
-                    float cz=zoneZ[zi];var accent=zoneAccent[zi];
-                    on.On(Part.Cladding,See.Middle,-5347,cz).Box(-5359,-5335,g,g+1.08f,cz-3.1f,cz+3.1f,true);
-                    on.On(Part.Ashlar,See.Near,-5347,cz).Box(-5359.3f,-5334.7f,g+1.08f,g+1.18f,cz-3.25f,cz+3.25f,true);
+                    float cz=Az+zoneZ[zi];var accent=zoneAccent[zi];
+                    on.On(Part.Cladding,See.Middle,-5347+Ax,cz).Box(-5359+Ax,-5335+Ax,g,g+1.08f,cz-3.1f,cz+3.1f,true);
+                    on.On(Part.Ashlar,See.Near,-5347+Ax,cz).Box(-5359.3f+Ax,-5334.7f+Ax,g+1.08f,g+1.18f,cz-3.25f,cz+3.25f,true);
                     // Baggage conveyor belts running through the centre of each island.
-                    on.On(Part.Dark,See.Near,-5347,cz).Box(-5359.5f,-5335,g+.18f,g+.55f,cz-.7f,cz+.7f,true);
+                    on.On(Part.Dark,See.Near,-5347+Ax,cz).Box(-5359.5f+Ax,-5335+Ax,g+.18f,g+.55f,cz-.7f,cz+.7f,true);
                     // Airline check-in desk monitors & accent dividers.
-                    for(float cx=-5357;cx<=-5337;cx+=4)foreach(int s in new[]{-1,1})
+                    for(float cx=-5357+Ax;cx<=-5337+Ax;cx+=4)foreach(int s in new[]{-1,1})
                     {
                         on.On(Part.Dark,See.Near,cx,cz+s*2.4f).Box(cx-.35f,cx+.35f,g+1.18f,g+1.62f,cz+s*2.3f-.06f,cz+s*2.3f+.06f,true);
                         on.On(accent,See.Near,cx+2,cz+s*2.8f).Box(cx+1.85f,cx+2.15f,g,g+1.35f,cz+s*2.1f,cz+s*3.2f,true);
                     }
                     // Overhead check-in island sign canopy.
-                    on.On(accent,See.Middle,-5347,cz).Box(-5358,-5336,g+3.9f,g+4.75f,cz-1.6f,cz+1.6f,true);
-                    on.On(Part.Lamp,See.Middle,-5347,cz).Box(-5357,-5337,g+3.82f,g+3.90f,cz-1.4f,cz+1.4f,true);
-                    foreach(float px in new[]{-5356f,-5338})on.On(Part.Metal,See.Middle,px,cz).Rod(new Vector3(px,g+1.15f,cz),new Vector3(px,g+3.95f,cz),.14f,.14f,8);
+                    on.On(accent,See.Middle,-5347+Ax,cz).Box(-5358+Ax,-5336+Ax,g+3.9f,g+4.75f,cz-1.6f,cz+1.6f,true);
+                    on.On(Part.Lamp,See.Middle,-5347+Ax,cz).Box(-5357+Ax,-5337+Ax,g+3.82f,g+3.90f,cz-1.4f,cz+1.4f,true);
+                    foreach(float px in new[]{-5356f+Ax,-5338+Ax})on.On(Part.Metal,See.Middle,px,cz).Rod(new Vector3(px,g+1.15f,cz),new Vector3(px,g+3.95f,cz),.14f,.14f,8);
                 }
                 // Large Flight Information Display Boards (FIDS) hung above the departure concourse.
-                foreach(float fz in new[]{-36f,0,36})
+                foreach(float lfz in new[]{-36f,0,36})
                 {
-                    float fx=-5378;
+                    float fx=-5378+Ax,fz=Az+lfz;
                     on.On(Part.Dark,See.Middle,fx,fz).Box(fx-.25f,fx+.25f,g+4.2f,g+7.4f,fz-5.5f,fz+5.5f,true);
                     on.On(Part.Blue,See.Middle,fx,fz).Box(fx+.24f,fx+.30f,g+6.7f,g+7.3f,fz-5.3f,fz+5.3f);
                     for(int r=0;r<6;r++){float ry=g+4.5f+r*.36f;on.On(r%2==0?Part.LineYellow:Part.Lamp,See.Near,fx,fz).Box(fx+.26f,fx+.31f,ry,ry+.14f,fz-4.8f,fz+4.8f);}
                     foreach(float pz in new[]{-4.5f,4.5f})on.On(Part.Metal,See.Middle,fx,fz+pz).Rod(new Vector3(fx,g+7.4f,fz+pz),new Vector3(fx,RoofAt(fx,fz+pz),fz+pz),.09f,.09f,6);
                 }
                 // Departure security screening lanes along the west concourse edge (leading toward the pier).
-                foreach(float sz in new[]{-42f,-26,-10,10,26,42})
+                foreach(float lsz in new[]{-42f,-26,-10,10,26,42})
                 {
-                    float sx=-5390;
+                    float sx=-5390+Ax,sz=Az+lsz;
                     on.On(Part.Cladding,See.Middle,sx,sz).Box(sx-3.5f,sx+3.5f,g,g+1.1f,sz-2.0f,sz-1.1f,true);
                     on.On(Part.Dark,See.Near,sx,sz).Box(sx-3.6f,sx+3.6f,g+.75f,g+1.65f,sz-1.9f,sz-1.2f,true);
                     // Metal detector portal arch.
@@ -241,16 +245,16 @@ namespace VectorLab.Research
                 // North & south concourse retail: Duty-Free shop & Terminal Cafe.
                 foreach(int q in new[]{-1,1})
                 {
-                    float sz=q*84.5f;var brand=q>0?Part.Orange:Part.Gold;
-                    on.On(Part.Wood,See.Middle,-5349,sz).Box(-5373,-5325,g,g+3.6f,sz-4.2f,sz+4.2f,true);
-                    on.On(Part.LitGlass,See.Middle,-5349,sz).Box(-5371,-5327,g+.9f,g+3.1f,sz-q*4.28f,sz-q*4.18f);
-                    on.On(brand,See.Middle,-5349,sz).Box(-5373.2f,-5324.8f,g+3.4f,g+4.1f,sz-4.4f,sz+4.4f,true);
-                    on.On(Part.Ashlar,See.Near,-5349,sz).Box(-5372,-5326,g,g+1.05f,sz-q*4.9f,sz-q*4.2f,true);
+                    float sz=Az+q*84.5f;var brand=q>0?Part.Orange:Part.Gold;
+                    on.On(Part.Wood,See.Middle,-5349+Ax,sz).Box(-5373+Ax,-5325+Ax,g,g+3.6f,sz-4.2f,sz+4.2f,true);
+                    on.On(Part.LitGlass,See.Middle,-5349+Ax,sz).Box(-5371+Ax,-5327+Ax,g+.9f,g+3.1f,sz-q*4.28f,sz-q*4.18f);
+                    on.On(brand,See.Middle,-5349+Ax,sz).Box(-5373.2f+Ax,-5324.8f+Ax,g+3.4f,g+4.1f,sz-4.4f,sz+4.4f,true);
+                    on.On(Part.Ashlar,See.Near,-5349+Ax,sz).Box(-5372+Ax,-5326+Ax,g,g+1.05f,sz-q*4.9f,sz-q*4.2f,true);
                 }
                 // Passenger waiting benches & indoor planters near entrances.
-                foreach(float bz in new[]{-44f,44})
+                foreach(float lbz in new[]{-44f,44})
                 {
-                    float bx=-5319;
+                    float bx=-5319+Ax,bz=Az+lbz;
                     foreach(int s in new[]{-1,1})
                     {
                         on.On(Part.Dark,See.Near,bx,bz).Box(bx+s*1.2f-.45f,bx+s*1.2f+.45f,g+.44f,g+.54f,bz-5.4f,bz+5.4f,true);
@@ -270,18 +274,18 @@ namespace VectorLab.Research
             {
                 float e=Math.Min(x0,x+10);foreach(int q in new[]{-1,1})
                 {
-                    float z=q*PierHalf;on.On(Part.Curb,See.Wide,x,z).Quad(new Vector3(x,g,z),new Vector3(x,g+4,z),new Vector3(e,g+4,z),new Vector3(e,g,z),Vector3.forward*q);on.On(Part.LitGlass,See.Wide,x,z).Quad(new Vector3(x,g+4,z),new Vector3(x,g+10.5f,z),new Vector3(e,g+10.5f,z),new Vector3(e,g+4,z),Vector3.forward*q);
+                    float z=Az+q*PierHalf;on.On(Part.Curb,See.Wide,x,z).Quad(new Vector3(x,g,z),new Vector3(x,g+4,z),new Vector3(e,g+4,z),new Vector3(e,g,z),Vector3.forward*q);on.On(Part.LitGlass,See.Wide,x,z).Quad(new Vector3(x,g+4,z),new Vector3(x,g+10.5f,z),new Vector3(e,g+10.5f,z),new Vector3(e,g+4,z),Vector3.forward*q);
                     on.On(Part.White,See.Middle,x,z).Box(x-.12f,x+.12f,g+4,g+10.5f,Math.Min(z,z+q*.25f),Math.Max(z,z+q*.25f));on.On(Part.White,See.Middle,x,z).Box(x,e,g+3.8f,g+4.1f,Math.Min(z,z+q*.3f),Math.Max(z,z+q*.3f),true);
                 }
-                var roof=new Vector3[7,2];for(int i=0;i<=6;i++){float z=-PierHalf-1.5f+(PierHalf*2+3)*i/6,y=g+10.5f+2.6f*(float)Math.Sin(Math.PI*i/6);roof[i,0]=new Vector3(x,y,z);roof[i,1]=new Vector3(e,y,z);}on.On(Part.White,See.Wide,x,0).Sheet(roof,Vector3.up);
+                var roof=new Vector3[7,2];for(int i=0;i<=6;i++){float z=Az-PierHalf-1.5f+(PierHalf*2+3)*i/6,y=g+10.5f+2.6f*(float)Math.Sin(Math.PI*i/6);roof[i,0]=new Vector3(x,y,z);roof[i,1]=new Vector3(e,y,z);}on.On(Part.White,See.Wide,x,Az).Sheet(roof,Vector3.up);
             }
-            on.On(Part.LitGlass,See.Wide,PierEnd,0).Quad(new Vector3(PierEnd,g,-PierHalf),new Vector3(PierEnd,g+10.6f,-PierHalf),new Vector3(PierEnd,g+10.6f,PierHalf),new Vector3(PierEnd,g,PierHalf),Vector3.left);{var end=on.On(Part.White,See.Wide,PierEnd,0);for(int i=0;i<6;i++){float a=-PierHalf-1.5f+(PierHalf*2+3)*i/6,b=a+(PierHalf*2+3)/6;end.Quad(new Vector3(PierEnd,g+10.5f,a),new Vector3(PierEnd,g+10.5f+2.6f*(float)Math.Sin(Math.PI*i/6),a),new Vector3(PierEnd,g+10.5f+2.6f*(float)Math.Sin(Math.PI*(i+1)/6),b),new Vector3(PierEnd,g+10.5f,b),Vector3.left);}}
+            on.On(Part.LitGlass,See.Wide,PierEnd,Az).Quad(new Vector3(PierEnd,g,Az-PierHalf),new Vector3(PierEnd,g+10.6f,Az-PierHalf),new Vector3(PierEnd,g+10.6f,Az+PierHalf),new Vector3(PierEnd,g,Az+PierHalf),Vector3.left);{var end=on.On(Part.White,See.Wide,PierEnd,Az);for(int i=0;i<6;i++){float a=Az-PierHalf-1.5f+(PierHalf*2+3)*i/6,b=a+(PierHalf*2+3)/6;end.Quad(new Vector3(PierEnd,g+10.5f,a),new Vector3(PierEnd,g+10.5f+2.6f*(float)Math.Sin(Math.PI*i/6),a),new Vector3(PierEnd,g+10.5f+2.6f*(float)Math.Sin(Math.PI*(i+1)/6),b),new Vector3(PierEnd,g+10.5f,b),Vector3.left);}}
             var shape=new Dictionary<(Part,int),MapBuilder>();foreach(var j in Jets)
             {
                 foreach(var (part,near,mesh) in JetShape(j.Look))on.On(part,near?See.Near:See.Wide,j.At.x,j.At.z).Append(mesh,j.At,j.Turn,1,1);
                 float c=(float)Math.Cos(j.Turn),s=(float)Math.Sin(j.Turn);Vector3 To(float x,float y,float z)=>j.At+new Vector3(x*c+z*s,y,-x*s+z*c);
                 // The line it came in on.
-                var line=on.On(Part.LineYellow,See.Middle,j.At.x,j.At.z);line.Quad(To(-.12f,.03f,-52),To(-.12f,.03f,26),To(.12f,.03f,26),To(.12f,.03f,-52),Vector3.up);line.Quad(To(-3,.03f,25.8f),To(-3,.03f,26.1f),To(3,.03f,26.1f),To(3,.03f,25.8f),Vector3.up);if(j.At.x<-5800)continue;
+                var line=on.On(Part.LineYellow,See.Middle,j.At.x,j.At.z);line.Quad(To(-.12f,.03f,-52),To(-.12f,.03f,26),To(.12f,.03f,26),To(.12f,.03f,-52),Vector3.up);line.Quad(To(-3,.03f,25.8f),To(-3,.03f,26.1f),To(3,.03f,26.1f),To(3,.03f,25.8f),Vector3.up);if(j.At.x<-5800+Ax)continue;
                 // From the building to the door behind the cockpit, on one leg with wheels.
                 var arm=new Dictionary<Part,MapBuilder>();MapBuilder A(Part p){if(!arm.TryGetValue(p,out var m))arm.Add(p,m=new MapBuilder());return m;}float front=JetLong*.5f+12;
                 A(Part.Cladding).Box(-9,-6.4f,4.1f,7,17,front,true);A(Part.Cladding).Box(-9,-3.1f,4.1f,7,17,19.6f,true);A(Part.Dark).Box(-6.45f,-6.38f,5,6.4f,20.5f,front-2);A(Part.Dark).Box(-9.02f,-8.95f,5,6.4f,18,front-2);foreach(int q in new[]{-1,1})A(Part.Metal).Rod(new Vector3(-7.7f+q*1.1f,0,21),new Vector3(-7.7f+q*1.1f,4.1f,21),.18f,.18f,6,false);A(Part.Dark).Rod(new Vector3(-9.4f,.5f,21),new Vector3(-6,.5f,21),.5f,.5f,10);
@@ -301,16 +305,17 @@ namespace VectorLab.Research
                 bool low=h.High<20;int doors=low?6:4;for(int k=0;k<doors;k++){float w=(h.X1-h.X0-6)/doors,x=h.X0+3+k*w;on.On(k%2==0&&!low?Part.Dark:Part.Metal,See.Wide,mx,mz).Box(x+(low?2:.1f),x+w-(low?2:.1f),g,g+(low?4.6f:h.High*.7f),h.Z1,h.Z1+.2f);}on.On(Part.Blue,See.Wide,mx,mz).Box(h.X0-.06f,h.X1+.06f,g+h.High*.72f,g+h.High*.78f,h.Z0-.06f,h.Z1+.06f,true);
             }
             // Loads under nets and trolleys beside them.
-            var d=new Dice(77);for(int k=0;k<34;k++){float x=-5545+d.Next()*95,z=-566+d.Next()*16;on.On(k%3==0?Part.Blue:k%3==1?Part.Cladding:Part.Orange,See.Near,x,z).Box(x-1.2f,x+1.2f,g+.5f,g+.5f+d.Range(1,1.7f),z-1,z+1);on.On(Part.Dark,See.Near,x,z).Box(x-1.35f,x+1.35f,g+.25f,g+.5f,z-1.15f,z+1.15f,true);}
+            var d=new Dice(77);for(int k=0;k<34;k++){float x=-5545+Ax+d.Next()*95,z=-566+Az+d.Next()*16;on.On(k%3==0?Part.Blue:k%3==1?Part.Cladding:Part.Orange,See.Near,x,z).Box(x-1.2f,x+1.2f,g+.5f,g+.5f+d.Range(1,1.7f),z-1,z+1);on.On(Part.Dark,See.Near,x,z).Box(x-1.35f,x+1.35f,g+.25f,g+.5f,z-1.15f,z+1.15f,true);}
             // ---- lamps and lines of the apron ----
             foreach(var p in ApronMasts()){on.On(Part.Metal,See.Wide,p.x,p.z).Rod(p,p+Vector3.up*26,.4f,.2f,8);on.On(Part.Metal,See.Middle,p.x,p.z).Box(p.x-1.8f,p.x+1.8f,p.y+25.4f,p.y+26.2f,p.z-.25f,p.z+.25f,true);on.On(Part.Lamp,See.Wide,p.x,p.z).Box(p.x-1.7f,p.x+1.7f,p.y+25.3f,p.y+25.4f,p.z-.22f,p.z+.22f,true);}
-            foreach(int q in new[]{-1,1})for(float x=-5970;x<-5430;x+=60){float e=Math.Min(-5430,x+60);on.On(Part.LineYellow,See.Middle,x,q*260).Quad(new Vector3(x,g+.03f,q*260-.12f),new Vector3(x,g+.03f,q*260+.12f),new Vector3(e,g+.03f,q*260+.12f),new Vector3(e,g+.03f,q*260-.12f),Vector3.up);}
-            for(float z=-600;z<720;z+=60)on.On(Part.LineYellow,See.Middle,-5760,z).Quad(new Vector3(-5760.12f,g+.03f,z),new Vector3(-5760.12f,g+.03f,z+60),new Vector3(-5759.88f,g+.03f,z+60),new Vector3(-5759.88f,g+.03f,z),Vector3.up);
+            foreach(int q in new[]{-1,1})for(float x=-5970+Ax;x<-5430+Ax;x+=60){float e=Math.Min(-5430+Ax,x+60),z=Az+q*260;on.On(Part.LineYellow,See.Middle,x,z).Quad(new Vector3(x,g+.03f,z-.12f),new Vector3(x,g+.03f,z+.12f),new Vector3(e,g+.03f,z+.12f),new Vector3(e,g+.03f,z-.12f),Vector3.up);}
+            for(float lz=-600;lz<720;lz+=60){float z=Az+lz,lx=-5760+Ax;on.On(Part.LineYellow,See.Middle,lx,z).Quad(new Vector3(lx-.12f,g+.03f,z),new Vector3(lx-.12f,g+.03f,z+60),new Vector3(lx+.12f,g+.03f,z+60),new Vector3(lx+.12f,g+.03f,z),Vector3.up);}
             // The bays of the car parks.
             foreach(var (x,z,s) in ParkRows())for(int k=0;k<=ParkBays;k++){float a=x+k*2.6f;on.On(Part.LineWhite,See.Near,a,z).Quad(new Vector3(a-.05f,g+.03f,z),new Vector3(a-.05f,g+.03f,z+s*5),new Vector3(a+.05f,g+.03f,z+s*5),new Vector3(a+.05f,g+.03f,z),Vector3.up);}
             // ---- forecourt furniture: bollards, trolley bays, bus shelters and wayfinding totems ----
-            for(float z=-half+30;z<half-10;z+=30)
+            for(float lz=-half+30;lz<half-10;lz+=30)
             {
+                float z=Az+lz;
                 // Stainless bollards and a luggage trolley bay between terminal doors.
                 for(int k=-2;k<=2;k++)on.On(Part.Metal,See.Near,x1+2.2f,z+k*1.6f).Rod(new Vector3(x1+2.2f,g,z+k*1.6f),new Vector3(x1+2.2f,g+.88f,z+k*1.6f),.09f,.09f,8);
                 on.On(Part.Blue,See.Near,x1+10.5f,z).Box(x1+9.5f,x1+11.5f,g+2.15f,g+2.3f,z-2.2f,z+2.2f,true);
@@ -318,9 +323,9 @@ namespace VectorLab.Research
                 on.On(Part.Metal,See.Near,x1+10.5f,z).Box(x1+9.9f,x1+11.1f,g+.15f,g+.95f,z-1.5f,z+1.5f,true);
             }
             // Bus & taxi shelters along the forecourt kerb and info totems.
-            foreach(float z in new[]{-150f,-65,65,150})
+            foreach(float lz in new[]{-150f,-65,65,150})
             {
-                float sx=x1+24.5f;
+                float sx=x1+24.5f,z=Az+lz;
                 on.On(Part.Cladding,See.Middle,sx,z).Box(sx-1.8f,sx+1.8f,g+2.75f,g+2.95f,z-6.5f,z+6.5f,true);
                 on.On(Part.LitGlass,See.Middle,sx,z).Box(sx-1.5f,sx-1.38f,g+.2f,g+2.75f,z-6f,z+6f);
                 foreach(float o in new[]{-6f,-2,2,6})on.On(Part.Metal,See.Middle,sx,z+o).Rod(new Vector3(sx-1.45f,g,z+o),new Vector3(sx-1.45f,g+2.8f,z+o),.08f,.08f,6);
@@ -328,50 +333,51 @@ namespace VectorLab.Research
                 on.On(Part.Blue,See.Middle,sx,z+7.8f).Box(sx-.35f,sx+.35f,g,g+3.4f,z+7.45f,z+8.15f);
                 on.On(Part.LineYellow,See.Near,sx,z+7.8f).Box(sx+.34f,sx+.38f,g+2.3f,g+3.1f,z+7.5f,z+8.1f);
             }
-            // ---- central landscaped esplanade between north and south car parks (x = -5232..-4896, z = -34..+34) ----
+            // ---- central landscaped esplanade between north and south car parks ----
             {
                 // Welcome arch gateway facing arrivals from the bridge.
-                float gx=-5209;
-                foreach(int s in new[]{-1,1})on.On(Part.White,See.Wide,gx,s*14).Box(gx-1.8f,gx+1.8f,g,g+11.5f,s*14-1.6f,s*14+1.6f);
-                on.On(Part.Blue,See.Wide,gx,0).Box(gx-1.4f,gx+1.4f,g+9.4f,g+12.2f,-15.8f,15.8f,true);
-                on.On(Part.Lamp,See.Middle,gx,0).Box(gx-1.2f,gx+1.2f,g+9.3f,g+9.42f,-13f,13f,true);
+                float gx=-5209+Ax;
+                foreach(int s in new[]{-1,1})on.On(Part.White,See.Wide,gx,Az+s*14).Box(gx-1.8f,gx+1.8f,g,g+11.5f,Az+s*14-1.6f,Az+s*14+1.6f);
+                on.On(Part.Blue,See.Wide,gx,Az).Box(gx-1.4f,gx+1.4f,g+9.4f,g+12.2f,Az-15.8f,Az+15.8f,true);
+                on.On(Part.Lamp,See.Middle,gx,Az).Box(gx-1.2f,gx+1.2f,g+9.3f,g+9.42f,Az-13f,Az+13f,true);
                 // Raised granite planters with grass, ornamental trees, benches and avenue lamps.
-                for(float x=-5200;x<=-4920;x+=35)
+                for(float x=-5200+Ax;x<=-4920+Ax;x+=35)
                 {
-                    on.On(Part.Curb,See.Middle,x,0).Box(x-12,x+12,g,g+.45f,-20,20,true);
-                    on.On(Part.Grass,See.Middle,x,0).Quad(new Vector3(x-11.5f,g+.46f,-19.5f),new Vector3(x-11.5f,g+.46f,19.5f),new Vector3(x+11.5f,g+.46f,19.5f),new Vector3(x+11.5f,g+.46f,-19.5f),Vector3.up);
+                    on.On(Part.Curb,See.Middle,x,Az).Box(x-12,x+12,g,g+.45f,Az-20,Az+20,true);
+                    on.On(Part.Grass,See.Middle,x,Az).Quad(new Vector3(x-11.5f,g+.46f,Az-19.5f),new Vector3(x-11.5f,g+.46f,Az+19.5f),new Vector3(x+11.5f,g+.46f,Az+19.5f),new Vector3(x+11.5f,g+.46f,Az-19.5f),Vector3.up);
                     foreach(int s in new[]{-1,1})
                     {
-                        float tz=s*10;
+                        float tz=Az+s*10;
                         on.On(Part.Bark,See.Middle,x,tz).Rod(new Vector3(x,g+.45f,tz),new Vector3(x,g+4.2f,tz),.32f,.22f,8);
                         on.On(Part.Leaves,See.Middle,x,tz).Rod(new Vector3(x,g+3.6f,tz),new Vector3(x,g+7.8f,tz),2.4f,1.4f,10);
                         on.On(Part.Leaves,See.Middle,x,tz).Rod(new Vector3(x,g+7.4f,tz),new Vector3(x,g+9.4f,tz),1.5f,.4f,8);
                         // Avenue street lamp on the outer verge of the esplanade.
-                        float lz=s*27;
+                        float lz=Az+s*27;
                         on.On(Part.Metal,See.Middle,x,lz).Rod(new Vector3(x,g,lz),new Vector3(x,g+9.5f,lz),.16f,.10f,6);
                         on.On(Part.Lamp,See.Middle,x,lz).Box(x-.7f,x+.7f,g+9.35f,g+9.55f,lz-.35f,lz+.35f,true);
                     }
-                    on.On(Part.Wood,See.Near,x,0).Box(x-2.4f,x+2.4f,g+.88f,g+.98f,-21.4f,-20.6f,true);
-                    on.On(Part.Wood,See.Near,x,0).Box(x-2.4f,x+2.4f,g+.88f,g+.98f,20.6f,21.4f,true);
+                    on.On(Part.Wood,See.Near,x,Az).Box(x-2.4f,x+2.4f,g+.88f,g+.98f,Az-21.4f,Az-20.6f,true);
+                    on.On(Part.Wood,See.Near,x,Az).Box(x-2.4f,x+2.4f,g+.88f,g+.98f,Az+20.6f,Az+21.4f,true);
                 }
                 // Covered pedestrian walkways connecting car parks toward the terminal.
-                foreach(int s in new[]{-1,1})for(float x=-5226;x<-5058;x+=14)
+                foreach(int s in new[]{-1,1})for(float x=-5226+Ax;x<-5058+Ax;x+=14)
                 {
-                    float wz=s*32;
+                    float wz=Az+s*32;
                     on.On(Part.LitGlass,See.Middle,x+7,wz).Box(x,x+14,g+3.3f,g+3.48f,wz-2.2f,wz+2.2f,true);
                     on.On(Part.Metal,See.Middle,x,wz).Rod(new Vector3(x,g,wz-2),new Vector3(x,g+3.35f,wz-2),.08f,.08f,6);
                     on.On(Part.Metal,See.Middle,x,wz).Rod(new Vector3(x,g,wz+2),new Vector3(x,g+3.35f,wz+2),.08f,.08f,6);
                 }
             }
             // Car park lighting masts.
-            foreach(int q in new[]{-1,1})for(float z=q*110;Math.Abs(z)<360;z+=q*80)foreach(float x in new[]{-5180f,-5090,-4960})
+            foreach(int q in new[]{-1,1})for(float lz=q*110;Math.Abs(lz)<360;lz+=q*80)foreach(float x in new[]{-5180f+Ax,-5090+Ax,-4960+Ax})
             {
+                float z=Az+lz;
                 on.On(Part.Metal,See.Middle,x,z).Rod(new Vector3(x,g,z),new Vector3(x,g+14,z),.22f,.14f,6);
                 on.On(Part.Lamp,See.Middle,x,z).Box(x-1.2f,x+1.2f,g+13.8f,g+14.1f,z-.35f,z+.35f,true);
             }
-            // ---- airport hotel (north of parking, x = -5210..-5070, z = 458..518) ----
+            // ---- airport hotel (north of parking) ----
             {
-                float hx0=-5210,hx1=-5070,hz0=458,hz1=518,hmx=(hx0+hx1)*.5f,hmz=(hz0+hz1)*.5f;
+                float hx0=-5210+Ax,hx1=-5070+Ax,hz0=458+Az,hz1=518+Az,hmx=(hx0+hx1)*.5f,hmz=(hz0+hz1)*.5f;
                 on.On(Part.White,See.Wide,hmx,hmz).Box(hx0,hx1,g,g+36,hz0,hz1);
                 on.On(Part.LitGlass,See.Wide,hmx,hmz).Box(hx0+4,hx1-4,g+5,g+33,hz0-.15f,hz1+.15f);
                 on.On(Part.LitGlass,See.Wide,hmx,hmz).Box(hx0-.15f,hx1+.15f,g+5,g+33,hz0+4,hz1-4);
@@ -382,9 +388,9 @@ namespace VectorLab.Research
                 on.On(Part.Cladding,See.Middle,hmx,hz0-5).Box(hmx-16,hmx+16,g+4.5f,g+5.1f,hz0-9,hz0,true);
                 foreach(float ox in new[]{-14f,14f})on.On(Part.White,See.Middle,hmx+ox,hz0-8).Rod(new Vector3(hmx+ox,g,hz0-8),new Vector3(hmx+ox,g+4.6f,hz0-8),.35f,.35f,8);
             }
-            // ---- airport business & rental car centre (south of parking, x = -5210..-5070, z = -518..-458) ----
+            // ---- airport business & rental car centre (south of parking) ----
             {
-                float bx0=-5210,bx1=-5070,bz0=-518,bz1=-458,bmx=(bx0+bx1)*.5f,bmz=(bz0+bz1)*.5f;
+                float bx0=-5210+Ax,bx1=-5070+Ax,bz0=-518+Az,bz1=-458+Az,bmx=(bx0+bx1)*.5f,bmz=(bz0+bz1)*.5f;
                 on.On(Part.Cladding,See.Wide,bmx,bmz).Box(bx0,bx1,g,g+18,bz0,bz1);
                 on.On(Part.LitGlass,See.Wide,bmx,bmz).Box(bx0+5,bx1-5,g+3.5f,g+15.5f,bz0-.15f,bz1+.15f);
                 for(float y=7.5f;y<16;y+=4f)on.On(Part.White,See.Middle,bmx,bmz).Box(bx0-.22f,bx1+.22f,y,y+.45f,bz0-.22f,bz1+.22f,true);
@@ -395,16 +401,16 @@ namespace VectorLab.Research
         // Rows of bays from a line on, to one side.
         private static IEnumerable<(float X,float Z,int Side)> ParkRows()
         {
-            foreach(int q in new[]{-1,1})for(int r=0;r<8;r++){float z=q*(70+r*40);foreach(float x in new[]{-5226f,-5052})foreach(int s in new[]{-1,1})if(!(q>0&&x<-5051&&x>-5053&&Math.Abs(z)>9999))yield return (x,z,s);}
+            foreach(int q in new[]{-1,1})for(int r=0;r<8;r++){float z=Az+q*(70+r*40);foreach(float x in new[]{-5226f+Ax,-5052+Ax})foreach(int s in new[]{-1,1})yield return (x,z,s);}
         }
         // Where cars stand outside of the city, for the traffic: middle and direction.
         public static List<ParkingBay> OuterBays()
         {
             var list=new List<ParkingBay>();if(!OuterLand.Here)return list;foreach(var (x,z,s) in ParkRows())for(int k=0;k<ParkBays;k++)
             {
-                var at=new Vector3(x+(k+.5f)*2.6f,0,z+s*2.6f);if(Math.Abs(at.x+5040)<11||Math.Abs(z)<120&&(k%3==0)||Math.Abs(z)>=120)if((k*7+(int)z)%11!=0||Math.Abs(at.x+5040)<11)continue;list.Add(new ParkingBay(at,new Vector3(0,0,-s)));
+                var at=new Vector3(x+(k+.5f)*2.6f,0,z+s*2.6f);float lz=z-Az;if(Math.Abs(at.x-(-5040+Ax))<11||Math.Abs(lz)<120&&(k%3==0)||Math.Abs(lz)>=120)if((k*7+(int)lz)%11!=0||Math.Abs(at.x-(-5040+Ax))<11)continue;list.Add(new ParkingBay(at,new Vector3(0,0,-s)));
             }
-            for(int k=0;k<9;k++)list.Add(new ParkingBay(new Vector3(4700+k*3,0,634),new Vector3(0,0,-1)));for(int k=0;k<7;k++)list.Add(new ParkingBay(new Vector3(4506+k*3,0,-410),new Vector3(0,0,1)));return list;
+            for(int k=0;k<9;k++)list.Add(new ParkingBay(new Vector3((float)(OuterLand.CircuitX+50)+k*3,0,(float)(OuterLand.CircuitZ-446)),new Vector3(0,0,-1)));for(int k=0;k<7;k++)list.Add(new ParkingBay(new Vector3((float)(OuterLand.ProvingX-44)+k*3,0,(float)(OuterLand.ProvingZ+550)),new Vector3(0,0,1)));return list;
         }
 
         // ---- an aircraft ----

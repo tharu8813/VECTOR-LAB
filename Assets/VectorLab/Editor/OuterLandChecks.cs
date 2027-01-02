@@ -25,17 +25,20 @@ namespace VectorLab
                     steep=Math.Max(steep,Math.Abs(p[i].Y-p[i-1].Y)/w.Pace);bend=Math.Max(bend,Math.Acos(Math.Min(1,p[i].Dx*p[i-1].Dx+p[i].Dz*p[i-1].Dz))/w.Pace);if(i+1<p.Length)change=Math.Max(change,Math.Abs(p[i+1].Y-2*p[i].Y+p[i-1].Y)/w.Pace);
                 }
                 all+=w.Length;string one=F($"{w.Name} {w.Id}: {w.Length:F0} m, {steep*100:F1} % steep, bends of {1/Math.Max(bend,1e-6):F0} m, slope changes {change*100:F2} %");text+="\n  "+one;
-                Require(steep<.075&&change<.012&&bend<1/(w.Kind==OuterLand.Kind.Highway?900.0:w.Kind==OuterLand.Kind.Country?300:w.Kind==OuterLand.Kind.Village?38:38),one);
+                double minR=w.Kind==OuterLand.Kind.Highway?900.0:w.Kind==OuterLand.Kind.Country||w.Kind==OuterLand.Kind.RingRoad||w.Kind==OuterLand.Kind.Bypass?300:38;
+                Require(steep<.075&&change<.012&&bend<1/minR,one);
                 Require(Math.Abs(p[0].Y-w.A.Y)<1e-9&&Math.Abs(p[p.Length-1].Y-w.B.Y)<1e-9&&Math.Abs(p[p.Length-1].X-w.B.X)<.01&&Math.Abs(p[p.Length-1].Z-w.B.Z)<.01,"Ends at its crossing: "+one);
             }
-            // Roads only come near each other where they meet.
+            // Roads only come near each other where they meet, or at a grade-separated multi-level interchange (>= 5.5 m vertical clearance).
             foreach(var a in OuterLand.Ways)foreach(var b in OuterLand.Ways)if(a.Id<b.Id)for(int i=0;i<a.Points.Length;i+=3)for(int k=0;k<b.Points.Length;k+=3)
             {
-                double dx=a.Points[i].X-b.Points[k].X,dz=a.Points[i].Z-b.Points[k].Z,d=Math.Sqrt(dx*dx+dz*dz);if(d>a.Half+b.Half+10)continue;bool meets=false;
+                double dx=a.Points[i].X-b.Points[k].X,dz=a.Points[i].Z-b.Points[k].Z,d=Math.Sqrt(dx*dx+dz*dz);if(d>a.Half+b.Half+10)continue;
+                if(Math.Abs(a.Points[i].Y-b.Points[k].Y)>=5.5)continue;
+                bool meets=false;
                 foreach(var n in OuterLand.Nodes)meets|=Math.Sqrt((a.Points[i].X-n.X)*(a.Points[i].X-n.X)+(a.Points[i].Z-n.Z)*(a.Points[i].Z-n.Z))<60;Require(meets,F($"{a.Name} {a.Id} and {b.Name} {b.Id} at {a.Points[i].X:F0} {a.Points[i].Z:F0}"));
             }
             // The tyre walls and the course keep clear of the roads.
-            for(double s=0;s<Circuit.Length;s+=5){Circuit.At(s,0,out double lx,out double lz,out _,out _);OuterLand.FromCircuit(lx,lz,out double x,out double z);double e=OuterLand.Edge(x,z,out _,out _);Require(OuterLand.OnCircuit(x,z)&&(e>28||Math.Abs(z-785)<40&&Math.Abs(x-4650)<3),F($"The course {s:F0} m on is {e:F0} m from a road"));}
+            for(double s=0;s<Circuit.Length;s+=5){Circuit.At(s,0,out double lx,out double lz,out _,out _);OuterLand.FromCircuit(lx,lz,out double x,out double z);double e=OuterLand.Edge(x,z,out _,out _);Require(OuterLand.OnCircuit(x,z)&&(e>28||Math.Abs(z-(OuterLand.CircuitZ-295))<40&&Math.Abs(x-OuterLand.CircuitX)<3),F($"The course {s:F0} m on is {e:F0} m from a road"));}
             Debug.Log(F($"VECTOR LAB OUTER LAND PASS | {OuterLand.Ways.Count} roads of {all/1000:F1} km{text}"));
         });
         // The same ground from every side, slopes that fit it, and no steps but the kerbs of the circuit and the edge of the bridge.
@@ -44,9 +47,9 @@ namespace VectorLab
             var random=new System.Random(5);double off=0,step=0;string worst="",where="";int n=0;
             for(int i=0;i<60000;i++)
             {
-                double x,z;if(i%3==0){x=random.Next(2)==0?2540+random.NextDouble()*3100:-690-random.NextDouble()*6400;z=(random.NextDouble()-.5)*3900;}
+                double x,z;if(i%3==0){x=random.Next(2)==0?2540+random.NextDouble()*3000:-690-random.NextDouble()*5400;z=OuterLand.South+100+random.NextDouble()*(OuterLand.North-OuterLand.South-200);}
                 else{var w=OuterLand.Ways[random.Next(OuterLand.Ways.Count)];OuterLand.At(w,random.NextDouble()*w.Length,(random.NextDouble()-.5)*90,out x,out z,out _,out _,out _);}
-                if(!OuterLand.Beyond(x,z)||!OuterLand.Open(x,z)||Math.Abs(x-OuterLand.RingEast-45)<1||Math.Abs(x-OuterLand.RingWest+45)<1)continue;bool bridge=OuterLand.Find(x,z,out var on,out double s,out double left)&&on.OnBridge(s)&&Math.Abs(Math.Abs(left)-on.Half)<2.5;if(bridge)continue;
+                if(!OuterLand.Beyond(x,z)||!OuterLand.Open(x,z)||Math.Abs(x-OuterLand.RingEast-45)<1||Math.Abs(x-OuterLand.RingWest+45)<1||Math.Abs(z-OuterLand.RingSouth+45)<1)continue;bool bridge=OuterLand.Find(x,z,out var on,out double s,out double left)&&on.OnBridge(s)&&Math.Abs(Math.Abs(left)-on.Half)<2.5;if(bridge)continue;
                 double y=SpatialCity.Height(x,z,out double dx,out double dz);const double e=.02;double Y(double a,double b)=>SpatialCity.Height(a,b,out _,out _);
                 double nx=(Y(x+e,z)-Y(x-e,z))/(2*e),nz=(Y(x,z+e)-Y(x,z-e))/(2*e);double jump=Math.Max(Math.Abs(Y(x+e,z)-y)-Math.Abs(dx)*e,Math.Abs(Y(x,z+e)-y)-Math.Abs(dz)*e);
                 if(jump>step){step=jump;worst=F($"{jump:F3} m at {x:F2} {z:F2}, {OuterLand.Edge(x,z,out _,out _):F2} m from a road");}
@@ -55,7 +58,7 @@ namespace VectorLab
             }
             string all=F($"{n} places, slopes off by {off:F4} at {where}, highest step in 2 cm {worst}");Require(step<.03&&off<.02,all);
             // On the circuit it is the ground of the circuit alone, with its kerbs.
-            double most=0;for(double s=0;s<Circuit.Length;s+=1.3)foreach(double side in new[]{-7.3,-3.0,0,5,7.1}){Circuit.At(s,side,out double lx,out double lz,out _,out _);OuterLand.FromCircuit(lx,lz,out double x,out double z);if(Math.Abs(z-785)<45&&x>4655)continue;most=Math.Max(most,Math.Abs(SpatialCity.Height(x,z,out _,out _)-OuterLand.PadY-Circuit.Height(lx,lz,out _,out _)));}
+            double most=0;for(double s=0;s<Circuit.Length;s+=1.3)foreach(double side in new[]{-7.3,-3.0,0,5,7.1}){Circuit.At(s,side,out double lx,out double lz,out _,out _);OuterLand.FromCircuit(lx,lz,out double x,out double z);if(Math.Abs(z-(OuterLand.CircuitZ-295))<45&&x>OuterLand.CircuitX+5)continue;most=Math.Max(most,Math.Abs(SpatialCity.Height(x,z,out _,out _)-OuterLand.PadY-Circuit.Height(lx,lz,out _,out _)));}
             Require(most<.02,F($"The circuit out there differs by {most:F3} m"));Debug.Log("VECTOR LAB OUTER GROUND PASS | "+all+F($", circuit within {most*1000:F0} mm"));
         });
         // Every place can be reached from the city and left again; nobody crosses a kerb on the way.
@@ -85,10 +88,11 @@ namespace VectorLab
                 }
                 all+=F($" {start.Name} {longest:F0} m");
             }
-            // The sea is no place to walk to, the island and the fields are.
-            Require(OuterLand.Open(-5266,20)&&OuterLand.Open(3810,790)&&OuterLand.Open(3730,-700)&&!OuterLand.Open(-2500,-600)&&!OuterLand.Open(OuterLand.East+5,0),"Where one may go");
+            // The sea is no place to walk to, the island, new towns and the fields are.
+            Require(OuterLand.Open(-5266+OuterLand.AirportShiftX,20+OuterLand.AirportShiftZ)&&OuterLand.Open(3680,1270)&&OuterLand.Open(3720,-1930)&&OuterLand.Open(OuterLand.NewTownX,OuterLand.NewTownZ)&&OuterLand.Open(-980,-260)&&!OuterLand.Open(-1900,-1200)&&!OuterLand.Open(OuterLand.East+5,0),"Where one may go");
             Require(!OuterLand.Open(OuterLand.RiverX(1450),1450)&&!OuterLand.Open(OuterLand.PondX,OuterLand.PondZ),"Water is not drivable");
             Require(Math.Abs(OuterLand.RiverX(OuterLand.PondZ)-OuterLand.PondX)<OuterLand.PondR+OuterLand.RiverHalfWidth,"The river joins the reservoir");
+            Require(WorldDistricts.At(0,0).Id=="SeoyulGu"&&WorldDistricts.At(1800,0).Id=="JongnoGu"&&WorldDistricts.At(OuterLand.IslandX,OuterLand.IslandZ).Id=="InmanGu"&&WorldDistricts.At(OuterLand.SunnyX,OuterLand.SunnyZ).Id=="HaetsalMyeon"&&WorldDistricts.At(OuterLand.PineX,OuterLand.PineZ).Id=="SolbatMyeon"&&WorldDistricts.At(OuterLand.ProvingX,OuterLand.ProvingZ).Id=="CheongryongGu","Administrative districts cover the radial world");
             bool crossing=false;foreach(var w in OuterLand.Ways)if(w.Name=="East"&&w.A.Gate>=0)for(double s=0;s<w.Length;s+=2)
             {
                 OuterLand.At(w,s,0,out double x,out double z,out _,out _,out _);if(OuterLand.RiverDistance(x,z)>=OuterLand.RiverHalfWidth||OuterLand.Edge(x,z,out _,out _)>=0)continue;crossing=OuterLand.Open(x,z);break;

@@ -20,25 +20,28 @@ namespace VectorLab.Research
         private static readonly List<(Vector3 A,Vector3 B,float High,Part Of)> yardWalls=new List<(Vector3,Vector3,float,Part)>();
         private static readonly List<Vector3> powerPoles=new List<Vector3>();
         private static bool HomeNear(double x,double z,double room){foreach(var b in outerBuildings)if(Math.Abs(b.At.x-x)<room&&Math.Abs(b.At.z-z)<room)return true;return false;}
-        private static bool InVillage(double x,double z)=>x>3520&&x<3890&&z>600&&z<900||x>3580&&x<4110&&z>-870&&z<-590;
+        private static bool InVillage(double x,double z)=>
+            x>OuterLand.SunnyX-320&&x<OuterLand.SunnyX+280&&z>OuterLand.SunnyZ-240&&z<OuterLand.SunnyZ+180
+            ||x>OuterLand.PineX-260&&x<OuterLand.PineX+340&&z>OuterLand.PineZ-220&&z<OuterLand.PineZ+340;
         private static void LayVillages()
         {
             yardWalls.Clear();powerPoles.Clear();var d=new Dice(9127);
             foreach(var w in OuterLand.Ways)
             {
                 if(w.Name!="Sunny"&&w.Name!="Pine")continue;bool sunny=w.Name=="Sunny";int count=0;double lastPole=-99;
+                double hx0=sunny?OuterLand.SunnyX:OuterLand.PineX,hz0=sunny?OuterLand.SunnyZ:OuterLand.PineZ;
                 for(int side=-1;side<=1;side+=2)for(double s=60;s<w.Length-60;)
                 {
                     OuterLand.At(w,s,0,out double mx,out double mz,out _,out _,out _);if(!InVillage(mx,mz)){s+=6;continue;}
                     // The middle belongs to the hall, the pavilion and the great tree.
-                    double hub=Math.Sqrt(sunny?(mx-3710)*(mx-3710)+(mz-780)*(mz-780):(mx-3750)*(mx-3750)+(mz+708)*(mz+708));if(side>0&&hub<34){s+=6;continue;}
+                    double hub=Math.Sqrt((mx-hx0)*(mx-hx0)+(mz-hz0)*(mz-hz0));if(side>0&&hub<34){s+=6;continue;}
                     float wide=d.Range(9,13.5f),deep=d.Range(7,9);var kind=d.Next()<.28f?Rural.Barn:d.Next()<.45f?Rural.OldHouse:Rural.House;if(kind==Rural.Barn){wide=d.Range(11,17);deep=d.Range(8,11);}float yard=d.Range(6,10);
                     if(House(w,s+wide*.5+3,side,yard+deep*.5,kind,wide,deep,d)){count++;s+=wide+d.Range(9,17);}else s+=7;
                     // A second row behind the first here and there.
                     if(d.Next()<.45f)House(w,s-14,side,yard+deep+d.Range(15,22),d.Next()<.5f?Rural.House:Rural.Barn,d.Range(9,13),d.Range(7,9),d);
                 }
                 // Hall, pavilion, village market, rural bus stop, and great zelkova tree.
-                double at=0,near=1e9;for(double s=0;s<w.Length;s+=2){OuterLand.At(w,s,0,out double x,out double z,out _,out _,out _);double far=sunny?(x-3710)*(x-3710)+(z-780)*(z-780):(x-3750)*(x-3750)+(z+708)*(z+708);if(far<near){near=far;at=s;}}
+                double at=0,near=1e9;for(double s=0;s<w.Length;s+=2){OuterLand.At(w,s,0,out double x,out double z,out _,out _,out _);double far=(x-hx0)*(x-hx0)+(z-hz0)*(z-hz0);if(far<near){near=far;at=s;}}
                 House(w,at-13,1,15,Rural.Hall,14,9,d);House(w,at+12,1,10,Rural.Pavilion,4.6f,4.6f,d);
                 House(w,at-34,-1,12.5,Rural.Market,11.5f,7.5f,d);
                 House(w,at+28,-1,4.6,Rural.BusStop,4.4f,2.2f,d);
@@ -50,11 +53,11 @@ namespace VectorLab.Research
                 }
                 powerPoles.Add(new Vector3(float.NaN,0,0));
             }
-            // Scenic cherry & zelkova tree avenue and roadside rural bus stop along the East country road after the mountain tunnel.
+            // Scenic cherry & zelkova tree avenue and roadside rural bus stops along outer country roads.
             foreach(var w in OuterLand.Ways)
             {
-                if(w.Name!="East"||w.Kind!=OuterLand.Kind.Country)continue;
-                double fromS=w.A.Gate>=0?715:35;
+                if(w.Kind!=OuterLand.Kind.Country||w.Name=="Airport")continue;
+                double fromS=w.Name=="East"&&w.A.Gate>=0?715:w.A.Gate>=0?80:35;
                 for(double s=fromS;s<w.Length-35;s+=28)
                     foreach(int side in new[]{-1,1})
                     {
@@ -62,18 +65,18 @@ namespace VectorLab.Research
                         if(OuterLand.Edge(tx,tz,out _,out _)>3.2&&!HomeNear(tx,tz,9))
                             OuterTree(tx,tz,d.Range(6.8f,10.5f),d.Next()<.45f?TreeShape.Kind.Cherry:TreeShape.Kind.Zelkova,d,false);
                     }
-                if(w.A.Gate<0&&w.Length>200)House(w,w.Length*.45,1,5.2,Rural.BusStop,4.4f,2.2f,d);
+                if(w.A.Gate<0&&w.Length>200&&(w.Name=="East"||w.Name=="SouthEast"))House(w,w.Length*.45,1,5.2,Rural.BusStop,4.4f,2.2f,d);
             }
             // Silos, greenhouses, bales and tractors at the edges of the fields.
-            for(int k=0;k<1400&&d.Next()>=0;k++)
+            for(int k=0;k<1800&&d.Next()>=0;k++)
             {
-                int have=0;foreach(var b in outerBuildings)if(b.Kind>=Rural.Silo&&b.Kind<=Rural.Greenhouse)have++;if(have>=58)break;
-                double x=3160+d.Next()*1280,z=-920+d.Next()*1880;double edge=OuterLand.Edge(x,z,out double gx,out double gz);if(edge<5||edge>34||x>4180&&z<-560||!Wood(x,z)||HomeNear(x,z,16)||Steep(x,z,6))continue;
+                int have=0;foreach(var b in outerBuildings)if(b.Kind>=Rural.Silo&&b.Kind<=Rural.Greenhouse)have++;if(have>=68)break;
+                double x=2300+d.Next()*2200,z=-2150+d.Next()*3650;if(!OuterLand.Beyond(x,z))continue;double edge=OuterLand.Edge(x,z,out double gx,out double gz);if(edge<5||edge>34||!Wood(x,z)||HomeNear(x,z,16)||Steep(x,z,6))continue;
                 var kind=have%6==0?Rural.Silo:(have%6==1||have%6==4)?Rural.Greenhouse:have%6==2?Rural.Tractor:Rural.Bales;
                 float w_=kind==Rural.Silo?4.4f:kind==Rural.Greenhouse?6.4f:kind==Rural.Tractor?1.9f:5;
                 float dp_=kind==Rural.Silo?4.4f:kind==Rural.Greenhouse?18f:kind==Rural.Tractor?3.4f:2.6f;
-                // Leave a full corner radius clear of the carriageway, regardless of yaw.
-                if(edge<Math.Sqrt(w_*w_+dp_*dp_)*.5+1.5)continue;
+                // Leave full AABB corner radius clear of the carriageway, regardless of yaw.
+                if(edge<Math.Sqrt(w_*w_+dp_*dp_)*.75+3.0)continue;
                 float h_=kind==Rural.Silo?d.Range(7,10):kind==Rural.Greenhouse?3.0f:kind==Rural.Tractor?2.3f:1.25f;
                 Put_(kind,x,z,Math.Atan2(-gx,-gz)+(d.Next()-.5)*.8,w_,dp_,h_,d);
             }
@@ -117,8 +120,8 @@ namespace VectorLab.Research
         }
         private static bool House(OuterLand.Way w,double s,int side,double off,Rural kind,float wide,float deep,Dice d)
         {
-            if(s<40||s>w.Length-40)return false;OuterLand.At(w,s,side*(w.Half+off),out double x,out double z,out _,out double tx,out double tz);double reach=Math.Max(wide,deep)*.5;
-            if(OuterLand.Edge(x,z,out _,out _)<Math.Min(off-.8,reach+1.2)||Steep(x,z,reach)||!Wood(x,z))return false;foreach(var o in outerBuildings){double far=(o.At.x-x)*(o.At.x-x)+(o.At.z-z)*(o.At.z-z),room=reach+Math.Max(o.Wide,o.Deep)*.5+2.6;if(far<room*room)return false;}
+            if(s<40||s>w.Length-40)return false;OuterLand.At(w,s,side*(w.Half+off),out double x,out double z,out _,out double tx,out double tz);double reach=Math.Max(wide,deep)*.5,diag=Math.Sqrt(wide*wide+deep*deep)*.5;
+            if(OuterLand.Edge(x,z,out _,out _)<diag*1.45+2.0||Steep(x,z,reach)||!Wood(x,z))return false;foreach(var o in outerBuildings){double far=(o.At.x-x)*(o.At.x-x)+(o.At.z-z)*(o.At.z-z),room=reach+Math.Max(o.Wide,o.Deep)*.5+2.6;if(far<room*room)return false;}
             // Its front towards the road.
             double fx=side*tz,fz=-side*tx;float high=kind==Rural.House?d.Next()<.3f?5.9f:3.1f:kind==Rural.Barn?d.Range(3.6f,4.6f):kind==Rural.Hall?3.6f:kind==Rural.Pavilion?2.7f:2.8f;Put_(kind,x,z,Math.Atan2(fx,fz),wide,deep,high,d);
             if(kind!=Rural.House&&kind!=Rural.OldHouse||off>deep*.5+12)return true;

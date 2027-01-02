@@ -280,6 +280,16 @@ namespace VectorLab.Research
             }
             // Names and keys over the map.
             UiBox(24,20,130,46,UiPanel,12);UiLabel(Scaled(40,20,270,46),menu.Text("Town"),menuCard,UiText);BelowTag(162,32,54,bigDeep);
+            if(SpatialCity.Seoul&&!bigBelow)
+            {
+                var ringWorld=BigAt(bigRing);var dist=WorldDistricts.At(ringWorld.x,ringWorld.y);
+                string dLabel=dist.FullName(PlayerKorean);
+                float dx=OnFoot?BelowWide(162)+202:BelowWide(162)+8;
+                float dw=Mathf.Max(136,menuLabel.CalcSize(UiContent(dLabel)).x/menuScale+34);
+                UiBox(dx,20,dw,46,UiPanel,12);
+                UiBox(dx+12,38,9,9,new Color(dist.R,dist.G,dist.B,.95f),4.5f);
+                UiLabel(Scaled(dx+27,20,dw-34,46),dLabel,menuLabel,UiText);
+            }
             if(OnFoot)DrawGuideKind(BelowWide(162));
             if(Guiding){if(bigGoalFor.X!=guide.Goal.X||bigGoalFor.Z!=guide.Goal.Z||bigGoalName==null){bigGoalFor=guide.Goal;bigGoalName=GoalName;}UiBox(w-324,20,300,58,new Color(.10f,.30f,.62f,.95f),12);DrawTurn(guide.Next,w-314,30,38,UiText);var name_=menuCard.CalcSize(UiContent(bigGoalName)).x<=232*menuScale?menuCard:menuLabel;UiLabel(Scaled(w-262,24,236,28),Fit(bigGoalName,name_,234),name_,UiText);UiLabel(Scaled(w-262,50,230,22),Far(guide.Left)+"  ·  "+Minutes(guide.Seconds),unitLeft,UiText);if(OnFoot)DrawLegs(w-324,84,300);}
             if(bigList)DrawBigList(h);else if(!bigBelow)DrawBigBusStopMenu(h);BigKeys(w,h);

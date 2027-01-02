@@ -47,10 +47,10 @@ namespace VectorLab.Game
         public void Surround(Vector3 at,float dt,float pressure)
         {
             Middle=at;FilterMoving();
-            // Keep the near splits in metres while shrinking the far shadow coverage.
-            if(fullShadowRange>135 && shadows!=null)
+            // Keep the near splits in metres while shrinking the far shadow coverage gently under load.
+            if(fullShadowRange>420 && shadows!=null)
             {
-                float far=Mathf.Lerp(fullShadowRange,135,pressure);
+                float far=Mathf.Lerp(fullShadowRange,420,pressure);
                 if(!Mathf.Approximately(far,shadows.maxShadowDistance.value))
                 {
                     shadows.maxShadowDistance.Override(far);
@@ -217,7 +217,7 @@ namespace VectorLab.Game
             }
             bool low=picture.Shadows<=DetailLevel.Low,reduced=picture.Shadows!=DetailLevel.High;
             // The first steps are small and sharp; the last one, for the houses far away, fades out at its end.
-            float far=(low?140:reduced?280:HdrpDaytimeRenderer.Knob("shadowfar",700))*picture.Distance;shadows.maxShadowDistance.Override(far);
+            float far=(low?320:reduced?600:HdrpDaytimeRenderer.Knob("shadowfar",1100))*picture.Distance;shadows.maxShadowDistance.Override(far);
             // What may cast a shadow is picked by the shorter of this and the project's own distance, which is 150 m.
             fullShadowRange=reduced?0:far;
             QualitySettings.shadowDistance=far;

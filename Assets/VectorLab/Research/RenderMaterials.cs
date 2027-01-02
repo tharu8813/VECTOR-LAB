@@ -29,10 +29,17 @@ namespace VectorLab.Research
                 return asset!=null&&asset.GetType().Name=="UniversalRenderPipelineAsset";
             }
         }
+        public static readonly int FadeProperty=Shader.PropertyToID("_InvPrimScale");
+        private static Shader surfaceShader;
+        private static MaterialPropertyBlock fadeBlock;
         public static Shader Surface()
         {
             Shader shader=null;
-            if(IsHdrp)shader=Shader.Find("HDRP/Lit");
+            if(IsHdrp)
+            {
+                if(surfaceShader==null)surfaceShader=Resources.Load<Shader>("VectorLabSurface");
+                shader=surfaceShader!=null&&surfaceShader.isSupported?surfaceShader:Shader.Find("HDRP/Lit");
+            }
             else if(IsUrp)shader=Shader.Find("Universal Render Pipeline/Lit");
             if(shader==null)shader=Shader.Find("Standard");
             return shader;
@@ -83,7 +90,46 @@ namespace VectorLab.Research
         }
         // For what walks, drives or is carried: it tells the picture how it moved, or the filters over time take it for something new in every
         // picture and show the bare grain of the single rays. HDRP leaves that out of its materials. What stands still costs nothing by it.
-        public static Material Moving(Material material){if(IsHdrp&&material!=null&&material.shader!=null&&material.shader.name=="HDRP/Lit")material.SetShaderPassEnabled("MotionVectors",true);return material;}
+        public static Material Moving(Material material){if(IsHdrp&&material!=null&&material.shader!=null&&(material.shader.name=="HDRP/Lit"||material.shader.name=="VectorLab/Surface"))material.SetShaderPassEnabled("MotionVectors",true);return material;}
+        // Upgrades a cloned HDRP/Lit material to VectorLab/Surface so it supports smooth distance/shadow dissolve
+        // and (optionally) the camera-overlap translucent silhouette filter while staying SRP-batcher compatible.
+        public static Material AdoptFade(Material material,bool cameraFilter=false)
+        {
+            if(!IsHdrp||material==null)return material;
+            // Never swap transparent HDRP/Lit overlays (such as Wear/Rubber road films) onto opaque VectorLab/Surface.
+            if(material.renderQueue>=3000||material.HasProperty("_SurfaceType")&&material.GetFloat("_SurfaceType")>.5f)return material;
+            if(material.shader!=null&&material.shader.name=="HDRP/Lit")
+            {
+                if(surfaceShader==null)surfaceShader=Resources.Load<Shader>("VectorLabSurface");
+                if(surfaceShader!=null&&surfaceShader.isSupported)
+                {
+                    int queue=material.renderQueue;
+                    bool mv=material.GetShaderPassEnabled("MotionVectors");
+                    material.shader=surfaceShader;
+                    material.renderQueue=queue;
+                    material.SetShaderPassEnabled("MotionVectors",mv);
+                }
+            }
+            if(cameraFilter&&material.HasProperty(FadeProperty))
+                material.SetVector(FadeProperty,new Vector4(1f,1f,1f,0f));
+            return material;
+        }
+        // Applies per-renderer visual/shadow dissolve and camera-overlap filter with zero GC allocation.
+        // Clears the property block when at steady state so the renderer remains SRP-batched.
+        public static void SetFade(Renderer renderer,float visualFade,float shadowFade=1f,float cameraFilter=0f,bool defaultCameraFilter=false)
+        {
+            if(renderer==null)return;
+            bool steady=visualFade>=.999f&&shadowFade>=.999f&&((cameraFilter>.5f)==defaultCameraFilter);
+            if(steady)
+            {
+                if(renderer.HasPropertyBlock())renderer.SetPropertyBlock(null);
+                return;
+            }
+            fadeBlock??=new MaterialPropertyBlock();
+            fadeBlock.Clear();
+            fadeBlock.SetVector(FadeProperty,new Vector4(Mathf.Clamp01(visualFade),Mathf.Clamp01(shadowFade),cameraFilter,0f));
+            renderer.SetPropertyBlock(fadeBlock);
+        }
         // For a copy of a saved material on a curved body.
         public static void Adopt(Material material){if(!IsHdrp||!material.HasProperty("_StencilRefDepth"))return;Mark(material);made.RemoveAll(m=>m==null);made.Add(material);}
         private static void Mark(Material material)

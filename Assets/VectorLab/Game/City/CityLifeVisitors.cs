@@ -214,18 +214,75 @@ namespace VectorLab.Research
             }
             double pace=PaceOf(p);if(last)pace=Math.Min(pace,.35+left*1.6);var wish=to*(1/Math.Max(left,1e-6))*pace;if(goal.OnRoad){wish*=1.15;if(p.On!=null&&Hold(p))wish=default;}
             if(p.Zone<2&&!p.Within)Around(Player,p,ref wish);
-            var aside=Aside(p,wish);if(p.Path.Count>0&&goal.Into==0&&!goal.OnRoad&&!GroundOf(p.Zone).Free(p.Position+(wish+aside).Normalized*.3)&&GroundOf(p.Zone).Free(p.Position))aside=default;
-            Walkers(p,wish+aside);if(p.Zone<2&&!p.Within)Beside(Player,p);Stands_(p);Register(p,goal.OnRoad);
+            var aside=Aside(p,wish);
+            if(p.Path.Count>0&&goal.Into==0&&!goal.OnRoad&&GroundOf(p.Zone).Free(p.Position))
+            {
+                var stepTo=wish+aside;
+                if(stepTo.SquareLength>1e-6&&!GroundOf(p.Zone).Free(p.Position+stepTo.Normalized*.32))
+                {
+                    if(aside.SquareLength>1e-6&&GroundOf(p.Zone).Free(p.Position+aside.Normalized*.32))wish*=.3;
+                    else if(wish.SquareLength>1e-6&&GroundOf(p.Zone).Free(p.Position+wish.Normalized*.32))aside=default;
+                    else {wish*=.25;aside=default;}
+                }
+            }
+            Walkers(p,wish+aside);
+            if(!goal.OnRoad&&goal.Into==0)SeparateTower(p);
+            if(p.Zone<2&&!p.Within)Beside(Player,p);Stands_(p);Register(p,goal.OnRoad);
         }
         // Past the others on the same floor, and past the player.
         private TrafficVector Aside(Person p,TrafficVector wish)
         {
-            var aside=default(TrafficVector);void Past(TrafficVector at,double room)
+            var aside=default(TrafficVector);var dir=wish.SquareLength>1e-6?wish.Normalized:TrafficVector.FromAngle(p.Heading);
+            void Past(TrafficVector at,double room)
             {
-                var gap=p.Position-at;double d=gap.Length;if(d>room||d<1e-3)return;aside+=gap*((room-d)*1.1/d);if(TrafficVector.Dot(gap,wish)<0)aside+=wish.Normalized.Left*(-.6*(room-d));
+                var gap=p.Position-at;double d=gap.Length;if(d>room||d<1e-3)return;
+                aside+=gap*((room-d)*1.85/d);
+                if(TrafficVector.Dot(gap,dir)<0)
+                {
+                    double side=TrafficVector.Cross(dir,gap)>=0?1:-1;
+                    aside+=dir.Left*(side*.95*(room-d));
+                }
             }
-            crowd.Query(p.Position,1.1,close);foreach(int id in close){var o=People[id];if(o==p||o.Doing==Doing.Aboard||o.Tours&&Math.Abs(o.High-p.High)>1.2)continue;Past(o.Position,.9);}if(footOut&&Math.Abs(FootHigh-p.High)<1.2)Past(footAt,1);
-            double a=aside.Length;return a>.55?aside*(.55/a):aside;
+            crowd.Query(p.Position,1.25,close);foreach(int id in close){var o=People[id];if(o==p||o.Doing==Doing.Aboard||o.Tours&&Math.Abs(o.High-p.High)>1.2)continue;Past(o.Position,1.02);}
+            if(footOut&&Math.Abs(FootHigh-p.High)<1.2)Past(footAt,1.15);
+            double a=aside.Length;return a>1.15?aside*(1.15/a):aside;
+        }
+        // Keeps tower visitors from walking through each other or pinning the player.
+        private void SeparateTower(Person p)
+        {
+            if(p.Doing==Doing.Aboard||p.Seat>.2)return;
+            var push=default(TrafficVector);
+            double minPeer=p.InLift?.50:.62;
+            crowd.Query(p.Position,.95,close);
+            foreach(int id in close)
+            {
+                var o=People[id];
+                if(o==p||o.Doing==Doing.Aboard||o.Tours&&Math.Abs(o.High-p.High)>1.2)continue;
+                var gap=p.Position-o.Position;double d=gap.Length;
+                if(d>=minPeer)continue;
+                var away=d>1e-4?gap*(1/d):TrafficVector.FromAngle(p.Look*.73);
+                push+=away*Math.Min((minPeer-d)*.55,.07);
+            }
+            if(footOut&&Math.Abs(FootHigh-p.High)<1.2)
+            {
+                double minPlayer=p.InLift?.72:.66;
+                var gap=p.Position-footAt;double d=gap.Length;
+                if(d<minPlayer&&d>1e-4)push+=gap*(Math.Min((minPlayer-d)*.8,.10)/d);
+            }
+            double len=push.Length;if(len<1e-4)return;
+            if(len>.12)push*=.12/len;
+            var next=p.Position+push;
+            if(p.InLift)
+            {
+                SpatialCityTower.Local(next.X,next.Z,out float a,out float b);
+                const float lim=SpatialCityTower.Car-.38f;
+                a=Mathf.Clamp(a,-lim,lim);b=Mathf.Clamp(b,-lim,lim);
+                p.Position=Tower(a,b);
+            }
+            else if(ground!=null&&ground.IsCompleted&&!ground.IsFaulted&&GroundOf(p.Zone).Free(next))
+            {
+                p.Position=next;
+            }
         }
         private void Drops(Person p){if(p.Spot!=null&&p.Spot.By==p)p.Spot.By=null;p.Spot=null;}
         // The next stretch towards what they want, or something new to want.
@@ -242,19 +299,31 @@ namespace VectorLab.Research
                 if(p.Spot==null){p.Spot=Choose_(p);if(p.Spot==null)return;p.Spot.By=p;}
             }
             int z=p.Zone,goal=p.Spot.Zone;bool ok;
-            if(z==goal){ok=Walk_(p,p.Spot.P);if(ok)p.Path[p.Path.Count-1]=new Goal{P=p.Spot.P,Do=p.Spot.Do,Facing=p.Spot.Facing,Stay=strolls.Range(p.Spot.From,p.Spot.To)};}
+            if(z==goal)
+            {
+                var target=p.Spot.P;double facing=p.Spot.Facing;
+                if(p.Spot.Do==Act.View||p.Spot.Do==Act.Browse)
+                {
+                    var dir=TrafficVector.FromAngle(facing);
+                    double lat=(p.Side-.5)*.64,fwd=((p.Look%7)-3)*.05;
+                    var varied=target+dir.Left*lat+dir*fwd;
+                    if(GroundOf(z).Free(varied))target=varied;
+                    facing+=((p.Look%9)-4)*.045;
+                }
+                ok=Walk_(p,target);if(ok)p.Path[p.Path.Count-1]=new Goal{P=target,Do=p.Spot.Do,Facing=facing,Stay=strolls.Range(p.Spot.From,p.Spot.To)};
+            }
             else if(z<2&&goal<2)
             {
                 Crosswalk over=null;double best=1e9;foreach(var w in overs){double d=(w.A-(z==1?p.Position:p.Spot.P)).Length+(w.B-(z==1?p.Spot.P:p.Position)).Length;if(d<best){best=d;over=w;}}Over_(over);
             }
             else if(z==0)Over_((overs[0].B-p.Position).SquareLength<(overs[1].B-p.Position).SquareLength?overs[0]:overs[1]);
-            else if(z==1){ok=Walk_(p,Tower(0,-15.7));if(ok){p.Path.Add(new Goal{P=Tower(Lane_(p),-12.4)});p.Path.Add(new Goal{P=Tower(Lane_(p),-10.2),Into=102});}}
-            else if(goal<2&&z==2){ok=Walk_(p,Tower(0,-10.2));if(ok){p.Path.Add(new Goal{P=Tower(Lane_(p),-12.4),Into=101});p.Path.Add(new Goal{P=Tower(Lane_(p),-15.7),Into=101});}}
+            else if(z==1){ok=Walk_(p,Tower(Lane_(p)*1.2,-15.7));if(ok){p.Path.Add(new Goal{P=Tower(Lane_(p),-12.4)});p.Path.Add(new Goal{P=Tower(Lane_(p),-10.2),Into=102});}}
+            else if(goal<2&&z==2){ok=Walk_(p,Tower(Lane_(p),-10.2));if(ok){p.Path.Add(new Goal{P=Tower(Lane_(p),-12.4),Into=101});p.Path.Add(new Goal{P=Tower(Lane_(p)*1.2,-15.7),Into=101});}}
             else{ok=Walk_(p,Wait_(p));if(ok){p.Lifts=1;p.Since=0;}}
             if(!ok){if(p.Cab!=null)Release(p.Cab);Drops(p);}
             void Over_(Crosswalk w){var a=z==1?w.A:w.B;var b=z==1?w.B:w.A;var across=w.Way.Left*((p.Look%5-2)*.45);ok=Walk_(p,a+across);if(!ok)return;p.Path[p.Path.Count-1]=new Goal{P=a+across,Gate=true,Over=w};p.Path.Add(new Goal{P=b+across,OnRoad=true,Into=z==1?100:101});}
         }
-        private static double Lane_(Person p)=>(p.Look%3-1)*.35;
+        private static double Lane_(Person p)=>(p.Side-.5)*1.1;
         private bool Walk_(Person p,TrafficVector to)
         {var way=GroundOf(p.Zone).Find(p.Position,to);if(way==null)return false;foreach(var q in way)p.Path.Add(new Goal{P=q});return true;}
         private Spot_ Choose_(Person p)
@@ -269,9 +338,31 @@ namespace VectorLab.Research
 
         // ---- with the lift ----
 
-        // Before its doors, a little to the side of those who come out.
-        private TrafficVector Wait_(Person p){int n=0;foreach(var q in guests)if(q!=p&&q.Lifts==1&&q.Zone==p.Zone)n++;return Tower((n%2==0?-1:1)*(1.05+.45*(n/2)),-SpatialCityTower.Core-1.25-.3*(n/2));}
-        private static readonly (double A,double B)[] Berths={(-.8,.75),(.8,.75),(-.8,-.2),(.8,-.2)};
+        // Before its doors, a little to the side of those who come out, with organic personal variation.
+        private TrafficVector Wait_(Person p)
+        {
+            int n=0;foreach(var q in guests)if(q!=p&&q.Lifts==1&&q.Zone==p.Zone)n++;
+            double jA=(p.Side-.5)*.64,jB=(((p.Look%7)-3)/3.0)*.26;
+            double side=(n%2==0?-1:1)*(1.05+.42*(n/2))+jA,back=-SpatialCityTower.Core-1.30-.34*(n/2)+jB;
+            var varied=Tower(side,back);
+            if(ground!=null&&ground.IsCompleted&&!ground.IsFaulted&&GroundOf(p.Zone).Free(varied))return varied;
+            return Tower((n%2==0?-1:1)*(1.05+.45*(n/2)),-SpatialCityTower.Core-1.25-.3*(n/2));
+        }
+        private static readonly (double A,double B)[] Berths={(-.78,.72),(.78,.72),(-.78,-.18),(.78,-.18)};
+        private static (double A,double B) BerthOf(Person p,int i)
+        {
+            var base_=Berths[i];
+            double jA=(p.Side-.5)*.30,jB=(((p.Look%7)-3)/3.0)*.18;
+            const double lim=SpatialCityTower.Car-.44;
+            return (TrafficMath.Clamp(base_.A+jA,-lim,lim),TrafficMath.Clamp(base_.B+jB,-lim,lim));
+        }
+        private bool PlayerInLift(Person p,out float pa,out float pb)
+        {
+            pa=pb=0;
+            if(!footOut||Math.Abs(FootHigh-p.High)>1.5)return false;
+            SpatialCityTower.Local(footAt.X,footAt.Z,out pa,out pb);
+            return Math.Abs(pa)<SpatialCityTower.Core&&pb>-SpatialCityTower.Core&&pb<SpatialCityTower.Core;
+        }
         private void Lifts_(Person p)
         {
             var lift=SpatialCityTower.Lift;int here=p.Zone-2;SpatialCityTower.Local(p.Position.X,p.Position.Z,out float a,out float b);var out_=Tower(0,-1).Angle_(Tower(0,0));p.Doing=Doing.Walk;var wish=default(TrafficVector);
@@ -280,37 +371,116 @@ namespace VectorLab.Research
             {
                 if(p.Path.Count>0)
                 {
-                    var goal=p.Path[0].P-p.Position;double l=goal.Length;if(l<.25||World.Time>p.Moved+9){p.Path.RemoveAt(0);p.Moved=World.Time;}else wish=goal*(PaceOf(p)/l);Walkers(p,wish+Aside(p,wish)*.6);
+                    var goal=p.Path[0].P-p.Position;double l=goal.Length;if(l<.25||World.Time>p.Moved+9){p.Path.RemoveAt(0);p.Moved=World.Time;}else wish=goal*(PaceOf(p)/l);Walkers(p,wish+Aside(p,wish)*.7);SeparateTower(p);
                 }
                 else
                 {
-                    Walkers(p,default,false);Turn(p,(Tower(0,-SpatialCityTower.Core)-p.Position).Angle);bool comes=false;int full=0;foreach(var q in guests){comes|=q.Lifts==4;if(q.Lifts==2||q.Lifts==3)full++;}
-                    if(lift.Here==here&&lift.Door>.85&&!comes&&full<3&&Takes(p)){p.Lifts=2;p.Moved=World.Time;}
-                    else if(lift.Here>=0&&lift.Door<=0&&lift.Goal==lift.Here&&(full==0||lift.Here==here)&&World.Time>p.Moved+1.2){lift.Press(here);p.Moved=World.Time;}
+                    Walkers(p,default,false);
+                    double faceOff=((p.Look%7)-3)*.07;
+                    Turn(p,(Tower(0,-SpatialCityTower.Core)-p.Position).Angle+faceOff);
+                    SeparateTower(p);
+                    bool comes=false;int full=0;foreach(var q in guests){comes|=q.Lifts==4;if(q.Lifts==2||q.Lifts==3)full++;}
+                    int cap=PlayerInLift(p,out _,out _)?2:3;
+                    if(lift.Here==here&&lift.Door>.85&&!comes&&full<cap)
+                    {
+                        if(p.Since<=0)p.Since=World.Time+.12+.42*p.Side;
+                        if(World.Time>=p.Since&&Takes(p)){p.Lifts=2;p.Moved=World.Time;p.Since=0;}
+                    }
+                    else
+                    {
+                        p.Since=0;
+                        if(lift.Here>=0&&lift.Door<=0&&lift.Goal==lift.Here&&(full==0||lift.Here==here)&&World.Time>p.Moved+1.2){lift.Press(here);p.Moved=World.Time;}
+                    }
                 }
             }
             else if(p.Lifts==2)
             {
-                var berth=Berths[p.Berth];if(b<-SpatialCityTower.Core-.25&&lift.Door<.6){p.Lifts=1;p.Moved=World.Time;p.Path.Clear();}
-                bool lines=Math.Abs(a)<.22;wish=b<-SpatialCityTower.Core-.3&&!lines?To(0,-SpatialCityTower.Core-.55):b<-SpatialCityTower.Car+.15?To(0,-SpatialCityTower.Car+.4):To(berth.A,berth.B,.8);if(wish.Length<.05&&!lines||b>-SpatialCityTower.Car&&(Tower(berth.A,berth.B)-p.Position).Length<.08){p.Lifts=3;p.Moved=World.Time;}
-                Walkers(p,wish);SpatialCityTower.Local(p.Position.X,p.Position.Z,out a,out b);p.InLift=b>-SpatialCityTower.Core;
+                var berth=BerthOf(p,p.Berth);if(b<-SpatialCityTower.Core-.25&&lift.Door<.6){p.Lifts=1;p.Moved=World.Time;p.Path.Clear();}
+                double doorLane=(p.Side-.5)*.34;
+                bool lines=Math.Abs(a-doorLane)<.28;
+                wish=b<-SpatialCityTower.Core-.3&&!lines?To(doorLane,-SpatialCityTower.Core-.55):b<-SpatialCityTower.Car+.15?To(doorLane,-SpatialCityTower.Car+.42):To(berth.A,berth.B,.82);
+                bool playerIn=PlayerInLift(p,out float pa,out float pb);
+                if(playerIn&&b>-SpatialCityTower.Car+.25&&(p.Position-footAt).Length<1.05&&World.Time>p.Moved+1.8)
+                {
+                    p.Lifts=3;p.Moved=World.Time;
+                }
+                else if(wish.Length<.05&&!lines||b>-SpatialCityTower.Car&&(Tower(berth.A,berth.B)-p.Position).Length<.12)
+                {
+                    p.Lifts=3;p.Moved=World.Time;
+                }
+                Walkers(p,wish+Aside(p,wish)*.45);SpatialCityTower.Local(p.Position.X,p.Position.Z,out a,out b);p.InLift=b>-SpatialCityTower.Core;
+                SeparateTower(p);
             }
             else if(p.Lifts==3)
             {
-                Walkers(p,default,false);Turn(p,out_);int to=p.Spot==null||p.Spot.Zone<3?0:1;if(p.Spot==null)to=1-here;
+                var yieldVel=default(TrafficVector);
+                if(PlayerInLift(p,out float pa,out float pb))
+                {
+                    // Never trap the player in a corner: step aside toward the opposite side of the cabin.
+                    double da=a-pa,db=b-pb,dist=Math.Sqrt(da*da+db*db);
+                    bool blocksExit=pb>-0.25&&b<pb+.15&&Math.Abs(a-pa)<.92;
+                    if(dist<1.12||blocksExit)
+                    {
+                        double targetA=pa<=0?.78:-.78;
+                        double targetB=pb>0?-.32:.62;
+                        yieldVel=To(targetA,targetB,.75);
+                    }
+                }
+                if(yieldVel.SquareLength>.01)
+                {
+                    Walkers(p,yieldVel);
+                    SpatialCityTower.Local(p.Position.X,p.Position.Z,out a,out b);
+                    const float lim=SpatialCityTower.Car-.38f;
+                    a=Mathf.Clamp(a,-lim,lim);b=Mathf.Clamp(b,-lim,lim);
+                    p.Position=Tower(a,b);
+                }
+                else
+                {
+                    Walkers(p,default,false);
+                    Turn(p,out_+((p.Look%7)-3)*.08);
+                }
+                SeparateTower(p);
+                int to=p.Spot==null||p.Spot.Zone<3?0:1;if(p.Spot==null)to=1-here;
                 if(lift.Here==to&&lift.Passes){bool first=true;foreach(var q in guests)if(q.Lifts==4||q.Lifts==3&&q!=p&&Berths[q.Berth].B<Berths[p.Berth].B)first=false;if(first){p.Lifts=4;p.Moved=World.Time;p.Zone=to+2;Ascents++;}}
                 else if(lift.Here>=0&&lift.Goal==lift.Here&&lift.Here!=to&&World.Time>p.Moved+1.6){bool more=false;foreach(var q in guests)more|=q.Lifts==2||q.Lifts==4;if(!more){if(lift.Door>=1||lift.Door<=0)lift.Press(to);p.Moved=World.Time;}}
             }
             else
             {
-                wish=b>-SpatialCityTower.Car+.45?To(0,-SpatialCityTower.Car+.38):To(0,-SpatialCityTower.Core-1.5);Walkers(p,wish+(b<-SpatialCityTower.Core-.4?Aside(p,wish)*.4:default));SpatialCityTower.Local(p.Position.X,p.Position.Z,out a,out b);if(b<-SpatialCityTower.Core)p.InLift=false;
+                double exitLane=(p.Side-.5)*.38;
+                wish=b>-SpatialCityTower.Car+.45?To(exitLane,-SpatialCityTower.Car+.38):To(exitLane*1.8,-SpatialCityTower.Core-1.5);
+                Walkers(p,wish+Aside(p,wish)*(b<-SpatialCityTower.Core-.4?.6:.35));
+                SpatialCityTower.Local(p.Position.X,p.Position.Z,out a,out b);if(b<-SpatialCityTower.Core)p.InLift=false;
+                SeparateTower(p);
                 if(b<-SpatialCityTower.Core-1.1){p.Lifts=0;p.InLift=false;p.Path.Clear();p.Moved=World.Time;p.Closest=1e9;}
             }
             Stands_(p);Register(p,false);
         }
         private bool Takes(Person p)
         {
-            for(int i=0;i<Berths.Length;i++){bool taken=footOut&&(Tower(Berths[i].A,Berths[i].B)-footAt).Length<.75;foreach(var q in guests)taken|=q!=p&&(q.Lifts==2||q.Lifts==3)&&q.Berth==i;if(!taken){p.Berth=i;return true;}}return false;
+            bool playerIn=PlayerInLift(p,out float pa,out float pb);
+            int best=-1;double bestScore=-1e9;
+            for(int i=0;i<Berths.Length;i++)
+            {
+                var berth=BerthOf(p,i);var pos=Tower(berth.A,berth.B);
+                bool taken=false;
+                foreach(var q in guests)taken|=q!=p&&(q.Lifts==2||q.Lifts==3)&&q.Berth==i;
+                if(taken)continue;
+                if(playerIn)
+                {
+                    double dPlayer=(pos-footAt).Length;
+                    bool blocksExit=pb>-0.25&&berth.B<pb+.15&&Math.Abs(berth.A-pa)<.92;
+                    if(dPlayer<1.08||blocksExit)continue;
+                    double score=dPlayer+(Math.Sign(berth.A)!=Math.Sign(pa)?.6:0);
+                    if(score>bestScore){bestScore=score;best=i;}
+                }
+                else
+                {
+                    double score=((i+p.Look)%Berths.Length)*.15+berth.B*.25;
+                    if(score>bestScore){bestScore=score;best=i;}
+                }
+            }
+            if(best<0)return false;
+            p.Berth=best;return true;
         }
     }
     internal static class TowerWays{public static double Angle_(this TrafficVector to,TrafficVector from)=>(to-from).Angle;}

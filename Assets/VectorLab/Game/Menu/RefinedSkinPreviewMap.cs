@@ -391,7 +391,8 @@ namespace VectorLab.Research
             // The land around first, the finer picture of the streets over it (if available; route guidance still draws without it).
             if(worldMap!=null)LayPicture(worldMap,OuterPicture.X0,OuterPicture.Z0,OuterPicture.Metre,middle,centre,reach,px);
             if(townMap!=null)LayPicture(townMap,TownPicture.X0,TownPicture.Z0,TownPicture.Metre,middle,centre,reach,px);
-            GUI.matrix=matrix;PaintOuterRoads(At,centre,reach,px);
+            GUI.matrix=matrix;PaintOuterRoads(At,centre,reach,px);PaintOuterRoadHierarchy(At,centre,reach,px);
+            if(names&&BigOpenNow&&SpatialCity.Seoul)PaintDistricts(At,x,y,wide,tall,metres);
             // Under the ground the streets are only a hint of where one is.
             float deep=BigOpenNow?bigDeep:mapDeep;if(deep>0){var earth=DeepEarth;earth.a=.88f*deep*uiAlpha;HudFill(new Rect(x*menuScale,y*menuScale,wide*menuScale,tall*menuScale),earth);PaintBelow(At,middle,reach,px,metres,deep,BigOpenNow);}
             BusStops.Stop atStop=null;if(deep<.5f){FillActiveBusLines(out atStop);PaintBusRoutes(At,x,y,wide,tall,metres,atStop);}
@@ -419,6 +420,55 @@ namespace VectorLab.Research
             {
                 float turned=Mathf.Atan2(Vector2.Dot(way,right),Vector2.Dot(way,up))*Mathf.Rad2Deg;var old=GUI.matrix;var ink=GUI.color;GUIUtility.RotateAroundPivot(turned,p);float s=size*menuScale;
                 GUI.color=new Color(.03f,.05f,.09f,.9f);GUI.DrawTexture(new Rect(p.x-s*.62f,p.y-s*.62f,s*1.24f,s*1.24f),mapArrow);GUI.color=color;GUI.DrawTexture(new Rect(p.x-s*.5f,p.y-s*.5f,s,s),mapArrow);GUI.color=ink;GUI.matrix=old;
+            }
+        }
+        private static Color OuterRoadColour(OuterLand.Kind kind,float alpha)
+        {
+            switch(kind)
+            {
+                case OuterLand.Kind.Highway:case OuterLand.Kind.RingRoad:return new Color(.24f,.64f,.42f,alpha);
+                case OuterLand.Kind.Bypass:return new Color(.46f,.60f,.76f,alpha);
+                case OuterLand.Kind.Country:return new Color(.42f,.55f,.70f,alpha);
+                case OuterLand.Kind.Viaduct:return new Color(.92f,.66f,.24f,alpha);
+                case OuterLand.Kind.MetroArtery:return new Color(.76f,.88f,.94f,alpha);
+                case OuterLand.Kind.HillPass:case OuterLand.Kind.Provincial:return new Color(.52f,.60f,.48f,alpha);
+                default:return new Color(.44f,.49f,.55f,alpha);
+            }
+        }
+        // Color-coded Korean road hierarchy overlay: surface roads first, elevated viaducts with subtle shadow on top.
+        private void PaintOuterRoadHierarchy(Func<double,double,Vector2> at,Vector2 centre,float reach,float px)
+        {
+            if(!OuterLand.Here||px/menuScale<.06f)return;
+            if(!OuterLand.Beyond(centre.x-reach,centre.y-reach)&&!OuterLand.Beyond(centre.x+reach,centre.y-reach)&&!OuterLand.Beyond(centre.x-reach,centre.y+reach)&&!OuterLand.Beyond(centre.x+reach,centre.y+reach))return;
+            float alpha=BigOpenNow?1f:uiAlpha;
+            var shadowCol=new Color(.03f,.05f,.08f,.52f*alpha);
+            var shadowOff=new Vector2(2.2f,2.6f)*menuScale;
+            var goldSpine=new Color(.94f,.80f,.32f,.82f*alpha);
+            int step=px/menuScale>.7f?2:5;
+            for(int pass=0;pass<2;pass++)
+            {
+                bool wantElevated=pass==1;
+                foreach(var w in OuterLand.Ways)
+                {
+                    if(w.Elevated!=wantElevated)continue;
+                    bool express=w.Kind==OuterLand.Kind.Highway||w.Kind==OuterLand.Kind.RingRoad;
+                    bool minor=w.Kind==OuterLand.Kind.Village||w.Kind==OuterLand.Kind.Drive;
+                    float minWide=(express||w.Kind==OuterLand.Kind.Viaduct?2.4f:minor?1.1f:1.7f)*menuScale;
+                    float wide=Mathf.Max(minWide,(float)w.Half*2*px);
+                    var col=OuterRoadColour(w.Kind,alpha);
+                    int n=w.Points.Length;
+                    for(int i=0;i<n-1;i+=step)
+                    {
+                        var a=w.Points[i];var b=w.Points[Math.Min(n-1,i+step)];
+                        if(Math.Abs(a.X-centre.x)>reach+40||Math.Abs(a.Z-centre.y)>reach+40)continue;
+                        if(!OuterLand.Beyond(a.X,a.Z)&&!OuterLand.Beyond(b.X,b.Z))continue;
+                        while(i+2*step<n-1){var c=w.Points[i+2*step];if(a.Dx*c.Dx+a.Dz*c.Dz<.99999||Math.Abs(c.X-centre.x)>reach+40||Math.Abs(c.Z-centre.y)>reach+40)break;i+=step;b=c;}
+                        var pa=at(a.X,a.Z);var pb=at(b.X,b.Z);
+                        if(wantElevated)Stroke(pa+shadowOff,pb+shadowOff,wide*1.12f,shadowCol);
+                        Stroke(pa,pb,wide,col);
+                        if(express&&wide>3.0f*menuScale)Stroke(pa,pb,Mathf.Max(1.0f*menuScale,wide*.24f),goldSpine);
+                    }
+                }
             }
         }
         // Outside the picture it stays at the edge.
@@ -477,7 +527,47 @@ namespace VectorLab.Research
             // North on the rim.
             var n=new Vector2(up.x==0&&up.y==0?0:-up.x,up.y);float k=Mathf.Min((MapWide*.5f-12)/Mathf.Max(.01f,Mathf.Abs(n.x)),(MapTall*.5f-12)/Mathf.Max(.01f,Mathf.Abs(n.y)));
             float nx=x+MapWide*.5f+n.x*k,ny=y+MapTall*.5f-n.y*k;uiGlides=true;UiBox(nx-9,ny-9,18,18,new Color(.05f,.06f,.08f,.85f),9);UiLabel(Scaled(nx-9,ny-9,18,17),"N",unitStyle,UiText);uiGlides=false;
-            BelowTag(x+8,y+8,46,mapDeep);if(MapBelow)DrawBelowCard(x,y-66,MapWide,58);else if(Guiding)DrawNextTurn(x,y-66,MapWide,58);return true;
+            BelowTag(x+8,y+8,46,mapDeep);
+            if(SpatialCity.Seoul&&!MapBelow)DrawDistrictBadge(x+MapWide-8,y+8,WorldDistricts.At(me.X,me.Z));
+            if(MapBelow)DrawBelowCard(x,y-66,MapWide,58);else if(Guiding)DrawNextTurn(x,y-66,MapWide,58);return true;
+        }
+        private void DrawDistrictBadge(float rightX,float topY,WorldDistricts.District d)
+        {
+            if(d==null)return;
+            string label=d.Name(PlayerKorean);
+            float tw=unitLeft.CalcSize(UiContent(label)).x/menuScale+24;
+            float bx=rightX-tw;
+            uiGlides=true;
+            UiBox(bx,topY,tw,22,new Color(.04f,.06f,.10f,.82f),7);
+            UiBox(bx+7,topY+7.5f,7,7,new Color(d.R,d.G,d.B,.95f),3.5f);
+            UiLabel(Scaled(bx+18,topY+1,tw-22,20),label,unitLeft,UiText);
+            uiGlides=false;
+        }
+        private void PaintDistricts(Func<double,double,Vector2> at,float x,float y,float wide,float tall,float metres)
+        {
+            if(bigDeep>.5f)return;
+            float lineAlpha=Mathf.Clamp01(Mathf.InverseLerp(.55f,1.6f,metres))*uiAlpha;
+            float labelAlpha=Mathf.Clamp01(Mathf.InverseLerp(.9f,2.2f,metres))*uiAlpha;
+            if(lineAlpha<=.02f)return;
+            foreach(var d in WorldDistricts.All)
+            {
+                var b=d.Border;
+                var col=new Color(d.R,d.G,d.B,.36f*lineAlpha);
+                for(int i=0;i<b.Length;i++)
+                {
+                    var p0=at(b[i].X,b[i].Z);var p1=at(b[(i+1)%b.Length].X,b[(i+1)%b.Length].Z);
+                    Stroke(p0,p1,1.7f*menuScale,col);
+                }
+                if(labelAlpha<=.02f)continue;
+                var lp=at(d.LabelX,d.LabelZ)/menuScale;
+                if(lp.x<x-60||lp.y<y-20||lp.x>x+wide+60||lp.y>y+tall+20)continue;
+                string name=d.Name(PlayerKorean);
+                float tw=menuLabel.CalcSize(UiContent(name)).x/menuScale+26;
+                UiBox(lp.x-tw*.5f,lp.y-13,tw,26,new Color(.04f,.06f,.10f,.72f*labelAlpha),8);
+                UiOutline(lp.x-tw*.5f,lp.y-13,tw,26,new Color(d.R,d.G,d.B,.55f*labelAlpha),8,1.1f);
+                UiBox(lp.x-tw*.5f+8,lp.y-3.5f,7,7,new Color(d.R,d.G,d.B,.95f*labelAlpha),3.5f);
+                UiLabel(Scaled(lp.x-tw*.5f+19,lp.y-12,tw-24,24),name,menuLabel,new Color(UiText.r,UiText.g,UiText.b,.94f*labelAlpha));
+            }
         }
         private void DrawNextTurn(float x,float y,float wide,float tall)
         {

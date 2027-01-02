@@ -31,7 +31,7 @@ namespace VectorLab.Research
             {
                 if(pool.Count<2)return;
                 int added=0;
-                for(int attempt=0;attempt<120&&added<count;attempt++)
+                for(int attempt=0;attempt<180&&added<count;attempt++)
                 {
                     int id=pool[dice.Index(pool.Count)];var lane=World.Network.Lanes[id];
                     double s=dice.Range(35,lane.Length-35);
@@ -55,7 +55,7 @@ namespace VectorLab.Research
             {
                 if(l.IsConnector||l.Loops||l.Length<180||l.SpeedLimit<13)continue;
                 var mid=l.PointAt(l.Length*.5);
-                if(mid.X<-3900&&l.DirectionAt(l.Length*.5).X<0)
+                if(mid.X<OuterLand.IslandX+OuterLand.IslandHalfX&&l.DirectionAt(l.Length*.5).X<0)
                 {
                     var body=World.AddCar(l.Id,l.Length*.5,l.SpeedLimit*.65,DriverPersonality.Random(dice));
                     body.Driver.Drawn=false;body.Driver.Head(l.Id);
@@ -66,8 +66,8 @@ namespace VectorLab.Research
                     Suit(car);Cars.Add(car);outerCars.Add(car);break;
                 }
             }
-            SpawnOn(westOuterLanes,5);
-            SpawnOn(eastOuterLanes,6);
+            SpawnOn(westOuterLanes,6);
+            SpawnOn(eastOuterLanes,10);
         }
         private void StepOuterCars()
         {
@@ -102,7 +102,17 @@ namespace VectorLab.Research
                 // Only the points of the bends; both ends have to be straight for a while.
                 var middle=new List<TrafficVector>();var p=w.Points;int hold=(int)Math.Ceiling(24/w.Pace);
                 for(int i=hold;i<p.Length-hold;i+=2){int a=Math.Max(0,i-2),c=Math.Min(p.Length-1,i+2);if(p[a].Dx*p[c].Dx+p[a].Dz*p[c].Dz>.9999995)continue;middle.Add(new TrafficVector(p[i].X,p[i].Z));}
-                b.Connect(of[w.A.Id],of[w.B.Id],w.Limit,w.Lanes,w.Kind==OuterLand.Kind.Highway?6:w.Kind==OuterLand.Kind.Country?3:w.Kind==OuterLand.Kind.Village?1:0,0,w.Lane,middle.Count>0?middle.ToArray():null);
+                int priority;
+                switch(w.Kind)
+                {
+                    case OuterLand.Kind.Highway:case OuterLand.Kind.RingRoad:priority=6;break;
+                    case OuterLand.Kind.Bypass:case OuterLand.Kind.Viaduct:priority=4;break;
+                    case OuterLand.Kind.Country:case OuterLand.Kind.MetroArtery:priority=3;break;
+                    case OuterLand.Kind.Provincial:case OuterLand.Kind.HillPass:priority=2;break;
+                    case OuterLand.Kind.Village:priority=1;break;
+                    default:priority=0;break;
+                }
+                b.Connect(of[w.A.Id],of[w.B.Id],w.Limit,w.Lanes,priority,0,w.Lane,middle.Count>0?middle.ToArray():null);
             }
         }
     }
